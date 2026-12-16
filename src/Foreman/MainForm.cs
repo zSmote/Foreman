@@ -355,8 +355,17 @@ public sealed class MainForm : Form
             case "newLayout":
             {
                 var folderPath = (string?)m["folder"] ?? "";
+                var jobWanted = ((string?)m["job"] ?? "").Trim();
+                if (folderPath.Length == 0 && jobWanted.Length > 0 && !string.IsNullOrWhiteSpace(_settings.JobFolder))
+                {
+                    // From the New layout button: save in the job's own folder when there is one.
+                    var jobRoot2 = _settings.JobFolder;
+                    var hit = await Task.Run(() => JobFiles.Find(jobRoot2, jobWanted).FirstOrDefault(f => f.IsFolder));
+                    folderPath = hit?.Path ?? (string?)m["fallback"] ?? "";
+                }
+                if (folderPath.Length == 0) folderPath = _settings.JobFolder;
                 if (!JobFiles.IsInside(_settings.JobFolder, folderPath) || !Directory.Exists(folderPath))
-                { Post(new { type = "toast", text = "Open the job's folder first, then press New layout." }); break; }
+                { Post(new { type = "toast", text = "Set the prints and layouts folder in Configuration first." }); break; }
                 try
                 {
                     await WordConvert.TemplateBytesAsync(_settings.LayoutTemplate); // makes sure the blank can be read before anyone types

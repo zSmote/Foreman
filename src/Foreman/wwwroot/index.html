@@ -706,7 +706,7 @@ function receive(m) {
     else if (m.type === "layoutProblem") { if (S.layout) { S.layout.saving = false; const st = $("lfState"); if (st) st.textContent = "Not saved"; }
       openSheet("Layout", `<div style="margin-top:12px;line-height:1.5">${esc(m.text)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`); $("cancel").onclick = closeSheet; }
     else if (m.type === "sketchPicked") { if (S.layout) { S.layout.sketch = m.sketch; layoutDirty(); drawLayout(); } }
-    else if (m.type === "layoutTemplatePicked") { S.settings.layoutTemplate = m.path; if ($("cfgTpl")) $("cfgTpl").value = m.path; const a = S.afterTemplate; S.afterTemplate = null; if (a) newLayoutIn(a.folder, a.job); }
+    else if (m.type === "layoutTemplatePicked") { S.settings.layoutTemplate = m.path; if ($("cfgTpl")) $("cfgTpl").value = m.path; const a = S.afterTemplate; S.afterTemplate = null; if (a) newLayoutIn(a.folder, a.job, a.fallback); }
   else if (m.type === "toast") toast(m.text);
   else if (m.type === "updateStatus") onUpdateStatus(m);
   else if (m.type === "siteLogo") onSiteLogo(m);
@@ -1524,7 +1524,9 @@ function rowGroup(cols, values) {
 
 /* ---------- Job Prints and Layouts ---------- */
 function renderLookup() {
-  head(navLabel("lookup"), S.settings.jobFolder ? esc(S.settings.jobFolder) : "Set the prints and layouts folder on the Configuration tab.", "");
+  head(navLabel("lookup"), S.settings.jobFolder ? esc(S.settings.jobFolder) : "Set the prints and layouts folder on the Configuration tab.",
+    S.settings.jobFolder ? `<button class="btn primary" id="newLayoutTop" title="Fill in a new Tool Set Up Sheet">${PLUS_ICON}New layout</button>` : "");
+  if ($("newLayoutTop")) $("newLayoutTop").onclick = askNewLayout;
   $("content").innerHTML = `<div class="lookup-hero">${searchBox("lookupSearch", "Search by job number, part number or file name", S.lookupQuery)}</div><div id="lookupResult"></div>`;
   const el = $("lookupSearch"); el.oninput = () => { S.lookupQuery = el.value; renderLookupResult(); };
   el.focus(); el.setSelectionRange(el.value.length, el.value.length);
@@ -1723,16 +1725,27 @@ document.addEventListener("keydown", e => {
   if (e.ctrlKey && e.key.toLowerCase() === "s") { e.preventDefault(); saveLayout(); }
   if (e.ctrlKey && e.key.toLowerCase() === "p") { e.preventDefault(); printLayout(); }
 }, true);
-function newLayoutIn(folder, job) {
+function newLayoutIn(folder, job, fallback) {
   if (!S.settings.layoutTemplate) {
     openSheet("Pick the blank layout", `<div style="margin-top:12px;line-height:1.5">Foreman starts new layouts from the shop's blank set-up sheet. Pick that Word file once and Foreman remembers it.</div>`,
       `<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="pickTpl">Choose the blank…</button>`);
     $("cancel").onclick = closeSheet;
-    $("pickTpl").onclick = () => { closeSheet(); S.afterTemplate = { folder, job }; send({ type: "chooseLayoutTemplate" }); };
+    $("pickTpl").onclick = () => { closeSheet(); S.afterTemplate = { folder, job, fallback }; send({ type: "chooseLayoutTemplate" }); };
     return;
   }
   toast("Getting the blank layout ready…");
-  send({ type: "newLayout", folder, job });
+  send({ type: "newLayout", folder, job, fallback: fallback || "" });
+}
+/* The New layout button at the top: asks for the job number and saves in that job's folder (or the folder that's open). */
+function askNewLayout() {
+  const d = S.dir, here = d && d.crumbs && d.crumbs.length > 1 ? d.crumbs[d.crumbs.length - 1] : null;
+  const guess = here ? jobFromName(here.name) : jobFromName(S.lookupQuery);
+  openSheet("New layout", `<div class="group" style="margin-top:14px"><div class="row"><label>Job number</label><div class="field"><input id="nlJob" value="${esc(guess)}" placeholder="2682" spellcheck="false"></div></div></div>
+    <div class="muted" style="margin:8px 4px 0;line-height:1.45">Foreman saves it in the job's folder. If there isn't one, it goes in ${here ? `the open folder, <b>${esc(here.name)}</b>` : "the main prints and layouts folder"}.</div>`,
+    `<span class="grow"></span><button class="btn" id="nlCancel">Cancel</button><button class="btn primary" id="nlGo">Start layout</button>`);
+  const inp = $("nlJob"); inp.focus(); inp.select();
+  const go = () => { const job = inp.value.trim(); closeSheet(); newLayoutIn("", job, here ? here.path : ""); };
+  $("nlGo").onclick = go; $("nlCancel").onclick = closeSheet; inp.onkeydown = e => { if (e.key === "Enter") go(); if (e.key === "Escape") closeSheet(); };
 }
 function jobFromName(name) { const m = /\b(\d{3,5}[a-z]?|\d{2}-\d{3,5})\b/i.exec(name || ""); return m ? m[1] : ""; }
 /* ---------- Configuration ---------- */
@@ -2223,7 +2236,7 @@ function demoHost(m) {
     { name: m.query + " Print Rev F.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/10/2026 1:22 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Print Rev F.pdf", network: true },
     { name: m.query + " Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/14/2026 3:40 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Layout.pdf", network: true },
     { name: m.query + " Tool Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/15/2026 7:05 AM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Tool Layout.pdf", network: true } ] });
-  else if (m.type === "newLayout") setTimeout(() => receive({ type: "layoutOpen", path: null, folder: m.folder, name: (m.job ? m.job + " " : "") + "Layout.docx", fields: { job: m.job, date: new Date().toLocaleDateString(), material: "5/8 rd 12l14 crs" }, sketch: "" }), 300);
+  else if (m.type === "newLayout") setTimeout(() => receive({ type: "layoutOpen", path: null, folder: m.folder || ("J:\\Jobs\\2026\\" + m.job), name: (m.job ? m.job + " " : "") + "Layout.docx", fields: { job: m.job, date: new Date().toLocaleDateString(), material: "5/8 rd 12l14 crs" }, sketch: "" }), 300);
   else if (m.type === "saveLayout") setTimeout(() => { receive({ type: "layoutSaved", path: m.folder + "\\" + m.name, name: m.name }); toast("Saved " + m.name); }, 400);
   else if (m.type === "chooseSketch") receive({ type: "sketchPicked", sketch: window.DEMO_SKETCH || "" });
   else if (m.type === "chooseLayoutTemplate") receive({ type: "layoutTemplatePicked", path: "J:\\Forms\\blank layout.doc" });
