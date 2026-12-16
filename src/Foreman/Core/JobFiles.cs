@@ -146,4 +146,17 @@ public static class JobFiles
         var baseDir = System.IO.Path.GetFullPath(root.Trim()).TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;
         return full.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>Makes a new folder inside the prints and layouts folder. Returns its path.</summary>
+    public static string CreateFolder(string root, string parent, string name)
+    {
+        name = (name ?? "").Trim().TrimEnd('.');
+        if (name.Length == 0) throw new InvalidOperationException("Type a name for the folder.");
+        if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0) throw new InvalidOperationException("A folder name can't contain \\ / : * ? \" < > |");
+        if (!SameOrInside(root, parent) || !Directory.Exists(parent)) throw new InvalidOperationException("New folders can only go inside the prints and layouts folder.");
+        var path = System.IO.Path.Combine(parent, name);
+        if (Directory.Exists(path) || File.Exists(path)) throw new InvalidOperationException($"There's already something called {name} there.");
+        Directory.CreateDirectory(path);
+        return path;
+    }
 }

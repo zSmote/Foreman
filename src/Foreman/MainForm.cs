@@ -361,7 +361,18 @@ public sealed class MainForm : Form
                     // From the New layout button: save in the job's own folder when there is one.
                     var jobRoot2 = _settings.JobFolder;
                     var hit = await Task.Run(() => JobFiles.Find(jobRoot2, jobWanted).FirstOrDefault(f => f.IsFolder));
-                    folderPath = hit?.Path ?? (string?)m["fallback"] ?? "";
+                    folderPath = hit?.Path ?? "";
+                    if (folderPath.Length == 0)
+                    {
+                        var parent = (string?)m["fallback"] is { Length: > 0 } fb ? fb : jobRoot2;
+                        if ((bool?)m["makeFolder"] == true)
+                        {
+                            try { folderPath = await Task.Run(() => JobFiles.CreateFolder(jobRoot2, parent, jobWanted)); Log.Info($"Layouts: made the job folder {folderPath}"); }
+                            catch (Exception ex) { Post(new { type = "layoutProblem", text = "Couldn't make the job folder: " + Friendly(ex) }); break; }
+                            Post(new { type = "entryChanged" });
+                        }
+                        else folderPath = parent;
+                    }
                 }
                 if (folderPath.Length == 0) folderPath = _settings.JobFolder;
                 if (!JobFiles.IsInside(_settings.JobFolder, folderPath) || !Directory.Exists(folderPath))
@@ -436,6 +447,23 @@ public sealed class MainForm : Form
                 {
                     Log.Error($"Layouts: couldn't save {name}", ex);
                     Post(new { type = "layoutProblem", text = "Couldn't save the layout: " + Friendly(ex) });
+                }
+                break;
+            }
+
+            case "createFolder":
+            {
+                try
+                {
+                    var made = await Task.Run(() => JobFiles.CreateFolder(_settings.JobFolder, (string?)m["parent"] is { Length: > 0 } p ? p : _settings.JobFolder, (string?)m["name"] ?? ""));
+                    Log.Info($"Prints and layouts: made the folder {made}");
+                    Post(new { type = "folderCreated", path = made });
+                    Post(new { type = "entryChanged", toast = "Made the folder " + Path.GetFileName(made) });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Prints and layouts: couldn't make a folder", ex);
+                    Post(new { type = "toast", text = "Couldn't make the folder: " + Friendly(ex) });
                 }
                 break;
             }

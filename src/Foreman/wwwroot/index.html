@@ -702,11 +702,12 @@ function receive(m) {
     $("cancel").onclick = closeSheet;
     } else if (m.type === "viewerOpen") openViewer(m);
     else if (m.type === "layoutOpen") openLayout(m);
+    else if (m.type === "folderCreated") { if (S.view === "lookup" && !S.lookupQuery.trim()) { S.dirPath = m.path; S.dir = null; } }
     else if (m.type === "layoutSaved") { const L = S.layout; if (L) { L.path = m.path; L.name = m.name; L.saving = false; L.dirty = false; const st = $("lfState"); if (st) st.textContent = "Saved"; const n = $("lfName"); if (n) n.value = m.name; } }
     else if (m.type === "layoutProblem") { if (S.layout) { S.layout.saving = false; const st = $("lfState"); if (st) st.textContent = "Not saved"; }
       openSheet("Layout", `<div style="margin-top:12px;line-height:1.5">${esc(m.text)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`); $("cancel").onclick = closeSheet; }
     else if (m.type === "sketchPicked") { if (S.layout) { S.layout.sketch = m.sketch; layoutDirty(); drawLayout(); } }
-    else if (m.type === "layoutTemplatePicked") { S.settings.layoutTemplate = m.path; if ($("cfgTpl")) $("cfgTpl").value = m.path; const a = S.afterTemplate; S.afterTemplate = null; if (a) newLayoutIn(a.folder, a.job, a.fallback); }
+    else if (m.type === "layoutTemplatePicked") { S.settings.layoutTemplate = m.path; if ($("cfgTpl")) $("cfgTpl").value = m.path; const a = S.afterTemplate; S.afterTemplate = null; if (a) newLayoutIn(a.folder, a.job, a.fallback, a.makeFolder); }
   else if (m.type === "toast") toast(m.text);
   else if (m.type === "updateStatus") onUpdateStatus(m);
   else if (m.type === "siteLogo") onSiteLogo(m);
@@ -1555,11 +1556,12 @@ function renderExplorer() {
     : d.error ? `<div class="row"><span class="v muted">${esc(d.error)}</span></div>`
     : !d.entries.length ? `<div class="row"><span class="v muted">This folder is empty.</span></div>`
     : d.entries.map((e, i) => `<div class="row file-row ex-row" data-i="${i}"><span class="file-ic">${e.isFolder ? FOLDER_ICON : FILE_ICON}</span><span class="v">${esc(e.name)}</span><span class="muted ex-when">${esc(e.modified || "")}</span><span class="muted ex-size">${e.isFolder ? "" : sizeText(e.size)}</span><span class="ex-acts"><button class="icon-btn" data-ren="${i}" title="Rename">${PEN_ICON}</button><button class="icon-btn danger" data-del="${i}" title="Delete">${TRASH_ICON}</button></span></div>`).join("");
-  box.innerHTML = `<div class="card-head ex-head">${up}<div class="crumbs">${crumbs || "&nbsp;"}</div><span style="flex:1"></span>${d.entries ? `<span class="muted">${d.entries.length}${d.truncated ? "+" : ""} items</span>` : ""}${d.crumbs && d.crumbs.length > 1 && !d.error ? `<button class="btn" id="dirNewLayout" title="Fill in a new set-up sheet for this job and save it in this folder">${PLUS_ICON}New layout</button>` : ""}<button class="btn" id="dirRefresh">Refresh</button></div>
+  box.innerHTML = `<div class="card-head ex-head">${up}<div class="crumbs">${crumbs || "&nbsp;"}</div><span style="flex:1"></span>${d.entries ? `<span class="muted">${d.entries.length}${d.truncated ? "+" : ""} items</span>` : ""}${d.crumbs && d.crumbs.length > 1 && !d.error ? `<button class="btn" id="dirNewLayout" title="Fill in a new set-up sheet for this job and save it in this folder">${PLUS_ICON}New layout</button>` : ""}${!d.error && d.crumbs ? `<button class="btn" id="dirNewFolder" title="Make a new folder here">${FOLDER_ICON}New folder</button>` : ""}<button class="btn" id="dirRefresh">Refresh</button></div>
     <div class="group explorer">${list}</div>${d.truncated ? `<div class="muted" style="margin:6px 4px">Showing the first ${d.entries.length} items. Search above to find the rest.</div>` : ""}`;
   box.querySelectorAll("[data-crumb]").forEach(a => a.onclick = () => listDir(d.crumbs[+a.dataset.crumb].path));
   if ($("dirUp")) $("dirUp").onclick = () => listDir(d.crumbs[d.crumbs.length - 2].path);
   $("dirRefresh").onclick = () => listDir(S.dirPath);
+  if ($("dirNewFolder")) $("dirNewFolder").onclick = () => newFolderIn(S.dirPath, d.crumbs[d.crumbs.length - 1].name);
   if ($("dirNewLayout")) $("dirNewLayout").onclick = () => { const here = d.crumbs[d.crumbs.length - 1]; newLayoutIn(here.path, jobFromName(here.name)); };
   box.querySelectorAll(".ex-row").forEach(row => row.onclick = ev => {
     const e = d.entries[+row.dataset.i]; if (!e) return;
@@ -1725,27 +1727,37 @@ document.addEventListener("keydown", e => {
   if (e.ctrlKey && e.key.toLowerCase() === "s") { e.preventDefault(); saveLayout(); }
   if (e.ctrlKey && e.key.toLowerCase() === "p") { e.preventDefault(); printLayout(); }
 }, true);
-function newLayoutIn(folder, job, fallback) {
+function newLayoutIn(folder, job, fallback, makeFolder) {
   if (!S.settings.layoutTemplate) {
     openSheet("Pick the blank layout", `<div style="margin-top:12px;line-height:1.5">Foreman starts new layouts from the shop's blank set-up sheet. Pick that Word file once and Foreman remembers it.</div>`,
       `<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="pickTpl">Choose the blank…</button>`);
     $("cancel").onclick = closeSheet;
-    $("pickTpl").onclick = () => { closeSheet(); S.afterTemplate = { folder, job, fallback }; send({ type: "chooseLayoutTemplate" }); };
+    $("pickTpl").onclick = () => { closeSheet(); S.afterTemplate = { folder, job, fallback, makeFolder }; send({ type: "chooseLayoutTemplate" }); };
     return;
   }
   toast("Getting the blank layout ready…");
-  send({ type: "newLayout", folder, job, fallback: fallback || "" });
+  send({ type: "newLayout", folder, job, fallback: fallback || "", makeFolder: !!makeFolder });
 }
 /* The New layout button at the top: asks for the job number and saves in that job's folder (or the folder that's open). */
 function askNewLayout() {
   const d = S.dir, here = d && d.crumbs && d.crumbs.length > 1 ? d.crumbs[d.crumbs.length - 1] : null;
   const guess = here ? jobFromName(here.name) : jobFromName(S.lookupQuery);
   openSheet("New layout", `<div class="group" style="margin-top:14px"><div class="row"><label>Job number</label><div class="field"><input id="nlJob" value="${esc(guess)}" placeholder="2682" spellcheck="false"></div></div></div>
-    <div class="muted" style="margin:8px 4px 0;line-height:1.45">Foreman saves it in the job's folder. If there isn't one, it goes in ${here ? `the open folder, <b>${esc(here.name)}</b>` : "the main prints and layouts folder"}.</div>`,
+    <div class="group" style="margin-top:10px"><div class="row"><label class="switch"><input type="checkbox" id="nlMake" ${S.nlMake === false ? "" : "checked"}><span></span></label>
+      <span style="margin-left:10px;line-height:1.35">If there's no folder for this job yet, make one in ${here ? `<b>${esc(here.name)}</b>` : "the main prints and layouts folder"}</span></div></div>
+    <div class="muted" style="margin:8px 4px 0;line-height:1.45">Foreman saves the layout in the job's folder.</div>`,
     `<span class="grow"></span><button class="btn" id="nlCancel">Cancel</button><button class="btn primary" id="nlGo">Start layout</button>`);
   const inp = $("nlJob"); inp.focus(); inp.select();
-  const go = () => { const job = inp.value.trim(); closeSheet(); newLayoutIn("", job, here ? here.path : ""); };
+  const go = () => { const job = inp.value.trim(); if (!job) { inp.focus(); return; } S.nlMake = $("nlMake").checked; closeSheet(); newLayoutIn("", job, here ? here.path : "", S.nlMake); };
   $("nlGo").onclick = go; $("nlCancel").onclick = closeSheet; inp.onkeydown = e => { if (e.key === "Enter") go(); if (e.key === "Escape") closeSheet(); };
+}
+function newFolderIn(parent, where) {
+  openSheet("New folder", `<div class="group" style="margin-top:14px"><div class="row"><label>Name</label><div class="field"><input id="nfName" placeholder="Job number, e.g. 2682" spellcheck="false"></div></div></div>
+    <div class="muted" style="margin:8px 4px 0">Goes in <b>${esc(where)}</b>.</div>`,
+    `<span class="grow"></span><button class="btn" id="nfCancel">Cancel</button><button class="btn primary" id="nfGo">Make folder</button>`);
+  const inp = $("nfName"); inp.focus();
+  const go = () => { const n = inp.value.trim(); if (!n) return; if (/[\\/:*?"<>|]/.test(n)) { toast('A name can\'t contain \\ / : * ? " < > |'); return; } closeSheet(); send({ type: "createFolder", parent: parent || "", name: n }); };
+  $("nfGo").onclick = go; $("nfCancel").onclick = closeSheet; inp.onkeydown = e => { if (e.key === "Enter") go(); if (e.key === "Escape") closeSheet(); };
 }
 function jobFromName(name) { const m = /\b(\d{3,5}[a-z]?|\d{2}-\d{3,5})\b/i.exec(name || ""); return m ? m[1] : ""; }
 /* ---------- Configuration ---------- */
@@ -2240,6 +2252,7 @@ function demoHost(m) {
   else if (m.type === "saveLayout") setTimeout(() => { receive({ type: "layoutSaved", path: m.folder + "\\" + m.name, name: m.name }); toast("Saved " + m.name); }, 400);
   else if (m.type === "chooseSketch") receive({ type: "sketchPicked", sketch: window.DEMO_SKETCH || "" });
   else if (m.type === "chooseLayoutTemplate") receive({ type: "layoutTemplatePicked", path: "J:\\Forms\\blank layout.doc" });
+  else if (m.type === "createFolder") { const parent = m.parent || ""; const path = (parent || "J:\\Jobs") + "\\" + m.name; (window.DEMO_FS[parent] = window.DEMO_FS[parent] || []).unshift({ name: m.name, isFolder: true, path, modified: "Just now" }); window.DEMO_FS[path] = []; receive({ type: "folderCreated", path }); receive({ type: "entryChanged", toast: "Made the folder " + m.name }); }
   else if (m.type === "listDir") { const p = m.path || ""; setTimeout(() => receive(demoDir(p)), 120); }
   else if (m.type === "renameEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].map(e => e.path === m.path ? Object.assign({}, e, { name: m.name }) : e); receive({ type: "entryChanged", toast: "Renamed to " + m.name }); }
   else if (m.type === "deleteEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].filter(e => e.path !== m.path); receive({ type: "entryChanged", toast: "Deleted " + m.path.split("\\").pop() }); }
