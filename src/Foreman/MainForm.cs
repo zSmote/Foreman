@@ -325,6 +325,11 @@ public sealed class MainForm : Form
                 SettingsStore.Save(_settings);
                 break;
 
+            case "saveGlass":
+                _settings.Glass = (bool?)m["glass"] ?? true;
+                SettingsStore.Save(_settings);
+                break;
+
             case "saveNavOrder":
                 _settings.NavOrder = m["order"].Deserialize<List<string>>(Web) ?? new();
                 SettingsStore.Save(_settings);

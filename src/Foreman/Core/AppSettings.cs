@@ -38,6 +38,9 @@ public sealed class AppSettings
     /// <summary>Accent color: "" for the shop's gold (the default), "blue" for blue.</summary>
     public string Theme { get; set; } = "";
 
+    /// <summary>Frosted-glass look for the sidebar, cards and sheets. On unless turned off in Configuration.</summary>
+    public bool Glass { get; set; } = true;
+
     /// <summary>True once the Get Started screen has been finished or skipped, so it isn't shown again.</summary>
     public bool SetupDone { get; set; }
 

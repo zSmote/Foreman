@@ -280,6 +280,25 @@
   .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb),.2); }
   .hint { font-size: 12px; color: var(--secondary); margin: 7px 4px 0; line-height: 1.5; }
   .narrow { max-width: 760px; }
+  .cfg section[hidden], .status-line[hidden] { display: none; }
+  .cfg-card { margin-bottom: 14px; }
+  .cfg-folder { display: flex; gap: 14px; padding: 16px; }
+  .cfg-icon { width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+  .cfg-icon svg { width: 18px; height: 18px; }
+  .cfg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .cfg-main b { font-size: 14px; }
+  .cfg-main .muted { font-size: 12.5px; margin-bottom: 8px; }
+  .cfg-main .field { display: flex; gap: 8px; }
+  .cfg-main .field input { flex: 1; }
+  .cfg-sub { display: flex; align-items: center; gap: 12px; padding: 0 16px 16px 66px; }
+  .cfg-sub label { color: var(--secondary); font-size: 12.5px; white-space: nowrap; }
+  .cfg-sub select { flex: 1; }
+  .switch { position: relative; width: 42px; height: 24px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .switch span { position: absolute; inset: 0; border-radius: 12px; background: #d1d1d6; transition: background .2s; }
+  .switch span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s cubic-bezier(.3,.7,.3,1.2); }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(18px); }
   .status-line { display: flex; align-items: center; gap: 6px; margin-top: 14px; color: var(--secondary); }
 
   /* Job look up */
@@ -590,7 +609,7 @@ function render() {
   renderNav();
   document.body.classList.toggle("home", S.view === "home");
   document.body.classList.toggle("gold", S.settings.theme !== "blue");
-  document.body.classList.toggle("glass", !!S.settings.glass);
+  document.body.classList.toggle("glass", S.settings.glass !== false);
   document.querySelectorAll(".nav-item").forEach(n => n.classList.toggle("active", n.dataset.view === S.view));
   const sc = S.schedule;
   $("navFoot").innerHTML = sc
@@ -1444,60 +1463,76 @@ function renderJobFiles() {
   if (f) bindFileRows(box, f.items, false);
 }
 /* ---------- Configuration ---------- */
+// Configuration is split into four tabs so each page stays short. All the fields stay on the page
+// (just hidden), so Save and Test always see the whole set of settings.
+const CFG_TABS = [["folders", "Folders"], ["schedule", "Schedule"], ["look", "Look"], ["log", "Log"]];
 function renderConfig() {
   const s = S.settings;
-  head("Configuration", "Where Foreman finds the shop schedule and job files.", "");
-  $("content").innerHTML = `<div class="narrow">
-    <div class="group-title">Shop schedule</div>
-    <div class="group">
-      <div class="row"><label>Folder</label><div class="field"><input id="cfgFolder" value="${esc(s.scheduleFolder)}" placeholder="\\\\server\\share\\Schedule  or  S:\\Schedule" spellcheck="false"><button class="btn" id="pickFolder">Choose…</button></div></div>
-      <div class="row"><label>Schedule file</label><div class="field"><select id="cfgFile"></select></div></div>
-      <div class="row"><label>Sheet</label><div class="field"><select id="cfgSheet"></select></div></div>
-      <div class="row"><label>Heading row</label><div class="field"><input id="cfgHeader" type="number" min="1" max="50" value="${esc(s.headerRow || 1)}" style="max-width:90px"><span class="muted">The row with the column names (usually 1)</span></div></div>
-      <div class="row"><label>Job number column</label><div class="field"><select id="cfgJob"></select></div></div>
-      <div class="row"><label>Part number column</label><div class="field"><select id="cfgPart"></select></div></div>
-      <div class="row"><label>Refresh automatically</label><div class="field"><select id="cfgRefresh">
-        ${[[0, "Off"], [1, "Every minute"], [5, "Every 5 minutes"], [15, "Every 15 minutes"], [30, "Every 30 minutes"]].map(([v, l]) => `<option value="${v}" ${+s.autoRefreshMinutes === v ? "selected" : ""}>${l}</option>`).join("")}
-      </select></div></div>
-    </div>
-    <div class="hint">Edits you make on the Schedule page are saved into this file. Foreman keeps a backup copy before every save, won't save while someone has the file open in Excel, and won't overwrite a cell someone else changed since you loaded it.</div>
+  S.cfgTab = S.cfgTab || "folders";
+  head("Configuration", "Folders, schedule options and how Foreman looks.",
+    `<div class="seg cfg-tabs">${CFG_TABS.map(([k, l]) => `<button data-cfgtab="${k}" class="${S.cfgTab === k ? "on" : ""}">${l}</button>`).join("")}</div>`);
+  const folderRow = (id, pick, icon, title, sub, value, placeholder) => `<div class="cfg-folder">
+      <div class="cfg-icon">${icon}</div>
+      <div class="cfg-main"><b>${title}</b><span class="muted">${sub}</span>
+        <div class="field"><input id="${id}" value="${esc(value)}" placeholder="${placeholder}" spellcheck="false"><button class="btn" id="${pick}">Choose…</button></div></div></div>`;
+  $("content").innerHTML = `<div class="narrow cfg">
+    <section data-panel="folders">
+      <div class="group cfg-card">
+        ${folderRow("cfgFolder", "pickFolder", NAV.schedule.icon, "Shop schedule", "The shared folder with the schedule spreadsheet.", s.scheduleFolder, "\\\\server\\share\\Schedule  or  S:\\Schedule")}
+        <div class="cfg-sub"><label>Schedule file</label><div class="field"><select id="cfgFile"></select></div></div>
+      </div>
+      <div class="group cfg-card">${folderRow("cfgJobFolder", "pickJobFolder", NAV.lookup.icon, "Job prints and layouts", "Foreman shows files and folders here whose names contain the job number. It only opens them.", s.jobFolder, "\\\\server\\share\\Jobs  or  J:\\Jobs")}</div>
+      <div class="group cfg-card">${folderRow("cfgData", "pickData", NAV.parts.icon, "Foreman's own lists", "Where your Davenport parts and tooling are saved. Leave blank to keep them on this PC.", s.dataFolder, esc(S.defaultDataFolder || "Default (this PC only)"))}</div>
+    </section>
 
-    <div class="group-title">Job prints and layouts</div>
-    <div class="group">
-      <div class="row"><label>Prints and layouts folder</label><div class="field"><input id="cfgJobFolder" value="${esc(s.jobFolder)}" placeholder="\\\\server\\share\\Jobs  or  J:\\Jobs" spellcheck="false"><button class="btn" id="pickJobFolder">Choose…</button></div></div>
-    </div>
-    <div class="hint">Job Prints and Layouts shows the files and folders in here whose names contain the job number. Foreman only opens them, it never changes them.</div>
+    <section data-panel="schedule">
+      <div class="group">
+        <div class="row"><label>Sheet</label><div class="field"><select id="cfgSheet"></select></div></div>
+        <div class="row"><label>Heading row</label><div class="field"><input id="cfgHeader" type="number" min="1" max="50" value="${esc(s.headerRow || 1)}" style="max-width:90px"><span class="muted">The row with the column names</span></div></div>
+        <div class="row"><label>Job number column</label><div class="field"><select id="cfgJob"></select></div></div>
+        <div class="row"><label>Part number column</label><div class="field"><select id="cfgPart"></select></div></div>
+        <div class="row"><label>Refresh automatically</label><div class="field"><select id="cfgRefresh">
+          ${[[0, "Off"], [1, "Every minute"], [5, "Every 5 minutes"], [15, "Every 15 minutes"], [30, "Every 30 minutes"]].map(([v, l]) => `<option value="${v}" ${+s.autoRefreshMinutes === v ? "selected" : ""}>${l}</option>`).join("")}
+        </select></div></div>
+      </div>
+      <div class="hint">Edits on the Schedule page are saved into the shop file. Foreman backs it up first, waits if someone has it open in Excel, and never overwrites a cell someone else just changed.</div>
+    </section>
 
-    <div class="group-title">Davenport parts data</div>
-    <div class="group">
-      <div class="row"><label>Save parts in</label><div class="field"><input id="cfgData" value="${esc(s.dataFolder)}" placeholder="${esc(S.defaultDataFolder || "Default (this PC only)")}" spellcheck="false"><button class="btn" id="pickData">Choose…</button></div></div>
-    </div>
-    <div class="hint">Leave blank to keep parts on this PC. Pick a shared folder later if others should see them.</div>
+    <div class="status-line" id="cfgSaveBar"><button class="btn" id="test">Test connection</button><button class="btn primary" id="save">Save</button><span id="testMsg"></span></div>
 
-    <div class="group-title">Look</div>
-    <div class="group"><div class="row"><label>Accent color</label><div class="field" style="gap:8px">
-      <button class="chip ${S.settings.theme === "blue" ? "" : "active"}" data-theme="gold">Shop gold</button>
-      <button class="chip ${S.settings.theme === "blue" ? "active" : ""}" data-theme="blue">Blue</button></div></div></div>
+    <section data-panel="look">
+      <div class="group">
+        <div class="row"><label>Color</label><div class="field" style="gap:8px">
+          <button class="chip ${s.theme === "blue" ? "" : "active"}" data-theme="gold">Shop gold</button>
+          <button class="chip ${s.theme === "blue" ? "active" : ""}" data-theme="blue">Blue</button></div></div>
+        <div class="row"><label>Glass</label><div class="field"><label class="switch"><input type="checkbox" id="cfgGlass" ${s.glass !== false ? "checked" : ""}><span></span></label><span class="muted">Frosted sidebar, cards and pop-ups</span></div></div>
+      </div>
+      <div class="group-title">Sidebar order</div>
+      <div class="group" id="orderGroup"></div>
+      <div class="hint">You can also drag the categories in the sidebar. Changes here save right away.</div>
+    </section>
 
-    <div class="group-title">Sidebar order</div>
-    <div class="group" id="orderGroup"></div>
-    <div class="hint">You can also drag the categories up and down in the sidebar. Home stays at the top and Configuration at the bottom.</div>
-
-    <div class="status-line"><button class="btn" id="test">Test connection</button><button class="btn primary" id="save">Save</button><span id="testMsg"></span></div>
-
-    <div class="group-title" style="margin-top:34px">Log</div>
-    <div class="group">
-      <div class="row" style="gap:8px"><span class="v muted">Errors and what Foreman did, newest first.</span>
-        <button class="btn" id="logRefresh">Refresh</button><button class="btn" id="logCopy">Copy</button><button class="btn" id="logOpen">Open file</button><button class="btn danger" id="logClear">Clear</button></div>
-      <div class="log" id="logBox"><span class="muted">Loading…</span></div>
-    </div>
-    <div class="hint">If something doesn't work, press Copy and paste the log into a message.</div>
+    <section data-panel="log">
+      <div class="group">
+        <div class="row" style="gap:8px"><span class="v muted">Errors and what Foreman did, newest first.</span>
+          <button class="btn" id="logRefresh">Refresh</button><button class="btn" id="logCopy">Copy</button><button class="btn" id="logOpen">Open file</button><button class="btn danger" id="logClear">Clear</button></div>
+        <div class="log" id="logBox"><span class="muted">Loading…</span></div>
+      </div>
+      <div class="hint">If something doesn't work, press Copy and paste the log into a message.</div>
+    </section>
   </div>`;
+  const showTab = () => {
+    document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== S.cfgTab);
+    document.querySelectorAll("[data-cfgtab]").forEach(b => b.classList.toggle("on", b.dataset.cfgtab === S.cfgTab));
+    $("cfgSaveBar").hidden = !(S.cfgTab === "folders" || S.cfgTab === "schedule");
+    if (S.cfgTab === "log") send({ type: "getLog" });
+  };
+  document.querySelectorAll("[data-cfgtab]").forEach(b => b.onclick = () => { S.cfgTab = b.dataset.cfgtab; showTab(); animateIn(); });
+  showTab();
   $("logRefresh").onclick = () => send({ type: "getLog" });
   $("logCopy").onclick = () => send({ type: "copyLog" });
   $("logOpen").onclick = () => send({ type: "openLogFile" });
   $("logClear").onclick = () => send({ type: "clearLog" });
-  send({ type: "getLog" });
   $("pickFolder").onclick = () => send({ type: "browseFolder", current: $("cfgFolder").value });
   $("pickData").onclick = () => send({ type: "browseDataFolder", current: $("cfgData").value });
   $("pickJobFolder").onclick = () => send({ type: "browseJobFolder", current: $("cfgJobFolder").value });
@@ -1513,6 +1548,7 @@ function renderConfig() {
   document.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => {
     S.settings.theme = b.dataset.theme === "blue" ? "blue" : ""; send({ type: "saveTheme", theme: b.dataset.theme }); render();
   });
+  $("cfgGlass").onchange = () => { S.settings.glass = $("cfgGlass").checked; send({ type: "saveGlass", glass: S.settings.glass }); document.body.classList.toggle("glass", S.settings.glass); };
 }
 function renderOrderGroup() {
   const order = navOrder(), up = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
@@ -1530,7 +1566,7 @@ function readConfig() {
   return {
     scheduleFolder: $("cfgFolder").value.trim(), scheduleFileName: $("cfgFile").value, scheduleSheet: $("cfgSheet").value,
     headerRow: Math.max(1, parseInt($("cfgHeader").value) || 1), jobColumn: $("cfgJob").value, partColumn: $("cfgPart").value,
-    autoRefreshMinutes: +$("cfgRefresh").value, navOrder: S.settings.navOrder || [], theme: S.settings.theme || "", dataFolder: $("cfgData").value.trim(), jobFolder: $("cfgJobFolder").value.trim()
+    autoRefreshMinutes: +$("cfgRefresh").value, navOrder: S.settings.navOrder || [], theme: S.settings.theme || "", glass: S.settings.glass !== false, setupDone: !!S.settings.setupDone, dataFolder: $("cfgData").value.trim(), jobFolder: $("cfgJobFolder").value.trim()
   };
 }
 function test() { setTest(null, "Reading…"); send({ type: "testSchedule", settings: readConfig() }); }
@@ -1638,7 +1674,7 @@ function demoHost(m) {
       { name: "WS-2275-B Print Rev D.pdf", where: "Jobs\\2026\\24-1188", isFolder: false, openedAt: "Yesterday 2:05 PM" },
       { name: "24-1176 Tool Layout.pdf", where: "Jobs\\2026\\24-1176", isFolder: false, openedAt: "12/11/2026 9:30 AM" },
     ];
-    if (new URLSearchParams(location.search).get("glass")) S.settings.glass = true;
+    if (new URLSearchParams(location.search).get("glass") === "0") S.settings.glass = false;
     if (new URLSearchParams(location.search).get("theme")) S.settings.theme = new URLSearchParams(location.search).get("theme");
     render();
     const v = new URLSearchParams(location.search).get("view"); if (v) { S.view = v; S.lookupQuery = S.partsQuery = new URLSearchParams(location.search).get("q") || ""; render(); const ed = new URLSearchParams(location.search).get("edit"); if (ed !== null) editPart(+ed); const wq = new URLSearchParams(location.search).get("web"); if (wq) { openWeb(wq); S.web.loading = false; S.web.title = wq + " - Search"; S.web.url = "https://www.google.com/search"; S.web.canBack = true; updateWebBar(); } const dav = new URLSearchParams(location.search).get("dav"); if (dav) { S.demoDav = dav; S.parts.push({ partNumber: "2102", description: "Oversize work spindle", inStock: "1", price: "177.28", picture: "", timesOrdered: 0, lastOrdered: "" }); editPart(S.parts.length - 1); } }
