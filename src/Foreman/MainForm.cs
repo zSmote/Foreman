@@ -24,6 +24,7 @@ public sealed class MainForm : Form
 
     private AppSettings _settings = SettingsStore.Load();
     private List<Part> _parts = new();
+    private List<Supply> _supplies = new();
     private ScheduleData? _schedule;
     private string? _scheduleError;
     private bool _loadingSchedule;
@@ -52,7 +53,7 @@ public sealed class MainForm : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(_web);
 
-        _autoRefresh.Tick += async (_, _) => { await ReloadScheduleAsync(onlyIfChanged: true); await ReloadVacationAsync(onlyIfChanged: true); };
+        _autoRefresh.Tick += async (_, _) => { await ReloadScheduleAsync(onlyIfChanged: true); await ReloadVacationAsync(onlyIfChanged: true); await CheckLinksAsync(); };
         _watchDebounce.Tick += async (_, _) => { _watchDebounce.Stop(); await ReloadScheduleAsync(onlyIfChanged: true); };
         _updateTimer.Tick += async (_, _) => await CheckForUpdateAsync(quiet: true);
     }
@@ -181,6 +182,7 @@ public sealed class MainForm : Form
                     await Task.WhenAny(ReloadScheduleAsync(), Task.Delay(6000));
                 }
                 _ = ReloadVacationAsync();
+                _ = CheckLinksAsync();
                 RaiseReady();
                 if (_settings.AutoUpdate) _ = Task.Delay(4000).ContinueWith(_ => BeginInvoke(async () => await CheckForUpdateAsync(quiet: true)));
                 break;
@@ -209,6 +211,13 @@ public sealed class MainForm : Form
                 Post(new { type = "toast", text = (string?)m["toast"] ?? "Copied" });
                 break;
 
+            case "saveSupplies":
+                _supplies = m["supplies"].Deserialize<List<Supply>>(Web) ?? new();
+                new SuppliesStore(_settings.EffectiveDataFolder).Save(_supplies);
+                PostState();
+                if ((string?)m["toast"] is { Length: > 0 } supText) Post(new { type = "toast", text = supText });
+                break;
+
             case "saveParts":
                 _parts = m["parts"].Deserialize<List<Part>>(Web) ?? new();
                 new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
@@ -226,6 +235,7 @@ public sealed class MainForm : Form
                 ConfigureTimer();
                 await ReloadScheduleAsync();
                 await ReloadVacationAsync();
+                await CheckLinksAsync();
                 break;
 
             case "testSchedule":
@@ -525,6 +535,7 @@ public sealed class MainForm : Form
                 SettingsStore.Save(_settings);
                 try { File.Delete(WordConvert.CachedTemplate); } catch { }
                 Post(new { type = "layoutTemplatePicked", path = dlg.FileName });
+                _ = CheckLinksAsync();
                 break;
             }
 
@@ -708,6 +719,51 @@ public sealed class MainForm : Form
                 if (_webSearch is not null) await _webSearch.ShowAsync(url, ReadRect(m["rect"]));
                 break;
             }
+            case "webGrab":
+            {
+                string? json = null;
+                try { if (_webSearch is not null) json = await _webSearch.ReadProductAsync(); }
+                catch (Exception ex) { Log.Warn("Add from web: couldn't read the page: " + ex.Message); }
+                if (json is null) { Post(new { type = "productGrabbed", ok = false }); break; }
+                Log.Info("Add from web: read " + (_webSearch?.CurrentUrl ?? ""));
+                Post(new { type = "productGrabbed", ok = true, product = JsonNode.Parse(json) });
+                break;
+            }
+
+            case "addPartFromWeb":
+            {
+                var part = m["part"].Deserialize<Part>(Web);
+                if (part is null || string.IsNullOrWhiteSpace(part.PartNumber)) break;
+                var imageUrl = (string?)m["imageUrl"];
+                if (string.IsNullOrEmpty(part.Picture) && !string.IsNullOrWhiteSpace(imageUrl) && Uri.TryCreate(imageUrl, UriKind.Absolute, out var iu) && iu.Scheme is "http" or "https")
+                {
+                    var pic = await WebSearchPanel.DownloadPictureAsync(imageUrl, _webSearch?.CurrentUrl);
+                    if (pic is { } got)
+                    {
+                        var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
+                        Directory.CreateDirectory(dir);
+                        var name = Guid.NewGuid().ToString("N")[..12] + got.Ext;
+                        await File.WriteAllBytesAsync(Path.Combine(dir, name), got.Bytes);
+                        part.Picture = "images/" + name;
+                    }
+                }
+                var at = _parts.FindIndex(p => string.Equals(p.PartNumber.Trim(), part.PartNumber.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (at >= 0)
+                {
+                    // Keep what the shop already wrote down; only fill blanks and update the price.
+                    var old = _parts[at];
+                    if (string.IsNullOrWhiteSpace(old.Description)) old.Description = part.Description;
+                    if (!string.IsNullOrWhiteSpace(part.Price)) old.Price = part.Price;
+                    if (string.IsNullOrWhiteSpace(old.Picture)) old.Picture = part.Picture;
+                }
+                else _parts.Add(part);
+                _parts.Sort((a, b) => string.Compare(a.PartNumber, b.PartNumber, StringComparison.OrdinalIgnoreCase));
+                new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
+                PostState();
+                Post(new { type = "toast", text = at >= 0 ? $"Updated {part.PartNumber} in {(string?)m["label"] ?? "Davenport Parts"}" : $"Added {part.PartNumber} to {(string?)m["label"] ?? "Davenport Parts"}" });
+                break;
+            }
+
             case "webBounds": _webSearch?.SetBounds(ReadRect(m["rect"])); break;
             case "webHide": _webSearch?.Hide(); break;
             case "webBack": _webSearch?.Back(); break;
@@ -817,6 +873,7 @@ public sealed class MainForm : Form
         }
         finally { _loadingVacation = false; }
         PostState();
+        _ = CheckLinksAsync();
     }
 
     private object? VacationForPage()
@@ -863,6 +920,8 @@ public sealed class MainForm : Form
     {
         try { _parts = new PartsStore(_settings.EffectiveDataFolder).Load(); }
         catch (Exception ex) { _parts = new(); Post(new { type = "toast", text = "Couldn't read parts: " + ex.Message }); }
+        try { _supplies = new SuppliesStore(_settings.EffectiveDataFolder).Load(); }
+        catch (Exception ex) { _supplies = new(); Log.Error("Couldn't read the shop supplies list", ex); Post(new { type = "toast", text = "Couldn't read shop supplies: " + ex.Message }); }
         PostState();
     }
 
@@ -984,6 +1043,7 @@ public sealed class MainForm : Form
             _loadingSchedule = false;
         }
         PostState();
+        _ = CheckLinksAsync();
     }
 
     private static string Friendly(Exception ex) => ex switch
@@ -1033,6 +1093,52 @@ public sealed class MainForm : Form
 
     // ---------- Talking to the page ----------
 
+    // ---------- Shop connection (the dot at the bottom of the sidebar) ----------
+
+    private sealed record Link(string Name, bool Ok, string Problem);
+    private List<Link> _links = new();
+    private bool _checkingLinks;
+
+    /// <summary>
+    /// Checks every shared file and folder set in Configuration. Runs off the UI thread because a network share
+    /// that's down can take several seconds to answer. The sidebar dot is green when all are fine, orange for one
+    /// problem and red for two or more.
+    /// </summary>
+    private async Task CheckLinksAsync()
+    {
+        if (_checkingLinks) return;
+        _checkingLinks = true;
+        try
+        {
+            var s = _settings;
+            string? scheduleError = _scheduleError, vacationError = _vacationError;
+            var links = await Task.Run(() =>
+            {
+                bool FileOk(string p) { try { return File.Exists(p); } catch { return false; } }
+                bool DirOk(string p) { try { return Directory.Exists(p); } catch { return false; } }
+                var list = new List<Link>
+                {
+                    string.IsNullOrWhiteSpace(s.ScheduleFilePath) ? new("Shop schedule", false, "not set")
+                        : scheduleError is not null || !FileOk(s.ScheduleFilePath) ? new("Shop schedule", false, "can't be read") : new("Shop schedule", true, ""),
+                    string.IsNullOrWhiteSpace(s.VacationFile) ? new("Vacation calendar", false, "not set")
+                        : vacationError is not null || !FileOk(s.VacationFile.Trim()) ? new("Vacation calendar", false, "can't be read") : new("Vacation calendar", true, ""),
+                    string.IsNullOrWhiteSpace(s.JobFolder) ? new("Job prints and layouts", false, "not set")
+                        : !DirOk(s.JobFolder.Trim()) ? new("Job prints and layouts", false, "folder not found") : new("Job prints and layouts", true, ""),
+                    string.IsNullOrWhiteSpace(s.LayoutTemplate) ? new("Blank layout", false, "not set")
+                        : !FileOk(s.LayoutTemplate.Trim()) ? new("Blank layout", false, "file not found") : new("Blank layout", true, ""),
+                };
+                // Foreman's own lists are optional: blank means this PC. Only a folder that's set and missing is a problem.
+                if (!string.IsNullOrWhiteSpace(s.DataFolder))
+                    list.Add(DirOk(s.DataFolder.Trim()) ? new("Foreman's own lists", true, "") : new("Foreman's own lists", false, "folder not found"));
+                return list;
+            });
+            var changed = !links.SequenceEqual(_links);
+            _links = links;
+            if (changed) PostState();
+        }
+        finally { _checkingLinks = false; }
+    }
+
     private void PostState(bool firstRun = false)
     {
         object? schedule = _schedule is null ? null : new
@@ -1059,9 +1165,11 @@ public sealed class MainForm : Form
             firstRun,
             settings = _settings,
             parts = _parts,
+            supplies = _supplies,
             schedule,
             scheduleError = _scheduleError,
             vacation = VacationForPage(),
+            links = _links.Select(l => new { name = l.Name, ok = l.Ok, problem = l.Problem }),
             vacationError = _vacationError,
             defaultDataFolder = SettingsStore.DefaultFolder,
             recent = RecentForPage(),

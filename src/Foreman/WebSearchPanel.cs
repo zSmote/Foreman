@@ -104,6 +104,76 @@ public sealed class WebSearchPanel
         catch (Exception ex) { Log.Warn("Site logo: couldn't read it: " + ex.Message); }
     }
 
+    // Runs in the page. Reads the product shown: its name, the site's item number, the maker's part number,
+    // price and picture. Shopping sites describe their products for search engines (JSON-LD and meta tags),
+    // so that's read first; the visible labels ("MSC #", "Mfr Part #", "Item #") fill any gaps.
+    private const string ProductScript = """
+        (() => {
+          const abs = u => { if (!u) return ""; try { return new URL(u, location.href).href; } catch { return ""; } };
+          const clean = v => String(v ?? "").replace(/\s+/g, " ").trim();
+          const out = { url: location.href, host: location.hostname.replace(/^www\./, ""), name: "", sku: "", mpn: "", price: "", image: "", brand: "" };
+          const products = [];
+          const walk = n => { if (!n || typeof n !== "object") return; if (Array.isArray(n)) return n.forEach(walk);
+            const t = [].concat(n["@type"] || []).join(" "); if (/Product/i.test(t)) products.push(n); if (n["@graph"]) walk(n["@graph"]); };
+          document.querySelectorAll('script[type="application/ld+json"]').forEach(s => { try { walk(JSON.parse(s.textContent)); } catch { } });
+          const p = products[0];
+          if (p) {
+            out.name = clean(p.name); out.sku = clean(p.sku || p.productID); out.mpn = clean(p.mpn);
+            const offer = [].concat(p.offers || [])[0] || {}; out.price = clean(offer.price || offer.lowPrice || (offer.priceSpecification || {}).price);
+            const img = [].concat(p.image || [])[0]; out.image = abs(typeof img === "object" && img ? img.url || img.contentUrl : img || "");
+            out.brand = clean(typeof p.brand === "object" && p.brand ? p.brand.name : p.brand);
+          }
+          const meta = sel => { const e = document.querySelector(sel); return e ? clean(e.getAttribute("content") || e.textContent) : ""; };
+          out.name = out.name || meta('meta[property="og:title"]') || clean((document.querySelector("h1") || {}).textContent) || clean(document.title);
+          out.image = out.image || abs(meta('meta[property="og:image"]'));
+          out.price = out.price || meta('meta[property="product:price:amount"]') || meta('[itemprop="price"]');
+          out.sku = out.sku || meta('[itemprop="sku"]');
+          out.mpn = out.mpn || meta('[itemprop="mpn"]');
+          const text = (document.body ? document.body.innerText : "").slice(0, 200000);
+          const grab = re => { const m = text.match(re); return m ? clean(m[m.length - 1]) : ""; };
+          const site = grab(/\bMSC\s*(?:Part\s*)?(?:#|No\.?|Number)\s*:?\s*([0-9][0-9-]{5,12})/i) ||
+                       grab(/\b(?:Item|Catalog|Cat\.?|Order|Product|Part|SKU)\s*(?:#|No\.?|Number)\s*:?\s*([A-Z0-9][A-Z0-9.\/-]{2,24})/i);
+          const mfr = grab(/\b(?:Mfr\.?|Manufacturer(?:'s)?|MFG)\s*(?:Part\s*)?(?:#|No\.?|Number)\s*:?\s*([A-Z0-9][A-Z0-9.\/-]{1,30})/i);
+          if (site) out.sku = site;
+          out.mpn = out.mpn || mfr;
+          if (!out.price) { const pe = document.querySelector('[class*="price" i]'); const m = pe && pe.textContent.match(/\$\s*([0-9][0-9,]*\.?[0-9]{0,2})/); if (m) out.price = m[1]; }
+          out.price = out.price.replace(/[^0-9.]/g, "");
+          if (out.name.length > 200) out.name = out.name.slice(0, 200);
+          return JSON.stringify(out);
+        })()
+        """;
+
+    /// <summary>What the product page that's open says about the product, as JSON, or null when nothing is open.</summary>
+    public async Task<string?> ReadProductAsync()
+    {
+        var core = _web?.CoreWebView2;
+        if (core is null || core.Source is null or "about:blank") return null;
+        return JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(ProductScript));
+    }
+
+    /// <summary>The address of the page that's open, used as the referrer when downloading its product picture.</summary>
+    public string? CurrentUrl => _web?.CoreWebView2?.Source;
+
+    /// <summary>Downloads a picture the way the page itself would, or returns null.</summary>
+    public static async Task<(byte[] Bytes, string Ext)?> DownloadPictureAsync(string url, string? referrer)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            if (Uri.TryCreate(referrer, UriKind.Absolute, out var r)) req.Headers.Referrer = r;
+            req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Foreman");
+            using var res = await Http.SendAsync(req);
+            if (!res.IsSuccessStatusCode) { Log.Warn($"Web picture: {url} answered {(int)res.StatusCode}"); return null; }
+            var bytes = await res.Content.ReadAsByteArrayAsync();
+            if (bytes.Length is < 200 or > 15_000_000) return null;
+            var type = res.Content.Headers.ContentType?.MediaType ?? "";
+            var ext = type.Contains("png") ? ".png" : type.Contains("webp") ? ".webp" : type.Contains("gif") ? ".gif" : type.Contains("jpeg") || type.Contains("jpg") ? ".jpg" : "";
+            if (ext == "") { ext = Path.GetExtension(new Uri(url).AbsolutePath).ToLowerInvariant(); if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".gif")) ext = ".jpg"; }
+            return (bytes, ext);
+        }
+        catch (Exception ex) { Log.Warn("Web picture: couldn't download it: " + ex.Message); return null; }
+    }
+
     public WebSearchPanel(Control owner, CoreWebView2Environment env, Action<object> post)
     {
         _owner = owner;
