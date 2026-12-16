@@ -429,7 +429,9 @@
     @page { size: landscape; margin: 0.3in; }
     @page portrait { size: portrait; margin: 0.35in; }
     #printArea.portrait { page: portrait; }
-    #printArea .lf-paper { font-size: 10.5px; }
+    #printArea .lf-paper { font-size: 10.5px; width: 7.8in !important; max-width: none !important; margin: 0 auto; }
+    #printArea .lf-sheet { width: 7.8in; height: calc(7.8in * 752 / 612); }
+    #printArea .lf-svg { display: block; width: 100%; height: 100%; }
     html, body { background: white !important; height: auto !important; overflow: visible !important; }
     body > *:not(#printArea) { display: none !important; }
     #printArea { display: block; color: black; font-size: 9pt; }
@@ -455,7 +457,7 @@
   .lf-body { cursor: default; padding: 28px 24px 60px; }
   .lf-name { font: inherit; font-weight: 700; font-size: 14px; border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 2px 6px; margin-left: -7px; max-width: 520px; }
   .lf-name:hover { border-color: rgba(0,0,0,.12); } .lf-name:focus { border-color: var(--accent); background: white; outline: none; }
-  .lf-paper { width: 8.5in; max-width: 100%; flex: none; background: white; color: #111; padding: .45in .5in .5in; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: Arial, Helvetica, sans-serif; font-size: 12px; }
+  .lf-paper { width: 8.5in; max-width: 100%; flex: none; background: white; color: #111; padding: .3in .45in .4in; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: Arial, Helvetica, sans-serif; font-size: 12px; }
   .lf-top { border: 2px solid #111; box-shadow: 4px 4px 0 #111; padding: 6px 12px; margin-bottom: 18px; text-align: center; }
   .lf-top b { font-size: 17px; letter-spacing: .01em; } .lf-top div { display: flex; justify-content: center; gap: 40px; font-weight: 700; font-size: 14px; margin-top: 2px; }
   table.lf { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; }
@@ -480,6 +482,18 @@
   .lf-v { color: #000; font-size: 11.5px; }
   .lf-paper.print { width: auto; box-shadow: none; padding: 0; }
   .lf-paper.print .lf-op td { text-align: center; } .lf-paper.print .lf-sk { min-height: 150px; }
+  .lf-paper .lf-sheet { position: relative; width: 100%; aspect-ratio: 612 / 752; container-type: inline-size; }
+  .lf-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lf-svg line { stroke: #000; stroke-width: .75; } .lf-svg text { fill: #000; }
+  .lf-in { position: absolute; box-sizing: border-box; border: 0; margin: 0; padding: 0 .4cqw; background: transparent; outline: none; border-radius: 2px;
+    font-family: Arial, sans-serif; font-size: 1.65cqw; color: #0b3d91; line-height: 1.25; }
+  textarea.lf-in { resize: none; padding-top: .3cqw; } .lf-in.mid { text-align: center; }
+  input.lf-in:hover, textarea.lf-in:hover { background: rgba(11,61,145,.05); } .lf-in:focus { background: rgba(11,61,145,.09); box-shadow: inset 0 0 0 1px rgba(11,61,145,.35); }
+  .lf-in::placeholder { color: #b8b8b8; }
+  .lf-pv { color: #000; display: flex; align-items: center; white-space: nowrap; overflow: visible; } .lf-pv.mid { justify-content: center; }
+  .lf-sk2 { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; pointer-events: none; }
+  .lf-sk2 > * { pointer-events: auto; } .lf-sk2 .lf-sk-empty { margin: auto 0; }
+  .lf-sk2 .lf-sk-btns { margin: 0 0 .6cqw; }
   .lf-split { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
   .lf-split .lf-body { overflow: auto; align-items: center; }
   .lf-scan { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid rgba(0,0,0,.15); background: #2b2d31; }
@@ -487,7 +501,7 @@
   .lf-scan-bar b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lf-scan-img { flex: 1; overflow: auto; padding: 16px; } .lf-scan-img img { display: block; margin: 0 auto; background: white; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .lf-new-tag { width: 8.5in; max-width: 100%; margin: 0 0 10px; font-size: 13px; color: #5b4a12; background: #fff4d0; border-radius: 8px; padding: 7px 12px; flex: none; }
-  .lf-split .lf-paper { width: 100%; max-width: 8.5in; padding: .35in .35in .4in; }
+  .lf-split .lf-paper { width: 100%; max-width: 8.5in; padding: .25in .3in .3in; }
   .scan-busy { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(20,20,22,.45); }
   .scan-busy > div { background: white; border-radius: 14px; padding: 18px 26px; display: flex; flex-direction: column; align-items: center; gap: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.3); min-width: 260px; }
   .scan-busy span:last-child { color: var(--secondary); font-size: 13px; }
@@ -1568,12 +1582,11 @@ function renderExplorer() {
     : d.error ? `<div class="row"><span class="v muted">${esc(d.error)}</span></div>`
     : !d.entries.length ? `<div class="row"><span class="v muted">This folder is empty.</span></div>`
     : d.entries.map((e, i) => `<div class="row file-row ex-row" data-i="${i}"><span class="file-ic">${e.isFolder ? FOLDER_ICON : FILE_ICON}</span><span class="v">${esc(e.name)}</span><span class="muted ex-when">${esc(e.modified || "")}</span><span class="muted ex-size">${e.isFolder ? "" : sizeText(e.size)}</span><span class="ex-acts"><button class="icon-btn" data-ren="${i}" title="Rename">${PEN_ICON}</button><button class="icon-btn danger" data-del="${i}" title="Delete">${TRASH_ICON}</button></span></div>`).join("");
-  box.innerHTML = `<div class="card-head ex-head">${up}<div class="crumbs">${crumbs || "&nbsp;"}</div><span style="flex:1"></span>${d.entries ? `<span class="muted">${d.entries.length}${d.truncated ? "+" : ""} items</span>` : ""}${d.crumbs && d.crumbs.length > 1 && !d.error ? `<button class="btn" id="dirNewLayout" title="Fill in a new set-up sheet for this job and save it in this folder">${PLUS_ICON}New layout</button>` : ""}${!d.error && d.crumbs ? `<button class="btn" id="dirNewFolder" title="Make a new folder here">${FOLDER_ICON}New folder</button>` : ""}<button class="btn" id="dirRefresh">Refresh</button></div>
+  box.innerHTML = `<div class="card-head ex-head">${up}<div class="crumbs">${crumbs || "&nbsp;"}</div><span style="flex:1"></span>${d.entries ? `<span class="muted">${d.entries.length}${d.truncated ? "+" : ""} items</span>` : ""}${d.crumbs && d.crumbs.length > 1 && !d.error ? `<button class="btn" id="dirNewLayout" title="Fill in a new set-up sheet for this job and save it in this folder">${PLUS_ICON}New layout</button>` : ""}<button class="btn" id="dirRefresh">Refresh</button></div>
     <div class="group explorer">${list}</div>${d.truncated ? `<div class="muted" style="margin:6px 4px">Showing the first ${d.entries.length} items. Search above to find the rest.</div>` : ""}`;
   box.querySelectorAll("[data-crumb]").forEach(a => a.onclick = () => listDir(d.crumbs[+a.dataset.crumb].path));
   if ($("dirUp")) $("dirUp").onclick = () => listDir(d.crumbs[d.crumbs.length - 2].path);
   $("dirRefresh").onclick = () => listDir(S.dirPath);
-  if ($("dirNewFolder")) $("dirNewFolder").onclick = () => newFolderIn(S.dirPath, d.crumbs[d.crumbs.length - 1].name);
   if ($("dirNewLayout")) $("dirNewLayout").onclick = () => { const here = d.crumbs[d.crumbs.length - 1]; newLayoutIn(here.path, jobFromName(here.name)); };
   box.querySelectorAll(".ex-row").forEach(row => row.onclick = ev => {
     const e = d.entries[+row.dataset.i]; if (!e) return;
@@ -1638,38 +1651,43 @@ function renderJobFiles() {
   });
 }
 /* ---------- Layouts: the shop's Tool Set Up Sheet, filled in inside Foreman and saved as a Word file in the job's folder ---------- */
-const LF_OPS = ["Operations", "Tools Used", "Cams Used", "Feed of Tool", "Feed Per Rev.", "Effective Rev’s", "Location of Block"];
+const LF_SEGS = [[30.4,103.0,581.6,103.0],[30.4,726.5,581.6,726.5],[30.6,102.8,30.6,726.8],[30.9,121.5,306.2,121.5],[30.9,139.8,581.1,139.8],[30.9,264.6,581.1,264.6],[30.9,283.1,581.1,283.1],[30.9,311.4,581.1,311.4],[30.9,366.1,581.1,366.1],[30.9,378.1,581.1,378.1],[30.9,436.1,581.1,436.1],[30.9,450.4,581.1,450.4],[30.9,520.5,581.1,520.5],[30.9,532.5,581.1,532.5],[30.9,595.9,581.1,595.9],[30.9,608.4,581.1,608.4],[30.9,670.4,581.1,670.4],[30.9,683.0,581.1,683.0],[31.9,21.5,31.9,45.0],[31.9,21.5,565.5,21.5],[31.9,44.9,31.9,82.9],[31.9,44.9,565.5,44.9],[31.9,45.0,565.5,45.0],[31.9,82.9,565.5,82.9],[32.0,23.1,565.6,23.1],[32.0,81.5,565.6,81.5],[33.5,21.6,33.5,45.0],[33.5,45.0,33.5,83.0],[34.9,82.9,34.9,85.9],[34.9,82.9,568.5,82.9],[34.9,85.9,568.5,85.9],[62.8,342.6,581.1,342.6],[62.8,408.6,581.1,408.6],[62.8,496.9,581.1,496.9],[62.8,567.5,581.1,567.5],[62.8,639.4,581.1,639.4],[63.0,282.8,63.0,366.4],[63.0,377.9,63.0,436.3],[63.0,450.1,63.0,520.7],[63.0,532.3,63.0,596.1],[63.0,608.1,63.0,670.6],[103.5,682.7,103.5,726.3],[168.3,282.8,168.3,366.4],[168.3,377.9,168.3,436.3],[168.3,450.1,168.3,520.7],[168.3,532.3,168.3,596.1],[168.3,608.1,168.3,670.6],[207.0,121.2,207.0,140.0],[252.0,121.2,252.0,140.0],[305.8,158.1,581.1,158.1],[305.8,173.0,581.1,173.0],[305.8,191.2,581.1,191.2],[305.8,209.6,581.1,209.6],[305.8,228.0,581.1,228.0],[305.8,246.4,581.1,246.4],[306.0,103.3,306.0,366.4],[306.0,377.9,306.0,436.3],[306.0,450.1,306.0,520.7],[306.0,532.3,306.0,596.1],[306.0,608.1,306.0,670.6],[361.1,282.8,361.1,366.4],[361.1,377.9,361.1,436.3],[361.1,450.1,361.1,520.7],[361.1,532.3,361.1,596.1],[361.1,608.1,361.1,670.6],[416.2,282.8,416.2,366.4],[416.2,377.9,416.2,436.3],[416.2,450.1,416.2,520.7],[416.2,532.3,416.2,596.1],[416.2,608.1,416.2,670.6],[443.7,103.3,443.7,158.4],[471.2,282.8,471.2,366.4],[471.2,377.9,471.2,436.3],[471.2,450.1,471.2,520.7],[471.2,532.3,471.2,596.1],[471.2,608.1,471.2,670.6],[526.3,282.8,526.3,366.4],[526.3,377.9,526.3,436.3],[526.3,450.1,526.3,520.7],[526.3,532.3,526.3,596.1],[526.3,608.1,526.3,670.6],[564.1,21.6,564.1,45.0],[564.1,45.0,564.1,83.0],[565.5,21.5,565.5,45.0],[565.5,44.9,565.5,82.9],[565.6,24.5,565.6,45.0],[565.6,24.5,568.6,24.5],[565.6,45.0,565.6,83.0],[565.6,45.0,568.6,45.0],[565.6,83.0,568.6,83.0],[568.5,82.9,568.5,85.9],[568.6,24.5,568.6,45.0],[568.6,45.0,568.6,83.0],[581.4,102.8,581.4,726.8]];
+const LF_LABELS = [["Layout of Operations, Tools and Feeds for",36.1,113.2,"narrow",10.5,"s"],["Seconds per Piece:",311.5,113.2,"narrow",10.5,"s"],["Net Production per Hour:",449.2,113.2,"narrow",10.5,"s"],["Rev:",212.5,131.6,"narrow",10.5,"s"],["Job",257.5,131.6,"narrow",10.5,"s"],["Sketch of Piece",170.4,149.9,"narrow",10.5,"m"],["Spindle :",311.5,149.9,"narrow",10.5,"s"],["Gears:",449.2,149.9,"narrow",10.5,"s"],["Feed Gears:",311.5,167.7,"serif",10,"s"],["Threading Gears:",311.5,183.1,"narrow",10.5,"s"],["Approved By:",311.5,201.4,"narrow",10.5,"s"],["Attachments:",311.5,219.8,"narrow",10.5,"s"],["Material",36.1,274.8,"narrow",10.5,"s"],["Date:",311.5,274.8,"narrow",10.5,"s"],["Operations",115.7,292.6,"black",9.5,"m"],["Tools Used",237.2,292.6,"black",9.5,"m"],["Cams",333.6,293.2,"narrow",10.5,"m"],["Feed of",388.6,293.2,"narrow",10.5,"m"],["Feed Per",443.7,293.2,"narrow",10.5,"m"],["Effective",498.8,293.2,"narrow",10.5,"m"],["Location",553.8,293.2,"narrow",10.5,"m"],["Used",333.6,305.3,"narrow",10.5,"m"],["Tool",388.6,305.3,"narrow",10.5,"m"],["Rev.",443.7,305.3,"narrow",10.5,"m"],["Rev’s",498.8,305.3,"narrow",10.5,"m"],["of Block",553.8,305.3,"narrow",10.5,"m"],["A",49.0,339.5,"letter",15,"m"],["B",49.0,406.4,"letter",15,"m"],["C",49.0,478.6,"letter",15,"m"],["D",49.0,560.7,"letter",15,"m"],["E",49.0,636.6,"letter",15,"m"],["NOTES:",36.1,695.1,"black",11,"s"]];
+/* The set-up sheet drawn from the blank form's own lines and labels (measured from the shop's Word file), so it looks
+   like the form in Word. The typing boxes sit on top, in the form's own units: points on a letter page. */
+const SCAN_COLS = [63.0, 168.3, 306.0, 361.1, 416.2, 471.2, 526.3, 581.4];
+const SCAN_OPROWS = { A: [311.4, 342.6, 366.1], B: [378.1, 408.6, 436.1], C: [450.4, 496.9, 520.5], D: [532.5, 567.5, 595.9], E: [608.4, 639.4, 670.4] };
+const LF_H = 752; // the page down to just under the notes
+const LF_INPUTS = [["part", 34, 122, 206, 139.5], ["rev", 235, 122, 251.5, 139.5], ["job", 277, 122, 305.5, 139.5],
+  ["secPerPiece", 309, 118, 443, 139], ["perHour", 446.5, 118, 580.5, 139], ["spindle", 356, 140.5, 443, 157.5], ["gears", 483, 140.5, 580.5, 157.5],
+  ["feedGears", 368, 158.5, 580.5, 172.5], ["threadGears", 398, 173.5, 580.5, 190.7], ["approvedBy", 380, 191.7, 580.5, 209], ["attach1", 380, 210, 580.5, 227.5],
+  ["attach2", 309, 228.5, 580.5, 246], ["attach3", 309, 247, 580.5, 264], ["material", 78, 265, 305.5, 282.6], ["date", 339, 265, 580.5, 282.6],
+  ["notes", 105, 684, 580.5, 726, "area"], ["notes2", 32, 727, 580.5, 745]];
+for (const [x, r] of Object.entries(SCAN_OPROWS)) for (let line = 0; line < 2; line++) for (let c = 0; c < 7; c++)
+  LF_INPUTS.push([`op.${x}${line + 1}.${c}`, SCAN_COLS[c] + 1, r[line] + 1, SCAN_COLS[c + 1] - 1, r[line + 1] - 1, c >= 2 ? "mid" : ""]);
 function layoutFormHtml(L, print) {
   const f = L.fields || {};
-  const fld = (k, ph, multi) => print ? `<span class="lf-v">${esc(f[k] || "").replace(/\n/g, "<br>")}</span>`
-    : multi ? `<textarea data-lf="${k}" placeholder="${esc(ph || "")}" spellcheck="false">${esc(f[k] || "")}</textarea>`
-    : `<input data-lf="${k}" value="${esc(f[k] || "")}" placeholder="${esc(ph || "")}" spellcheck="false">`;
-  const lab = (t, k, ph) => `<div class="lf-row"><span class="lf-l">${t}</span>${fld(k, ph)}</div>`;
-  const sketch = L.sketch ? `<img src="${L.sketch}" alt="Sketch">` : print ? "" : `<div class="lf-sk-empty">Click <b>Add picture</b>, or copy a sketch and press Ctrl+V</div>`;
-  const ops = [..."ABCDE"].map(x => [1, 2].map(line => `<tr class="lf-op">${line === 1 ? `<th rowspan="2" class="lf-letter">${x}</th>` : ""}${LF_OPS.map((_, c) => `<td>${fld(`op.${x}${line}.${c}`)}</td>`).join("")}</tr>`).join("") + `<tr class="lf-gap"><td colspan="8"></td></tr>`).join("");
-  return `<div class="lf-paper${print ? " print" : ""}">
-    <div class="lf-top"><b>THE WATERBURY SCREW MACHINE PRODUCTS COMPANY</b><div><span>Tool Set Up Sheet For Davenport</span><span>Form QF 7.5-1</span></div></div>
-    <table class="lf lf-head"><colgroup><col style="width:27%"><col style="width:9%"><col style="width:14%"><col style="width:25%"><col style="width:25%"></colgroup>
-      <tr><td colspan="3"><span class="lf-l">Layout of Operations, Tools and Feeds for</span></td><td rowspan="2" class="lf-stack">${lab("Seconds per Piece:", "secPerPiece")}</td><td rowspan="2" class="lf-stack">${lab("Net Production per Hour:", "perHour")}</td></tr>
-      <tr><td>${fld("part", "Part number and name")}</td><td class="lf-stack">${lab("Rev:", "rev")}</td><td class="lf-stack">${lab("Job", "job")}</td></tr>
-      <tr><td colspan="3" rowspan="7" class="lf-sketch"><span class="lf-l lf-center">Sketch of Piece</span><div class="lf-sk" id="lfSketch">${sketch}</div>
-        ${print ? "" : `<div class="lf-sk-btns"><button class="btn" id="lfSkPick">Add picture</button>${L.sketch ? `<button class="btn" id="lfSkDel">Remove</button>` : ""}</div>`}</td>
-        <td>${lab("Spindle :", "spindle")}</td><td>${lab("Gears:", "gears")}</td></tr>
-      <tr><td colspan="2">${lab("Feed Gears:", "feedGears")}</td></tr>
-      <tr><td colspan="2">${lab("Threading Gears:", "threadGears")}</td></tr>
-      <tr><td colspan="2">${lab("Approved By:", "approvedBy")}</td></tr>
-      <tr><td colspan="2">${lab("Attachments:", "attach1")}</td></tr>
-      <tr><td colspan="2">${fld("attach2")}</td></tr>
-      <tr><td colspan="2">${fld("attach3")}</td></tr>
-      <tr><td colspan="3">${lab("Material", "material")}</td><td colspan="2">${lab("Date:", "date")}</td></tr>
-    </table>
-    <table class="lf lf-ops"><colgroup><col style="width:5%"><col style="width:20%"><col style="width:25%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup>
-      <tr class="lf-oph"><th></th>${LF_OPS.map(h => `<th>${h}</th>`).join("")}</tr>${ops}
-    </table>
-    <table class="lf lf-notes"><colgroup><col style="width:12%"><col></colgroup>
-      <tr><td class="lf-l">NOTES:</td><td>${fld("notes", "", true)}</td></tr>
-      ${[2, 3, 4].map(n => `<tr><td colspan="2">${fld("notes" + n)}</td></tr>`).join("")}
-    </table></div>`;
+  const fam = { narrow: "'Arial Narrow','Abadi MT Condensed','Liberation Sans Narrow',Arial", black: "'Arial Black','Arial',sans-serif", serif: "'Times New Roman',serif", letter: "Arial,sans-serif" };
+  const svg = `<svg class="lf-svg" viewBox="0 0 612 ${LF_H}" preserveAspectRatio="none">
+    <rect x="31.9" y="21.5" width="533.6" height="61.4" fill="#fff" stroke="#000" stroke-width="1.5"/><rect x="34.9" y="82.9" width="533.6" height="3" fill="#000"/><rect x="565.6" y="24.5" width="3" height="61.4" fill="#000"/>
+    <text x="298.7" y="40" text-anchor="middle" font-family="Impact,'Abadi MT Condensed Extra Bold','Arial Black',sans-serif" font-size="16">THE WATERBURY SCREW MACHINE PRODUCTS COMPANY</text>
+    <text x="330" y="61" text-anchor="middle" font-family="${fam.narrow}" font-weight="700" font-size="14">Tool Set Up Sheet For Davenport</text>
+    <text x="548" y="61" text-anchor="end" font-family="${fam.narrow}" font-weight="700" font-size="14">Form QF 7.5-1</text>
+    ${LF_SEGS.map(([x0, y0, x1, y1]) => `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}"/>`).join("")}
+    <line x1="30.6" y1="726.5" x2="30.6" y2="745.5"/><line x1="581.4" y1="726.5" x2="581.4" y2="745.5"/><line x1="30.4" y1="745.5" x2="581.6" y2="745.5"/>
+    ${LF_LABELS.map(([t, x, y, fm, sz, a]) => `<text x="${x}" y="${y}" font-family="${fam[fm]}" font-size="${sz}" font-weight="${fm === "letter" ? 400 : 700}"${a === "m" ? ' text-anchor="middle"' : ""}>${esc(t)}</text>`).join("")}
+    ${L.sketch ? `<image href="${L.sketch}" x="40" y="155" width="260" height="${print ? 107 : 92}" preserveAspectRatio="xMidYMid meet"/>` : ""}
+  </svg>`;
+  const pos = (x0, y0, x1, y1) => `left:${x0 / 6.12}%;top:${y0 / LF_H * 100}%;width:${(x1 - x0) / 6.12}%;height:${(y1 - y0) / LF_H * 100}%`;
+  const boxes = LF_INPUTS.map(([k, x0, y0, x1, y1, kind]) => {
+    const v = f[k] || "", cls = "lf-in" + (kind === "mid" ? " mid" : "");
+    if (print) return `<div class="${cls} lf-pv" style="${pos(x0, y0, x1, y1)}">${esc(v).replace(/\n/g, "<br>")}</div>`;
+    return kind === "area" ? `<textarea class="${cls}" data-lf="${k}" style="${pos(x0, y0, x1, y1)}" spellcheck="false">${esc(v)}</textarea>`
+      : `<input class="${cls}" data-lf="${k}" value="${esc(v)}" style="${pos(x0, y0, x1, y1)}" spellcheck="false"${k === "part" && !v ? ' placeholder="Part number and name"' : ""}>`;
+  }).join("");
+  const sketchUi = print ? "" : `<div class="lf-sk2" style="${pos(40, 155, 300, 262)}">${L.sketch ? "" : `<div class="lf-sk-empty">Click <b>Add picture</b>, or copy a sketch and press Ctrl+V</div>`}
+      <div class="lf-sk-btns"><button class="btn" id="lfSkPick">Add picture</button>${L.sketch ? `<button class="btn" id="lfSkDel">Remove</button>` : ""}</div></div>`;
+  return `<div class="lf-paper${print ? " print" : ""}"><div class="lf-sheet">${svg}${boxes}${sketchUi}</div></div>`;
 }
 function openLayout(m) {
   closeLayout(true);
@@ -1776,21 +1794,11 @@ function askNewLayout() {
   const d = S.dir, here = d && d.crumbs && d.crumbs.length > 1 ? d.crumbs[d.crumbs.length - 1] : null;
   const guess = here ? jobFromName(here.name) : jobFromName(S.lookupQuery);
   openSheet("New layout", `<div class="group" style="margin-top:14px"><div class="row"><label>Job number</label><div class="field"><input id="nlJob" value="${esc(guess)}" placeholder="2682" spellcheck="false"></div></div></div>
-    <div class="group" style="margin-top:10px"><div class="row"><label class="switch"><input type="checkbox" id="nlMake" ${S.nlMake === false ? "" : "checked"}><span></span></label>
-      <span style="margin-left:10px;line-height:1.35">If there's no folder for this job yet, make one in ${here ? `<b>${esc(here.name)}</b>` : "the main prints and layouts folder"}</span></div></div>
-    <div class="muted" style="margin:8px 4px 0;line-height:1.45">Foreman saves the layout in the job's folder.</div>`,
+    <div class="muted" style="margin:8px 4px 0;line-height:1.45">Foreman saves it in the job's folder. If there isn't one, it goes in ${here ? `the open folder, <b>${esc(here.name)}</b>` : "the main prints and layouts folder"}.</div>`,
     `<span class="grow"></span><button class="btn" id="nlCancel">Cancel</button><button class="btn primary" id="nlGo">Start layout</button>`);
   const inp = $("nlJob"); inp.focus(); inp.select();
-  const go = () => { const job = inp.value.trim(); if (!job) { inp.focus(); return; } S.nlMake = $("nlMake").checked; closeSheet(); newLayoutIn("", job, here ? here.path : "", S.nlMake); };
+  const go = () => { const job = inp.value.trim(); if (!job) { inp.focus(); return; } closeSheet(); newLayoutIn("", job, here ? here.path : ""); };
   $("nlGo").onclick = go; $("nlCancel").onclick = closeSheet; inp.onkeydown = e => { if (e.key === "Enter") go(); if (e.key === "Escape") closeSheet(); };
-}
-function newFolderIn(parent, where) {
-  openSheet("New folder", `<div class="group" style="margin-top:14px"><div class="row"><label>Name</label><div class="field"><input id="nfName" placeholder="Job number, e.g. 2682" spellcheck="false"></div></div></div>
-    <div class="muted" style="margin:8px 4px 0">Goes in <b>${esc(where)}</b>.</div>`,
-    `<span class="grow"></span><button class="btn" id="nfCancel">Cancel</button><button class="btn primary" id="nfGo">Make folder</button>`);
-  const inp = $("nfName"); inp.focus();
-  const go = () => { const n = inp.value.trim(); if (!n) return; if (/[\\/:*?"<>|]/.test(n)) { toast('A name can\'t contain \\ / : * ? " < > |'); return; } closeSheet(); send({ type: "createFolder", parent: parent || "", name: n }); };
-  $("nfGo").onclick = go; $("nfCancel").onclick = closeSheet; inp.onkeydown = e => { if (e.key === "Enter") go(); if (e.key === "Escape") closeSheet(); };
 }
 function jobFromName(name) { const m = /\b(\d{3,5}[a-z]?|\d{2}-\d{3,5})\b/i.exec(name || ""); return m ? m[1] : ""; }
 /* ---------- Clean Up: read a scanned set-up sheet into a clean layout ----------
@@ -1799,8 +1807,6 @@ function jobFromName(name) { const m = /\b(\d{3,5}[a-z]?|\d{2}-\d{3,5})\b/i.exec
    goes to the box it sits in. Positions below are the blank form's, in points on a letter page. */
 const SCAN_PRINTED = [["Layout",36.1,105.4,69.6,115.4],["of",71.9,105.4,82.0,115.4],["Operations,",84.4,105.4,141.9,115.4],["Tools",144.2,105.4,171.4,115.4],["and",173.8,105.4,192.1,115.4],["Feeds",194.5,105.4,224.2,115.4],["for",226.5,105.4,240.7,115.4],["Seconds",311.5,105.4,354.1,115.4],["per",356.5,105.4,372.8,115.4],["Piece:",375.2,105.4,405.4,115.4],["Net",449.2,105.4,466.4,115.4],["Production",468.8,105.4,522.6,115.4],["per",524.9,105.4,541.2,115.4],["Hour:",543.6,105.4,570.8,115.4],["Rev:",212.5,123.8,234.3,133.8],["Job",257.5,123.8,275.8,133.8],["Sketch",130.4,142.1,164.5,152.1],["of",166.9,142.1,177.0,152.1],["Piece",179.3,142.1,206.3,152.1],["Spindle",311.5,142.1,348.2,152.1],[":",350.6,142.1,353.9,152.1],["Gears:",449.2,142.1,481.4,152.1],["Feed",311.5,159.9,332.0,169.9],["Gears:",337.0,159.9,365.9,169.9],["Threading",311.5,175.3,361.7,185.3],["Gears:",364.1,175.3,396.3,185.3],["Approved",311.5,193.6,360.0,203.6],["By:",362.4,193.6,378.3,203.6],["Attachments:",311.5,212.0,378.1,222.0],["Material",36.1,267.0,76.1,277.0],["Date:",311.5,267.0,337.5,277.0],["Operations",85.2,284.8,137.9,294.8],["Tools",210.3,284.8,236.9,294.8],["Used",239.7,284.8,264.1,294.8],["Cams",319.6,285.4,347.6,295.4],["Feed",370.4,285.4,394.5,295.4],["of",396.9,285.4,407.0,295.4],["Feed",422.3,285.4,446.4,295.4],["Per",448.7,285.4,465.2,295.4],["Effective",476.8,285.4,520.9,295.4],["Location",532.9,285.4,575.0,295.4],["Used",321.1,297.5,346.2,307.5],["Tool",377.9,297.5,399.5,307.5],["Rev.",432.9,297.5,454.7,307.5],["Rev’s",485.2,297.5,512.5,307.5],["of",534.1,297.5,544.2,307.5],["Block",546.6,297.5,573.7,307.5],["A",41.0,327.0,52.9,343.0],["B",41.6,393.9,52.2,409.9],["C",41.0,466.1,52.8,482.1],["D",41.1,548.2,52.7,564.2],["E",42.0,624.1,51.8,640.1],["NOTES:",36.1,685.7,80.4,697.7]];
 // The boxes of the form: [field, x0, y0, x1, y1]. Ops rows: A to E, two lines each, seven columns.
-const SCAN_COLS = [63.0, 168.3, 306.0, 361.1, 416.2, 471.2, 526.3, 581.4];
-const SCAN_OPROWS = { A: [311.4, 342.6, 366.1], B: [378.1, 408.6, 436.1], C: [450.4, 496.9, 520.5], D: [532.5, 567.5, 595.9], E: [608.4, 639.4, 670.4] };
 const SCAN_BOXES = [["secPerPiece", 306, 103, 443.7, 139.8], ["perHour", 443.7, 103, 581.4, 139.8], ["part", 34.9, 115.6, 207, 139.8], ["rev", 207, 121.5, 252, 139.8], ["job", 252, 121.5, 306, 139.8],
   ["spindle", 306, 139.8, 443.7, 158.1], ["gears", 443.7, 139.8, 581.4, 158.1], ["feedGears", 306, 158.1, 581.4, 173], ["threadGears", 306, 173, 581.4, 191.2], ["approvedBy", 306, 191.2, 581.4, 209.6],
   ["attach1", 306, 209.6, 581.4, 228], ["attach2", 306, 228, 581.4, 246.4], ["attach3", 306, 246.4, 581.4, 264.6], ["material", 34.9, 264.6, 306, 283.1], ["date", 306, 264.6, 581.4, 283.1], ["notes", 80.5, 683, 581.4, 730]];
