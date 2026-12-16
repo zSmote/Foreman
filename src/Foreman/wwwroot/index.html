@@ -2074,9 +2074,9 @@ function jtCard(j, i, s, filter) {
   return `<div class="jt-card"><div class="jt-head">${headHtml}
       <button class="btn" data-jcopyall="${i}" title="Copies every part number with its qty, one per line">${COPY_ICON}Copy all part #s</button>
       ${general ? "" : `<button class="btn" data-jedit="${i}">Edit job</button>`}<button class="btn primary" data-jadd="${i}">${PLUS_ICON}Add tool</button></div>
-    ${tools.length ? `<table class="parts sup"><thead><tr><th style="width:58px"></th><th>Tool</th><th style="width:150px">MSC # / Part #</th><th style="width:150px">Mfr #</th><th style="width:70px">Qty</th><th style="width:150px">Website</th><th style="width:96px"></th></tr></thead><tbody>
+    ${tools.length ? `<table class="parts sup"><thead><tr><th style="width:58px"></th><th>Tool</th><th style="width:150px">MSC # / Part #</th><th style="width:70px">Qty</th><th style="width:150px">Website</th><th style="width:96px"></th></tr></thead><tbody>
       ${tools.map(({ t, ti }) => `<tr data-jt="${i}:${ti}"><td class="jt-pic">${thumb(t, "thumb")}</td><td class="strong">${esc(t.name)}${t.notes ? `<div class="muted sup-note">${esc(t.notes)}</div>` : ""}</td>
-        <td>${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}</td><td>${t.mfrNumber ? `<span class="muted">${esc(t.mfrNumber)}</span>` : ""}</td><td>${esc(t.qty)}</td><td>${supplyChip(t)}</td>
+        <td>${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}</td><td>${esc(t.qty)}</td><td>${supplyChip(t)}</td>
         <td class="sup-acts">${t.partNumber ? `<button class="btn icon" data-jtcopy="${i}:${ti}" title="Copy part number">${COPY_ICON}</button>` : ""}${t.url ? `<button class="btn icon" data-jtopen="${i}:${ti}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
       : filter ? `<div class="jt-none">No tools match “${esc(filter)}”.</div>`
       : `<div class="jt-none">No tools ${general ? "here" : "on this job"} yet. Press Add tool, or open MSC in Tooling and use Add to Foreman on a product page.</div>`}</div>`;
@@ -2130,7 +2130,6 @@ function editTool(ji, ti) {
     <div class="group">
       ${field("tName", "Tool", t.name, 'placeholder="e.g. #7 drill, 1/4-20 form tap, cutoff blade"')}
       ${field("tPn", "MSC # / Part #", t.partNumber, 'placeholder="The website\'s item number, e.g. the MSC #"')}
-      ${field("tMfr", "Mfr #", t.mfrNumber, 'placeholder="The maker\'s part number (optional)"')}
       ${field("tQty", "Qty", t.qty, 'inputmode="numeric" placeholder="How many to order"')}
       <div class="row"><label>Website</label><div class="field"><select id="tSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
       ${field("tUrl", "Product link", t.url, 'placeholder="Paste the product page address (optional)"')}
@@ -2145,7 +2144,7 @@ function editTool(ji, ti) {
   $("cancel").onclick = closeSheet;
   const update = fn => { const list = all.slice(), jj = { ...j, tools: (j.tools || []).slice() }; fn(jj.tools); list[ji] = jj; return list; };
   $("saveTool").onclick = () => {
-    const n = { ...t, name: $("tName").value.trim(), partNumber: $("tPn").value.trim(), mfrNumber: $("tMfr").value.trim(), qty: $("tQty").value.trim(),
+    const n = { ...t, name: $("tName").value.trim(), partNumber: $("tPn").value.trim(), qty: $("tQty").value.trim(),
       website: $("tSite").value, url: $("tUrl").value.trim(), notes: $("tNotes").value.trim(), picture: S.sheetPicture || "" };
     if (!n.name && !n.partNumber) { toast("Type the tool or its part number"); $("tName").focus(); return; }
     if (!n.name) n.name = n.partNumber;
