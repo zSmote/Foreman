@@ -690,6 +690,8 @@
   ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: #d1d1d6; border-radius: 10px; border: 2px solid white; }
 
   /* ---------- Glass look (Apple-style frosted panels) ---------- */
+  /* The sidebar, cards and buttons only ever sit on this soft background, and blurring a blur looks the same
+     as not blurring it. So they keep the colour boost but skip the blur, which is the costly part on office PCs. */
   body.glass {
     --separator: rgba(255,255,255,.55); --fill: rgba(255,255,255,.5); --row-hover: rgba(255,255,255,.45);
     background:
@@ -700,14 +702,14 @@
       #efe9df;
   }
   body.glass nav, body.glass.gold nav {
-    background: rgba(255,255,255,.38); backdrop-filter: blur(30px) saturate(1.6);
+    background: rgba(255,255,255,.38); backdrop-filter: saturate(1.6);
     border-right: 1px solid rgba(255,255,255,.6); box-shadow: inset -1px 0 0 rgba(0,0,0,.04);
   }
   body.glass .nav-item.active { background: rgba(var(--accent-rgb), .88); box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
   body.glass .nav-item:hover:not(.active) { background: rgba(255,255,255,.5); }
   body.glass .home-card, body.glass .tile, body.glass .group, body.glass table.parts,
   body.glass .empty, body.glass table.xl {
-    background: rgba(255,255,255,.52) !important; backdrop-filter: blur(24px) saturate(1.5);
+    background: rgba(255,255,255,.52) !important; backdrop-filter: saturate(1.5);
     border: 1px solid rgba(255,255,255,.7) !important;
     box-shadow: 0 8px 30px rgba(60,40,10,.08), inset 0 1px 0 rgba(255,255,255,.8);
   }
@@ -720,7 +722,7 @@
   body.glass tbody td { border-bottom-color: rgba(255,255,255,.6); }
   body.glass tbody tr:hover td { background: rgba(255,255,255,.5); }
   body.glass .search, body.glass .btn:not(.primary), body.glass .seg {
-    background: rgba(255,255,255,.5); backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7), 0 1px 3px rgba(0,0,0,.05);
+    background: rgba(255,255,255,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7), 0 1px 3px rgba(0,0,0,.05);
   }
   body.glass .seg button.on { background: rgba(255,255,255,.9); }
   body.glass .btn.primary { box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
@@ -789,6 +791,7 @@ function receive(m) {
   if (m.type === "state") {
     Object.assign(S, { settings: m.settings, parts: m.parts, supplies: m.supplies || [], jobTooling: m.jobTooling || [], schedule: m.schedule, scheduleError: m.scheduleError, scheduleLoading: !!m.scheduleLoading, vacation: m.vacation || null, vacationError: m.vacationError || null, links: m.links || [], defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
+    warmPdfJs();
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
     render();
@@ -3137,15 +3140,27 @@ const VIEW_ICONS = {
   ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
-let pdfjsLib = null;
-async function loadPdfJs() {
-  if (pdfjsLib) return pdfjsLib;
-  const base = "https://foreman-files.example/lib/";
-  pdfjsLib = await import(base + "pdf.min.mjs");
-  // A worker has to come from the page's own origin, so load its code and hand it over as a blob.
-  const code = await (await fetch(base + "pdf.worker.min.mjs")).text();
-  pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-  return pdfjsLib;
+let pdfjsLib = null, pdfjsLoading = null, pdfWorker = null;
+// Loads the PDF reader once. Two prints opened at once share the same load.
+function loadPdfJs() {
+  if (pdfjsLib) return Promise.resolve(pdfjsLib);
+  return pdfjsLoading ||= (async () => {
+    const base = "https://foreman-files.example/lib/";
+    const lib = await import(base + "pdf.min.mjs");
+    // A worker has to come from the page's own origin, so load its code and hand it over as a blob.
+    const code = await (await fetch(base + "pdf.worker.min.mjs")).text();
+    lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    // One worker for every print, so each new print doesn't start (and compile) the reader over again.
+    try { pdfWorker = new lib.PDFWorker(); } catch { pdfWorker = null; }
+    return pdfjsLib = lib;
+  })().catch(e => { pdfjsLoading = null; throw e; });
+}
+// Gets the PDF reader ready in the background a few seconds after Foreman opens, so the first print
+// opens as fast as the rest. Only in the real app (the demo page has nothing to load it from).
+function warmPdfJs() {
+  if (!host || pdfjsLib || pdfjsLoading) return;
+  const go = () => loadPdfJs().catch(() => { });
+  setTimeout(() => window.requestIdleCallback ? requestIdleCallback(go, { timeout: 5000 }) : go(), 4000);
 }
 function openViewer(m) {
   closeViewer();
@@ -3188,7 +3203,7 @@ function openViewer(m) {
     img.onerror = () => { body.innerHTML = '<div class="pv-loading">Couldn\'t show this picture. Try "Open outside Foreman".</div>'; };
     img.src = m.url;
   } else {
-    loadPdfJs().then(lib => lib.getDocument({ url: m.url, standardFontDataUrl: "https://foreman-files.example/lib/" }).promise).then(async doc => {
+    loadPdfJs().then(lib => lib.getDocument({ url: m.url, standardFontDataUrl: "https://foreman-files.example/lib/", ...(pdfWorker ? { worker: pdfWorker } : {}) }).promise).then(async doc => {
       if (S.viewer !== V) return;
       V.doc = doc;
       for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i); V.pages.push({ pg, base: pg.getViewport({ scale: 1, rotation: 0 }) }); }
@@ -3209,7 +3224,9 @@ function closeViewer() {
   if (V.observer) V.observer.disconnect();
   if (V.doc) V.doc.destroy();
   S.viewer = null; const el = $("viewer");
-  if (el) { el.removeAttribute("id"); el.querySelectorAll("[id]").forEach(e => e.removeAttribute("id")); el.classList.add("closing"); setTimeout(() => el.remove(), calm() ? 0 : 200); }
+  clearTimeout(V.redraw);
+  // The old viewer fades out for a moment, so take away anything that could be mistaken for the next one's pages.
+  if (el) { el.removeAttribute("id"); el.querySelectorAll("[id], [data-pi]").forEach(e => { e.removeAttribute("id"); e.removeAttribute("data-pi"); }); el.classList.add("closing"); setTimeout(() => el.remove(), calm() ? 0 : 200); }
 }
 // Size of a page or picture (in its own units) after rotation.
 function rotatedSize(w, h, rot) { return rot % 180 ? { w: h, h: w } : { w, h }; }
@@ -3307,7 +3324,9 @@ function closeSheet2() {
   // Leaves a copy of the window behind to fade out, so the real one is closed straight away as before.
   const sc = $("scrim");
   if (sc.classList.contains("open") && !calm()) {
-    const g = sc.cloneNode(true); g.removeAttribute("id"); g.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+    const g = sc.cloneNode(true); g.removeAttribute("id"); g.inert = true;
+    // Strip ids and data- tags so nothing that looks things up on the page can find the fading copy.
+    g.querySelectorAll("*").forEach(e => { for (const a of [...e.attributes]) if (a.name === "id" || a.name.startsWith("data-")) e.removeAttribute(a.name); });
     g.classList.replace("open", "closing"); document.body.appendChild(g); setTimeout(() => g.remove(), 220);
   }
   sc.classList.remove("open"); $("sheet").classList.remove("wide"); if (S.web && S.view === S.web.from) placeWeb(); }
