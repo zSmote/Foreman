@@ -461,6 +461,19 @@
   table.chart tr.k-metric td:first-child { color: var(--muted, #666); }
   #printArea .chart-h { font-size: 11pt; margin: 10px 0 4px; } #printArea .chart-note { display: none; }
   #printArea table.chart { break-inside: auto; } #printArea table.chart tr.hit td { background: #fff3c4 !important; }
+  .chart-art { position: relative; z-index: 1; color: white; width: 34%; display: grid; filter: drop-shadow(0 4px 10px rgba(0,0,0,.25)); } .chart-art svg { width: 100%; height: auto; }
+  .chart-tile .site-art::after { background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.45)); }
+  .sf-calc { padding: 16px 18px; margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; justify-content: space-between; }
+  .sf-calc-in { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+  .sf-calc label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--secondary); }
+  .sf-calc select, .sf-calc input { font: inherit; font-size: 14px; height: 32px; border-radius: 8px; border: 1px solid var(--separator); background: white; padding: 0 10px; color: var(--text); }
+  .sf-calc input { width: 120px; } .sf-calc select { min-width: 250px; }
+  .sf-out { display: flex; gap: 26px; } .sf-out > div { display: flex; flex-direction: column; } .sf-out span { font-size: 12px; color: var(--secondary); }
+  .sf-out b { font-size: 22px; letter-spacing: -.3px; margin: 2px 0; } .sf-ok { color: #138a4f; } .sf-warn { color: #c2410c; }
+  .sf-two { display: grid; grid-template-columns: 1fr 1.4fr; gap: 22px; }
+  .chart-foot { font-size: 12px; margin: 4px 2px 0; } table.chart td.wrap { white-space: normal; }
+  table.chart tr[data-sfrow] { cursor: default; }
+  #printArea .sf-two { grid-template-columns: 1fr 1.4fr; } #printArea .chart-foot { font-size: 8pt; }
   /* Layout editor: the set-up sheet as paper */
   .layout-ed { background: #e9e7e2; }
   .lf-body { cursor: default; padding: 28px 24px 60px; }
@@ -1087,18 +1100,31 @@ const PIPE_THREADS = [["1/16", 27, 'D', '15/64"'], ["1/8", 27, 'R', '21/64"'], [
 
 const in4 = x => isFinite(x) ? x.toFixed(4).replace(/^0/, "") : "";
 const mm2 = x => x.toFixed(x < 10 ? 2 : 1);
-function chartsTab() { return S.chartTab || "tap"; }
+function chartsTab() { return S.chartTab || ""; }
 function renderCharts() {
   const tab = chartsTab(), q = (S.chartQuery || "").trim();
-  head(navLabel("charts"), tab === "tap" ? "Tap drill sizes for inch, metric and pipe threads" : "Every drill size: fraction, number, letter and metric",
-    `${searchBox("chartSearch", tab === "tap" ? "Find a thread: 1/4-20, #10, M6, 1/8 NPT" : "Find a size: .201, #7, F, 5.5 mm, 17/32", S.chartQuery || "")}
+  if (!tab) {
+    head(navLabel("charts"), "The charts the shop uses every day. They work without internet.", "");
+    $("content").innerHTML = `<div class="site-row-title">Shop charts</div><div class="site-grid">${CHART_TILES.map(t => { const [, c1, c2] = siteColor(t.color);
+      return `<div class="site-tile chart-tile" data-chart="${t.key}" tabindex="0" style="--c1:${c1};--c2:${c2}"><div class="site-art"><span class="chart-art">${t.art}</span></div>
+        <div class="site-info"><b>${esc(t.name)}</b><span>${esc(t.note)}</span></div></div>`; }).join("")}</div>`;
+    $("content").querySelectorAll("[data-chart]").forEach(t => { const open = () => { S.chartTab = t.dataset.chart; S.chartQuery = ""; renderCharts(); animateIn(); };
+      t.onclick = open; t.onkeydown = e => { if (e.key === "Enter") open(); }; });
+    return;
+  }
+  const tile = CHART_TILES.find(t => t.key === tab);
+  const back = `<button class="btn" id="chartBack" title="Back to all charts">${BACK_ICON}All charts</button>`;
+  const sub = { tap: "Tap drill sizes for inch, metric and pipe threads", drill: "Every drill size: fraction, number, letter and metric", speeds: "Where to start for SFM, RPM and feed per rev" }[tab];
+  head(tile.name, sub, `${back}${tab === "speeds" ? "" : searchBox("chartSearch", tab === "tap" ? "Find a thread: 1/4-20, #10, M6, 1/8 NPT" : "Find a size: .201, #7, F, 5.5 mm, 17/32", S.chartQuery || "")}
      <button class="btn" id="chartPrint" title="Print this chart">${PRINT_ICON}Print</button>`);
-  $("content").innerHTML = `<div class="chart-top"><div class="seg">${[["tap", "Tap drills"], ["drill", "Drill sizes"]].map(([k, t]) => `<button data-ctab="${k}" class="${tab === k ? "on" : ""}">${t}</button>`).join("")}</div>
+  const body = () => tab === "tap" ? tapChartsHtml((S.chartQuery || "").trim(), false) : tab === "drill" ? drillChartHtml((S.chartQuery || "").trim(), false) : speedsHtml(false);
+  $("content").innerHTML = (tab === "speeds" ? "" : `<div class="chart-top">
       ${tab === "tap" ? `<div class="seg">${[["all", "All"], ["inch", "Inch"], ["metric", "Metric"], ["pipe", "Pipe"]].map(([k, t]) => `<button data-cfam="${k}" class="${(S.chartFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
-      <span class="muted chart-note">${tab === "tap" ? "Cut taps at about 75% thread. Form taps at about 65%; when the closest drill is off, Form ideal is the size to aim for." : "Type a decimal to jump to the closest drills."}</span></div>
-    <div id="chartBody">${tab === "tap" ? tapChartsHtml(q, false) : drillChartHtml(q, false)}</div>`;
-  bindSearch("chartSearch", "chartQuery", () => { $("chartBody").innerHTML = chartsTab() === "tap" ? tapChartsHtml(S.chartQuery.trim(), false) : drillChartHtml(S.chartQuery.trim(), false); scrollToHit(); });
-  $("content").querySelectorAll("[data-ctab]").forEach(b => b.onclick = () => { S.chartTab = b.dataset.ctab; S.chartQuery = ""; renderCharts(); });
+      <span class="muted chart-note">${tab === "tap" ? "Cut taps at about 75% thread. Form taps at about 65%; when the closest drill is off, Form ideal is the size to aim for." : "Type a decimal to jump to the closest drills."}</span></div>`) +
+    `<div id="chartBody">${body()}</div>`;
+  if (tab === "speeds") bindSpeeds();
+  else bindSearch("chartSearch", "chartQuery", () => { $("chartBody").innerHTML = body(); scrollToHit(); });
+  $("chartBack").onclick = () => { S.chartTab = ""; renderCharts(); animateIn(); };
   $("content").querySelectorAll("[data-cfam]").forEach(b => b.onclick = () => { S.chartFam = b.dataset.cfam; renderCharts(); });
   $("chartPrint").onclick = printChart;
   scrollToHit();
@@ -1154,11 +1180,94 @@ function drillChartHtml(q, print) {
     ${list.map(d => { const i = DRILLS.indexOf(d); return `<tr class="${near.has(i) ? "hit" : ""} k-${d.kind.toLowerCase()}"><td class="strong">${esc(d.name)}</td><td>${d.kind}</td><td>${in4(d.in)}</td><td>${d.mm.toFixed(3)}</td>
       ${target != null ? `<td class="muted">${d.in - target >= 0 ? "+" : "−"}${in4(Math.abs(d.in - target))}</td>` : ""}</tr>`; }).join("")}</tbody></table>`;
 }
+// Charts opens to big tiles, like Tooling. Each tile is one chart.
+const CHART_TILES = [
+  { key: "tap", name: "Tap Drills", note: "Inch, metric and pipe threads", color: "gold",
+    art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4h12v8H18z"/><path d="M20 12h8v28l-4 5-4-5z"/><path d="M20 18l8 3M20 24l8 3M20 30l8 3M20 36l8 3"/></svg>' },
+  { key: "drill", name: "Drill Sizes", note: "Fraction, number, letter and metric", color: "blue",
+    art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 30h20l3 3-3 3H7z"/><path d="M30 33h11"/><path d="M12 30l3 6M17 30l3 6M22 30l3 6"/><circle cx="12" cy="14" r="2.5"/><circle cx="21" cy="14" r="3.5"/><circle cx="33" cy="14" r="5"/></svg>' },
+  { key: "speeds", name: "Speeds and Feeds", note: "SFM, RPM and feed per rev by material", color: "green",
+    art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 34a16 16 0 1 1 32 0"/><path d="M24 34l9-11"/><circle cx="24" cy="34" r="2.5"/><path d="M13 22l2 1.5M24 14v3M35 22l-2 1.5"/></svg>' },
+];
+// Surface speeds (feet per minute) to start from. Ranges are typical book values for turning, forming and drilling.
+const SFM_TABLE = [
+  ["Brass, free cutting (C360)", "Brass and copper", [300, 600], [600, 1000]],
+  ["Brass, other / bronze", "Brass and copper", [150, 300], [400, 800]],
+  ["Copper (C110)", "Brass and copper", [100, 200], [300, 600]],
+  ["Aluminum (6061, 2011)", "Aluminum", [300, 600], [800, 1500]],
+  ["Steel, leaded (12L14)", "Steel", [150, 250], [400, 800]],
+  ["Steel, free machining (1215, 1117)", "Steel", [130, 200], [400, 700]],
+  ["Steel, low carbon (1018, 1020)", "Steel", [80, 120], [300, 500]],
+  ["Steel, stressproof (1144)", "Steel", [80, 120], [300, 450]],
+  ["Steel, medium carbon (1045)", "Steel", [70, 100], [250, 400]],
+  ["Alloy steel, annealed (4140, 8620)", "Steel", [60, 90], [250, 400]],
+  ["Stainless, free machining (303, 416)", "Stainless", [70, 110], [250, 400]],
+  ["Stainless 304", "Stainless", [50, 80], [200, 350]],
+  ["Stainless 316", "Stainless", [40, 70], [180, 300]],
+  ["Stainless 17-4 (cond. A)", "Stainless", [40, 60], [150, 250]],
+  ["Cast iron, gray", "Other", [60, 100], [250, 400]],
+  ["Titanium (6Al-4V)", "Other", [20, 40], [100, 200]],
+  ["Plastics (Delrin, nylon)", "Other", [300, 600], [500, 1000]],
+];
+// Drill feed per revolution by drill size (HSS in steel). Brass and aluminum can go about 1.5x; stainless about 0.7x.
+const DRILL_FEEDS = [['Under 1/8"', .001, .002], ['1/8" to 1/4"', .002, .004], ['1/4" to 1/2"', .004, .007], ['1/2" to 1"', .007, .015], ['Over 1"', .015, .025]];
+// Screw machine feeds per revolution by operation.
+const SM_FEEDS = [
+  ["Cutoff", [.0015, .0025], [.0008, .0015], [.0005, .001]],
+  ["Form (under 1/2\" wide)", [.001, .002], [.0005, .0012], [.0004, .0008]],
+  ["Form (over 1/2\" wide)", [.0005, .001], [.0003, .0007], [.0002, .0005]],
+  ["Turn (box tool)", [.004, .008], [.002, .006], [.0015, .004]],
+  ["Center / spot drill", [.001, .002], [.0008, .0015], [.0005, .001]],
+  ["Ream", [.004, .010], [.003, .008], [.002, .005]],
+  ["Knurl (on end)", [.004, .010], [.003, .008], [.002, .005]],
+];
+const SPEED_RULES = [["Reaming", "About 2/3 of the drilling speed, about 2× the drilling feed."], ["Tapping", "About 1/2 of the drilling speed."],
+  ["Counterbore / countersink", "About 2/3 of the drilling speed."], ["Threading die", "About 1/3 to 1/2 of the turning speed."],
+  ["Deep holes", "Over 3× the drill size: slow the feed about 25% and peck."], ["Carbide in a screw machine", "Only when the spindle can reach the speed. Otherwise run HSS speeds."]];
+const rpmFor = (sfm, dia) => sfm * 3.82 / dia;
+const f4 = x => x.toFixed(4).replace(/^0/, "");
+function speedsHtml(print) {
+  const sp = S.speeds || (S.speeds = { mat: 4, tool: "hss", dia: "0.500", rpm: "" });
+  const m = SFM_TABLE[sp.mat] || SFM_TABLE[0], range = sp.tool === "carbide" ? m[3] : m[2];
+  const dia = parseFloat(sp.dia) || 0, rpm = parseFloat(sp.rpm) || 0;
+  const calc = print ? "" : `<div class="group sf-calc"><div class="sf-calc-in">
+      <label>Material<select id="sfMat">${SFM_TABLE.map((r, i) => `<option value="${i}" ${i === sp.mat ? "selected" : ""}>${esc(r[0])}</option>`).join("")}</select></label>
+      <label>Tool<div class="seg">${[["hss", "HSS"], ["carbide", "Carbide"]].map(([k, t]) => `<button data-sftool="${k}" class="${sp.tool === k ? "on" : ""}">${t}</button>`).join("")}</div></label>
+      <label>Diameter (in)<input id="sfDia" value="${esc(sp.dia)}" inputmode="decimal" spellcheck="false"></label>
+      <label>Your spindle RPM<input id="sfRpm" value="${esc(sp.rpm)}" placeholder="optional" inputmode="decimal" spellcheck="false"></label></div>
+    <div class="sf-out">${dia > 0 ? `<div><span>Run at</span><b>${Math.round(rpmFor(range[0], dia)).toLocaleString()} to ${Math.round(rpmFor(range[1], dia)).toLocaleString()} RPM</b><span>${range[0]} to ${range[1]} SFM on ${f4(dia)}" ${sp.tool === "carbide" ? "carbide" : "HSS"}</span></div>` : `<div><span>Type a diameter to get the RPM.</span></div>`}
+      ${dia > 0 && rpm > 0 ? (() => { const sfm = rpm * dia / 3.82, ok = sfm >= range[0] * 0.9 && sfm <= range[1] * 1.1;
+        return `<div><span>At ${rpm.toLocaleString()} RPM</span><b class="${ok ? "sf-ok" : "sf-warn"}">${Math.round(sfm)} SFM</b><span>${ok ? "In range for this material" : sfm < range[0] ? "Slower than the book speed" : "Faster than the book speed"}</span></div>`; })() : ""}</div></div>`;
+  const hiMat = i => !print && i === sp.mat ? "hit" : "";
+  return `${calc}
+    <h3 class="chart-h">Surface speed by material (SFM)</h3>
+    <table class="sched chart"><thead><tr><th>Material</th><th>Group</th><th>HSS</th><th>Carbide</th><th>RPM at ${dia > 0 ? f4(dia) + '"' : '1/2"'} (HSS)</th></tr></thead><tbody>
+    ${SFM_TABLE.map((r, i) => `<tr class="${hiMat(i)}" data-sfrow="${i}"><td class="strong">${esc(r[0])}</td><td>${r[1]}</td><td>${r[2][0]}–${r[2][1]}</td><td>${r[3][0]}–${r[3][1]}</td>
+      <td>${Math.round(rpmFor(r[2][0], dia || .5)).toLocaleString()}–${Math.round(rpmFor(r[2][1], dia || .5)).toLocaleString()}</td></tr>`).join("")}</tbody></table>
+    <div class="sf-two"><div><h3 class="chart-h">Drill feed per rev (HSS, steel)</h3>
+      <table class="sched chart"><thead><tr><th>Drill size</th><th>Feed per rev</th></tr></thead><tbody>
+      ${DRILL_FEEDS.map(([s, a, b]) => `<tr><td class="strong">${s}</td><td>${f4(a)}–${f4(b)}</td></tr>`).join("")}</tbody></table>
+      <div class="muted chart-foot">Brass and aluminum: about 1.5×. Stainless: about 0.7×.</div></div>
+    <div><h3 class="chart-h">Rules of thumb</h3><table class="sched chart"><tbody>${SPEED_RULES.map(([a, b]) => `<tr><td class="strong">${a}</td><td class="wrap">${b}</td></tr>`).join("")}</tbody></table></div></div>
+    <h3 class="chart-h">Screw machine feed per rev by operation</h3>
+    <table class="sched chart"><thead><tr><th>Operation</th><th>Brass / aluminum</th><th>Steel</th><th>Stainless</th></tr></thead><tbody>
+    ${SM_FEEDS.map(([op, ...v]) => `<tr><td class="strong">${op}</td>${v.map(([a, b]) => `<td>${f4(a)}–${f4(b)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <div class="muted chart-foot">Starting points from the usual shop handbooks. Rigid setups and sharp tools can run faster. Back off for long parts, thin walls and interrupted cuts.</div>`;
+}
+function bindSpeeds() {
+  const sp = S.speeds, redraw = () => { const f = document.activeElement && document.activeElement.id; $("chartBody").innerHTML = speedsHtml(false); bindSpeeds();
+    if (f && $(f)) { const el = $(f); el.focus(); if (el.setSelectionRange && el.value != null) el.setSelectionRange(el.value.length, el.value.length); } };
+  $("sfMat").onchange = () => { sp.mat = +$("sfMat").value; redraw(); };
+  $("sfDia").oninput = () => { sp.dia = $("sfDia").value; redraw(); };
+  $("sfRpm").oninput = () => { sp.rpm = $("sfRpm").value; redraw(); };
+  document.querySelectorAll("[data-sftool]").forEach(b => b.onclick = () => { sp.tool = b.dataset.sftool; redraw(); });
+  document.querySelectorAll("[data-sfrow]").forEach(r => r.onclick = () => { sp.mat = +r.dataset.sfrow; redraw(); $("content").scrollTo({ top: 0, behavior: "smooth" }); });
+}
 function printChart() {
   const tab = chartsTab(), q = (S.chartQuery || "").trim();
   let area = $("printArea"); if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
-  area.innerHTML = `<div class="pr-head"><b>${tab === "tap" ? "Tap drill chart" : "Drill sizes"}</b><span>Foreman · printed ${new Date().toLocaleDateString()}</span></div>` +
-    (tab === "tap" ? tapChartsHtml(q, true) : drillChartHtml(q, true));
+  area.innerHTML = `<div class="pr-head"><b>${tab === "tap" ? "Tap drill chart" : tab === "drill" ? "Drill sizes" : "Speeds and feeds"}</b><span>Foreman · printed ${new Date().toLocaleDateString()}</span></div>` +
+    (tab === "tap" ? tapChartsHtml(q, true) : tab === "drill" ? drillChartHtml(q, true) : speedsHtml(true));
   area.classList.add("portrait");
   const done = () => { area.innerHTML = ""; area.classList.remove("portrait"); window.removeEventListener("afterprint", done); };
   window.addEventListener("afterprint", done);
