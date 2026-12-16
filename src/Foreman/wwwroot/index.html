@@ -89,6 +89,30 @@
   .tile:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.06); }
   table tbody tr { transition: background-color .12s; }
   .toast { transition: opacity .25s, transform .35s cubic-bezier(.2,.9,.3,1.2) !important; }
+  /* Lists: the first rows fade in one after another when a section opens */
+  main.enter table:not(.sched) tbody tr:nth-child(-n+12) { animation: fadeIn .3s ease both; }
+  main.enter table:not(.sched) tbody tr:nth-child(2) { animation-delay: .1s; } main.enter table:not(.sched) tbody tr:nth-child(3) { animation-delay: .12s; }
+  main.enter table:not(.sched) tbody tr:nth-child(4) { animation-delay: .14s; } main.enter table:not(.sched) tbody tr:nth-child(5) { animation-delay: .16s; }
+  main.enter table:not(.sched) tbody tr:nth-child(6) { animation-delay: .18s; } main.enter table:not(.sched) tbody tr:nth-child(7) { animation-delay: .2s; }
+  main.enter table:not(.sched) tbody tr:nth-child(n+8):nth-child(-n+12) { animation-delay: .22s; }
+  main.enter table:not(.sched) tbody tr:first-child { animation-delay: .08s; }
+  /* Sidebar: the highlight slides from the section you left to the one you opened */
+  nav { position: relative; }
+  nav .nav-item { position: relative; z-index: 1; }
+  .nav-pill { position: absolute; top: 0; z-index: 0; border-radius: 7px; background: var(--accent); pointer-events: none;
+    transition: transform .3s cubic-bezier(.3,.8,.3,1), height .3s cubic-bezier(.3,.8,.3,1); }
+  body.glass .nav-pill { background: rgba(var(--accent-rgb), .88); box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
+  .nav-item.active.arriving { background: transparent !important; box-shadow: none !important; color: var(--text); }
+  .nav-item.active.arriving svg { color: var(--accent); }
+  .nav-item svg { transition: color .18s; }
+  /* Windows and the print viewer fade away when closed instead of vanishing */
+  @keyframes fadeOut { to { opacity: 0; } }
+  @keyframes sink { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+  .scrim.closing { display: flex; pointer-events: none; animation: fadeOut .2s ease both; }
+  .scrim.closing .sheet { animation: sink .2s ease both; }
+  .viewer.closing { pointer-events: none; animation: fadeOut .18s ease both; }
+  /* Home activity: the list of changes opens with a gentle drop */
+  .act-list.reveal { animation: rise .26s cubic-bezier(.2,.7,.2,1) both; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   .viewer { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #2b2d31; animation: fadeIn .18s ease both; }
   .vw-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(250,250,252,.92); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(0,0,0,.08); }
@@ -881,9 +905,25 @@ document.querySelector("nav").addEventListener("click", e => {
   const n = e.target.closest(".nav-item"); if (n) go(n.dataset.view);
 });
 function go(view) {
-  const changed = S.view !== view;
+  const from = S.view, changed = from !== view;
   S.view = view; render(); $("content").scrollTop = 0;
-  if (changed) animateIn();
+  if (changed) { animateIn(); slideNavPill(from, view); }
+}
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Slides a copy of the blue (or gold) highlight from the old sidebar item to the new one, then hands over to
+// the real highlight. Only the copy moves, so nothing about the sidebar itself changes.
+function slideNavPill(from, to) {
+  const nav = document.querySelector("nav");
+  const a = nav.querySelector(`.nav-item[data-view="${from}"]`), b = nav.querySelector(`.nav-item[data-view="${to}"]`);
+  nav.querySelectorAll(".nav-pill").forEach(p => p.remove());
+  if (!a || !b || calm()) return;
+  const p = document.createElement("div"); p.className = "nav-pill";
+  p.style.cssText = `left:${a.offsetLeft}px;width:${a.offsetWidth}px;height:${a.offsetHeight}px;transform:translateY(${a.offsetTop}px)`;
+  nav.appendChild(p); b.classList.add("arriving");
+  void p.offsetWidth;
+  p.style.transform = `translateY(${b.offsetTop}px)`; p.style.height = b.offsetHeight + "px";
+  setTimeout(() => b.classList.remove("arriving"), 220);
+  setTimeout(() => p.remove(), 330);
 }
 // Plays the "slide in" when a section opens. The class comes off again right after, so redraws
 // while you type or tick filters don't replay it.
@@ -1001,7 +1041,7 @@ function renderHome() {
   $("customizeHome").onclick = customizeHome;
   if ($("actClear")) $("actClear").onclick = () => send({ type: "clearActivity" });
   if ($("actMore")) $("actMore").onclick = () => { S.actAll = !S.actAll; renderHome(); };
-  $("content").querySelectorAll("[data-actev]").forEach(h => h.onclick = () => { const k = h.dataset.actev; S.actOpen = S.actOpen === k ? "" : k; renderHome(); });
+  $("content").querySelectorAll("[data-actev]").forEach(h => h.onclick = () => { const k = h.dataset.actev; S.actOpen = S.actOpen === k ? "" : k; renderHome(); const l = $("content").querySelector(".act-ev.open .act-list"); if (l) l.classList.add("reveal"); });
   $("content").querySelectorAll("[data-go]").forEach(c => c.onclick = () => go(c.dataset.go));
   $("content").querySelectorAll("[data-part]").forEach(l => l.onclick = e => { e.stopPropagation(); go("parts"); editPart(+l.dataset.part); });
   $("content").querySelectorAll("[data-hsite]").forEach(l => l.onclick = e => { e.stopPropagation(); S.view = "tools"; openSite(sites()[+l.dataset.hsite]); });
@@ -3168,7 +3208,8 @@ function closeViewer() {
   window.removeEventListener("mousemove", V.onMove); window.removeEventListener("mouseup", V.onUp); window.removeEventListener("resize", V.onResize);
   if (V.observer) V.observer.disconnect();
   if (V.doc) V.doc.destroy();
-  S.viewer = null; const el = $("viewer"); if (el) el.remove();
+  S.viewer = null; const el = $("viewer");
+  if (el) { el.removeAttribute("id"); el.querySelectorAll("[id]").forEach(e => e.removeAttribute("id")); el.classList.add("closing"); setTimeout(() => el.remove(), calm() ? 0 : 200); }
 }
 // Size of a page or picture (in its own units) after rotation.
 function rotatedSize(w, h, rot) { return rot % 180 ? { w: h, h: w } : { w, h }; }
@@ -3256,12 +3297,20 @@ function empty(title, text) {
   return `<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/></svg><b>${esc(title)}</b>${text}</div>`;
 }
 function openSheet(title, body, foot) {
+  document.querySelectorAll(".scrim.closing").forEach(g => g.remove());
   $("sheet").innerHTML = `<div class="sheet-head">${title}</div><div class="sheet-body">${body}</div><div class="sheet-foot">${foot}</div>`;
   $("scrim").classList.add("open");
   if (S.webShown) { S.webShown = false; send({ type: "webHide" }); }
 }
 function closeSheet() { S.fetchingFor = ""; closeSheet2(); }
-function closeSheet2() { $("scrim").classList.remove("open"); $("sheet").classList.remove("wide"); if (S.web && S.view === S.web.from) placeWeb(); }
+function closeSheet2() {
+  // Leaves a copy of the window behind to fade out, so the real one is closed straight away as before.
+  const sc = $("scrim");
+  if (sc.classList.contains("open") && !calm()) {
+    const g = sc.cloneNode(true); g.removeAttribute("id"); g.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+    g.classList.replace("open", "closing"); document.body.appendChild(g); setTimeout(() => g.remove(), 220);
+  }
+  sc.classList.remove("open"); $("sheet").classList.remove("wide"); if (S.web && S.view === S.web.from) placeWeb(); }
 $("scrim").onclick = e => { if (e.target === $("scrim")) closeSheet(); };
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeSheet();
