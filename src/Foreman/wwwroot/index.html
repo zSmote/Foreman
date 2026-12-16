@@ -484,6 +484,14 @@
   .vac-more { font-size: 11.5px; color: var(--secondary); padding-left: 4px; }
   body.glass .vac-cal, body.glass .vac-today { background: rgba(255,255,255,.72); border-color: rgba(255,255,255,.8); box-shadow: 0 8px 30px rgba(60,40,10,.07); }
   /* Charts */
+  table.chart th { position: relative; }
+  .col-hide { display: inline-grid; place-items: center; width: 22px; height: 20px; margin-left: 6px; vertical-align: -5px; border: 0; border-radius: 6px; background: transparent; color: var(--tertiary); opacity: 0; transition: opacity .12s; padding: 0; }
+  .col-hide svg { width: 14px; height: 14px; }
+  table.chart th:hover .col-hide { opacity: 1; } .col-hide:hover { background: rgba(0,0,0,.07); color: var(--text); }
+  .col-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12.5px; }
+  .col-show { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; padding: 3px 10px; border: 0; }
+  .col-show svg { width: 13px; height: 13px; } .col-show:hover { background: var(--accent-soft); color: var(--accent-press); }
+  #printArea .col-bar, #printArea .col-hide { display: none; }
   .chart-top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
   .chart-note { font-size: 12.5px; margin-left: 6px; }
   .chart-h { font-size: 15px; margin: 22px 0 8px; } .chart-h:first-child { margin-top: 0; }
@@ -1230,12 +1238,51 @@ function renderCharts() {
       <span class="muted chart-note">${tab === "tap" ? "Cut taps at about 75% thread. Form taps at about 65%; when the closest drill is off, Form ideal is the size to aim for." : "Type a decimal to jump to the closest drills."}</span></div>`) +
     `<div id="chartBody">${body()}</div>`;
   if (tab === "speeds") bindSpeeds();
-  else bindSearch("chartSearch", "chartQuery", () => { $("chartBody").innerHTML = body(); scrollToHit(); });
+  else bindSearch("chartSearch", "chartQuery", () => { $("chartBody").innerHTML = body(); chartCols($("chartBody")); scrollToHit(); });
   $("chartBack").onclick = () => { S.chartTab = ""; renderCharts(); animateIn(); };
   $("content").querySelectorAll("[data-cfam]").forEach(b => b.onclick = () => { S.chartFam = b.dataset.cfam; renderCharts(); });
   $("chartPrint").onclick = printChart;
+  chartCols($("chartBody"));
   scrollToHit();
 }
+/* Hide a column in any chart with the eye-off button in its heading. Hidden columns are listed above the table;
+   click one to bring it back. Remembered on this PC, per table, and left off when printing too. */
+const EYE_OFF_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3 3.8M6.5 6.6C4 8.3 2.5 12 2.5 12s3.5 7 9.5 7a9.5 9.5 0 0 0 4.2-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function chartKey(table, i) {
+  if (table.dataset.ckey) return table.dataset.ckey;
+  let h = table.previousElementSibling; while (h && h.classList.contains("col-bar")) h = h.previousElementSibling;
+  const name = h && h.matches("h3") ? h.textContent : "table " + i;
+  return table.dataset.ckey = chartsTab() + ":" + name.replace(/\s*\(.*?\)\s*$/, "").trim();
+}
+function chartCols(root, print) {
+  if (!root) return;
+  const all = S.settings.chartHidden || {};
+  root.querySelectorAll("table.chart").forEach((table, ti) => {
+    const ths = [...table.querySelectorAll("thead tr:first-child th")]; if (!ths.length) return;
+    const key = chartKey(table, ti), hidden = (all[key] || []).filter(i => i < ths.length);
+    const names = ths.map(th => th.textContent.trim());
+    const dup = n => names.filter(x => x === n).length > 1;
+    const label = i => { if (!dup(names[i])) return names[i]; let j = i - 1; while (j > 0 && dup(names[j])) j--; return j >= 0 && j !== i ? `${names[i]} (${names[j]})` : names[i]; };
+    table.querySelectorAll("tr").forEach(tr => [...tr.children].forEach((td, ci) => td.style.display = hidden.includes(ci) ? "none" : ""));
+    if (print) return;
+    const save = list => { S.settings.chartHidden = Object.assign({}, S.settings.chartHidden || {}, { [key]: list }); if (!list.length) delete S.settings.chartHidden[key];
+      send({ type: "saveChartHidden", hidden: S.settings.chartHidden }); chartCols(root); };
+    ths.forEach((th, ci) => {
+      if (th.querySelector(".col-hide")) return;
+      const b = document.createElement("button"); b.className = "col-hide"; b.title = "Hide this column"; b.innerHTML = EYE_OFF_ICON;
+      b.onclick = e => { e.stopPropagation(); const now = ((S.settings.chartHidden || {})[key] || []).slice();
+        if (ths.length - now.length <= 1) { toast("At least one column has to stay."); return; }
+        now.push(ci); save(now); toast(`Hid ${label(ci)}. Click it above the table to show it again.`); };
+      th.appendChild(b);
+    });
+    let bar = table.previousElementSibling && table.previousElementSibling.classList.contains("col-bar") ? table.previousElementSibling : null;
+    if (!hidden.length) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement("div"); bar.className = "col-bar"; table.before(bar); }
+    bar.innerHTML = `<span class="muted">Hidden columns:</span>${hidden.map(i => `<button class="chip col-show" data-ci="${i}" title="Show this column again">${EYE_ICON}${esc(label(i))}</button>`).join("")}${hidden.length > 1 ? `<button class="flinkbtn" data-ci="all">Show all</button>` : ""}`;
+    bar.querySelectorAll("[data-ci]").forEach(b => b.onclick = () => save(b.dataset.ci === "all" ? [] : hidden.filter(i => i !== +b.dataset.ci)));
+  });
+}
+const EYE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/></svg>';
 function scrollToHit() { const h = $("content").querySelector("tr.hit"); if (h) h.scrollIntoView({ block: "center" }); }
 // What the search box asks for, in a form each chart can test.
 function threadMatch(q) {
@@ -1362,7 +1409,7 @@ function speedsHtml(print) {
     <div class="muted chart-foot">Starting points from the usual shop handbooks. Rigid setups and sharp tools can run faster. Back off for long parts, thin walls and interrupted cuts.</div>`;
 }
 function bindSpeeds() {
-  const sp = S.speeds, redraw = () => { const f = document.activeElement && document.activeElement.id; $("chartBody").innerHTML = speedsHtml(false); bindSpeeds();
+  const sp = S.speeds, redraw = () => { const f = document.activeElement && document.activeElement.id; $("chartBody").innerHTML = speedsHtml(false); bindSpeeds(); chartCols($("chartBody"));
     if (f && $(f)) { const el = $(f); el.focus(); if (el.setSelectionRange && el.value != null) el.setSelectionRange(el.value.length, el.value.length); } };
   $("sfMat").onchange = () => { sp.mat = +$("sfMat").value; redraw(); };
   $("sfDia").oninput = () => { sp.dia = $("sfDia").value; redraw(); };
@@ -1375,6 +1422,7 @@ function printChart() {
   let area = $("printArea"); if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
   area.innerHTML = `<div class="pr-head"><b>${tab === "tap" ? "Tap drill chart" : tab === "drill" ? "Drill sizes" : "Speeds and feeds"}</b><span>Foreman · printed ${new Date().toLocaleDateString()}</span></div>` +
     (tab === "tap" ? tapChartsHtml(q, true) : tab === "drill" ? drillChartHtml(q, true) : speedsHtml(true));
+  chartCols(area, true);
   area.classList.add("portrait");
   const done = () => { area.innerHTML = ""; area.classList.remove("portrait"); window.removeEventListener("afterprint", done); };
   window.addEventListener("afterprint", done);

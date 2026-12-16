@@ -65,6 +65,9 @@ public sealed class AppSettings
     /// <summary>New names for the categories, by key (parts, schedule, lookup, tools). Missing keys keep their usual names.</summary>
     public Dictionary<string, string> NavLabels { get; set; } = new();
 
+    /// <summary>Columns hidden in the Charts tables, by table ("tap:Inch threads") and column number.</summary>
+    public Dictionary<string, List<int>> ChartHidden { get; set; } = new();
+
     /// <summary>What Home shows.</summary>
     public HomeOptions Home { get; set; } = new();
 
@@ -77,6 +80,7 @@ public sealed class AppSettings
         Sites = from.Sites;
         NavLabels = from.NavLabels;
         Home = from.Home;
+        ChartHidden = from.ChartHidden;
         LayoutTemplate = from.LayoutTemplate;
     }
 

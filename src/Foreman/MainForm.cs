@@ -649,6 +649,11 @@ public sealed class MainForm : Form
                 SettingsStore.Save(_settings);
                 break;
 
+            case "saveChartHidden":
+                _settings.ChartHidden = m["hidden"].Deserialize<Dictionary<string, List<int>>>(Web) ?? new();
+                SettingsStore.Save(_settings);
+                break;
+
             case "saveHome":
                 _settings.Home = m["home"].Deserialize<HomeOptions>(Web) ?? new();
                 SettingsStore.Save(_settings);
