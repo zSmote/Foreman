@@ -256,7 +256,7 @@ public sealed class MainForm : Form
                     Post(new
                     {
                         type = "jobFiles", query,
-                        items = found.Select(f => new { f.Name, f.Where, f.IsFolder, f.Path, modified = f.Modified.ToString("g") }),
+                        items = found.Select(f => new { f.Name, f.Where, f.IsFolder, f.Path, modified = f.Modified.ToString("g"), network = JobFiles.IsNetwork(f.Path) }),
                     });
                 }
                 catch (Exception ex)

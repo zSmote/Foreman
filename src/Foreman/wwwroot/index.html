@@ -377,7 +377,7 @@
   .status-line { display: flex; align-items: center; gap: 6px; margin-top: 14px; color: var(--secondary); }
 
   /* Job look up */
-  .lookup-hero { display: flex; flex-direction: column; align-items: center; padding: 4px 0 6px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  .lookup-hero { display: flex; flex-direction: column; align-items: center; padding: 4px 0 14px; background: transparent; }
   /* Tooling: big website tiles, like a streaming app's rows */
   .site-row-title { font-size: 19px; font-weight: 700; letter-spacing: -.2px; margin: 4px 2px 14px; }
   .site-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 22px; }
@@ -1569,9 +1569,15 @@ function renderJobFiles() {
   const body = !f ? `<div class="row"><span class="v muted">Searching…</span></div>`
     : f.error ? `<div class="row"><span class="v muted">${esc(f.error)}</span></div>`
     : !f.items.length ? `<div class="row"><span class="v muted">No files or folders named with “${esc(f.query)}”.</span></div>`
-    : f.items.map((it, i) => fileRow(it, i, it.modified)).join("");
-  box.innerHTML = `<div class="card-head"><h2>Results</h2>${f && f.items.length ? `<span class="muted">${f.items.length} found</span>` : ""}</div><div class="group">${body}</div>`;
-  if (f) bindFileRows(box, f.items, false);
+    : f.items.map((it, i) => `<div class="row file-row ex-row" data-i="${i}"><span class="file-ic">${it.isFolder ? FOLDER_ICON : FILE_ICON}</span><span class="v">${esc(it.name)}<div class="muted" style="font-size:12px">${esc(it.where)}</div></span><span class="muted ex-when">${esc(it.modified || "")}</span><span class="ex-acts">${it.path ? `<button class="icon-btn" data-ren="${i}" title="Rename">${PEN_ICON}</button><button class="icon-btn danger" data-del="${i}" title="Delete">${TRASH_ICON}</button>` : ""}</span></div>`).join("");
+  box.innerHTML = `<div class="card-head"><h2>Results</h2>${f && f.items.length ? `<span class="muted">${f.items.length} found</span>` : ""}</div><div class="group explorer">${body}</div>`;
+  if (!f || !f.items) return;
+  box.querySelectorAll(".ex-row").forEach(row => row.onclick = ev => {
+    const it = f.items[+row.dataset.i]; if (!it) return;
+    if (ev.target.closest("[data-ren]")) return renameEntry(it);
+    if (ev.target.closest("[data-del]")) return deleteEntry(it, !!it.network);
+    openJobItem(it);
+  });
 }
 /* ---------- Configuration ---------- */
 // Configuration is split into four tabs so each page stays short. All the fields stay on the page
@@ -2054,10 +2060,10 @@ function demoHost(m) {
     "2026-12-15 17:40:30  INFO   Foreman 0.1.0 started on Microsoft Windows NT 10.0.22631.0, WebView2 131.0.2903.70" ] });
   else if (m.type === "davenportPicture") setTimeout(() => receive(S.demoDav ? { type: "pictureSaved", picture: S.demoDav, fromDavenport: m.part } : { type: "pictureNotFound", part: m.part }), 400);
   else if (m.type === "findJobFiles") receive({ type: "jobFiles", query: m.query, items: [
-    { name: m.query, where: "Jobs\\2026", isFolder: true, modified: "12/15/2026 9:12 AM", path: "" },
-    { name: m.query + " Print Rev F.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/10/2026 1:22 PM", path: "" },
-    { name: m.query + " Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/14/2026 3:40 PM", path: "" },
-    { name: m.query + " Tool Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/15/2026 7:05 AM", path: "" } ] });
+    { name: m.query, where: "Jobs\\2026", isFolder: true, modified: "12/15/2026 9:12 AM", path: "J:\\Jobs\\2026\\" + m.query, network: true },
+    { name: m.query + " Print Rev F.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/10/2026 1:22 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Print Rev F.pdf", network: true },
+    { name: m.query + " Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/14/2026 3:40 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Layout.pdf", network: true },
+    { name: m.query + " Tool Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/15/2026 7:05 AM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Tool Layout.pdf", network: true } ] });
   else if (m.type === "listDir") { const p = m.path || ""; setTimeout(() => receive(demoDir(p)), 120); }
   else if (m.type === "renameEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].map(e => e.path === m.path ? Object.assign({}, e, { name: m.name }) : e); receive({ type: "entryChanged", toast: "Renamed to " + m.name }); }
   else if (m.type === "deleteEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].filter(e => e.path !== m.path); receive({ type: "entryChanged", toast: "Deleted " + m.path.split("\\").pop() }); }
