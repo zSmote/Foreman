@@ -549,6 +549,9 @@
   .chart-top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
   .chart-note { font-size: 12.5px; margin-left: 6px; }
   .chart-h { font-size: 15px; margin: 22px 0 8px; } .chart-h:first-child { margin-top: 0; }
+  .cat-ren { margin-left: 8px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 500; padding: 3px 7px;
+    border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; vertical-align: 1px; opacity: .75; cursor: default; transition: opacity .15s, background-color .15s; }
+  .cat-ren:hover { opacity: 1; background: rgba(var(--accent-rgb), .1); } .cat-ren svg { width: 13px; height: 13px; }
   table.chart { margin-bottom: 6px; } table.chart td, table.chart th { text-align: left; white-space: nowrap; }
   table.chart tbody tr.hit td { background: #f7d36b !important; font-weight: 700; }
   table.chart tr.k-metric td:first-child { color: var(--muted, #666); }
@@ -1856,7 +1859,7 @@ function renderSuppliesTable() {
   rows.forEach(r => (groups[r.it.category || ""] = groups[r.it.category || ""] || []).push(r));
   const cats = Object.keys(groups).sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
   $("content").innerHTML = (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
-    (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span></h3>
+    (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span><button class="cat-ren" data-rencat="${esc(c)}" title="${c ? "Rename this category" : "Give these items a category"}">${PEN_ICON}${c ? "Rename" : "Name it"}</button></h3>
       <table class="parts sup"><thead><tr><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
       ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
         <td><span class="sup-pn">${esc(it.partNumber)}</span></td><td>${supplyChip(it)}</td><td>${it.price ? money(it.price) : ""}</td>
@@ -1864,6 +1867,7 @@ function renderSuppliesTable() {
       : `<div class="empty"><b>Nothing matches “${esc(q || site)}”</b>Try another word, or add it with New item.</div>`);
   $("content").querySelectorAll("[data-supsite]").forEach(b => b.onclick = () => { S.supSite = b.dataset.supsite; renderSuppliesTable(); });
   $("content").querySelectorAll("tr[data-si]").forEach(tr => tr.onclick = () => editSupply(+tr.dataset.si));
+  $("content").querySelectorAll("[data-rencat]").forEach(b => b.onclick = () => renameCategory(b.dataset.rencat));
   $("content").querySelectorAll("[data-copy]").forEach(b => b.onclick = e => { e.stopPropagation(); const it = all[+b.dataset.copy]; send({ type: "copyText", text: it.partNumber, toast: `Copied ${it.partNumber}` }); });
   $("content").querySelectorAll("[data-open]").forEach(b => b.onclick = e => { e.stopPropagation(); openSupply(all[+b.dataset.open]); });
 }
@@ -1872,6 +1876,34 @@ function openSupply(it) {
   const st = supplySite(it);
   S.web = { from: "supplies", site: { name: it.name, url, color: st ? st.color : "", logo: "" }, query: "", startUrl: url, go: true, title: "", url: "", canBack: false, canForward: false, loading: true };
   S.view = "supplies"; render();
+}
+// Renames a Shop Supplies category: every item in it moves to the new name. Typing the name of another
+// category merges the two, and leaving it empty moves the items to Other.
+function renameCategory(old) {
+  const all = S.supplies || [], n = all.filter(x => (x.category || "") === old).length;
+  const items = `${n} item${n === 1 ? "" : "s"}`;
+  const others = [...new Set(all.map(x => x.category).filter(c => c && c !== old))].sort();
+  const same = v => others.find(c => c.toLowerCase() === v.toLowerCase());
+  openSheet(old ? `Rename “${esc(old)}”` : "Name the Other group",
+    `<div class="group" style="margin-top:14px"><div class="row"><label>New name</label><div class="field"><input id="catName" value="${esc(old)}" list="catList" spellcheck="false" placeholder="e.g. Cleaning, Safety, Coolant"></div></div></div>
+     <datalist id="catList">${others.map(c => `<option>${esc(c)}</option>`).join("")}</datalist><div class="hint" id="catHint"></div>`,
+    `<span class="grow"></span><button class="btn" id="catCancel">Cancel</button><button class="btn primary" id="catOk">${old ? "Rename" : "Save"}</button>`);
+  const hint = () => {
+    const v = $("catName").value.trim(), m = same(v);
+    $("catHint").textContent = !v ? (old ? `Leave it empty to move the ${items} to Other.` : `Type a name for these ${items}.`)
+      : m ? `“${m}” already exists, so the ${items} will join it.` : `The ${items} will be listed under “${v}”.`;
+  };
+  $("catName").oninput = hint; hint();
+  $("catName").onkeydown = e => { if (e.key === "Enter") $("catOk").click(); };
+  $("catCancel").onclick = closeSheet;
+  $("catOk").onclick = () => {
+    const typed = $("catName").value.trim(), v = same(typed) || typed;
+    if (v === old) { closeSheet(); return; }
+    if (!v) { if (!old) { toast("Type a name for the category"); $("catName").focus(); return; } }
+    const list = all.map(x => (x.category || "") === old ? { ...x, category: v } : x);
+    saveSupplies(list, !v ? `Moved ${items} to Other` : same(typed) ? `Moved ${items} into ${v}` : `Renamed to ${v}`); closeSheet();
+  };
+  setTimeout(() => { $("catName").focus(); $("catName").select(); }, 30);
 }
 function saveSupplies(list, toastText) {
   list.sort((a, b) => (a.category || "~").localeCompare(b.category || "~") || a.name.localeCompare(b.name));
