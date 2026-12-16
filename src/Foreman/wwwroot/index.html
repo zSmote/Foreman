@@ -483,6 +483,11 @@
   .vac-notes .vac-line { white-space: normal; }
   .vac-more { font-size: 11.5px; color: var(--secondary); padding-left: 4px; }
   body.glass .vac-cal, body.glass .vac-today { background: rgba(255,255,255,.72); border-color: rgba(255,255,255,.8); box-shadow: 0 8px 30px rgba(60,40,10,.07); }
+  /* Add from the web */
+  .add-to { display: flex; align-items: center; gap: 12px; margin: 12px 0 14px; }
+  .add-to .seg button { display: inline-flex; align-items: center; gap: 7px; } .add-to .seg svg { width: 15px; height: 15px; }
+  .add-pn { min-height: 0; padding-top: 4px; padding-bottom: 8px; } .add-pn .chip { border: 0; font-size: 12.5px; }
+  #sheet [data-only][hidden] { display: none; }
   /* Shop Supplies */
   table.sup td { vertical-align: middle; } table.sup tr { cursor: default; }
   .sup-note { font-size: 12px; font-weight: 400; margin-top: 2px; }
@@ -807,6 +812,7 @@ function receive(m) {
       openSheet("Layout", `<div style="margin-top:12px;line-height:1.5">${esc(m.text)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`); $("cancel").onclick = closeSheet; }
     else if (m.type === "sketchPicked") { if (S.layout) { S.layout.sketch = m.sketch; layoutDirty(); drawLayout(); } }
     else if (m.type === "layoutTemplatePicked") { S.settings.layoutTemplate = m.path; if ($("cfgTpl")) $("cfgTpl").value = m.path; const a = S.afterTemplate; S.afterTemplate = null; if (a) newLayoutIn(a.folder, a.job, a.fallback, a.makeFolder); }
+  else if (m.type === "productGrabbed") onProductGrabbed(m);
   else if (m.type === "toast") toast(m.text);
   else if (m.type === "updateStatus") onUpdateStatus(m);
   else if (m.type === "siteLogo") onSiteLogo(m);
@@ -1595,7 +1601,7 @@ function renderWeb() {
     `<button class="btn icon" id="webReload" title="Reload">${RELOAD_ICON}</button>` +
     (site ? `<button class="btn icon" id="webHome" title="${esc(site.name)} home page">${HOME_ICON}</button>` : "") +
     `<div class="search wide">${GLOBE_ICON}<input id="webSearch" placeholder="${site ? "Web address, or search Google" : "Search the web"}" value="${esc(site ? "" : S.web.query)}" spellcheck="false"></div>` +
-    (site ? "" : `<button class="btn" id="webNew">${PLUS_ICON}New Part</button>`) +
+    `<button class="btn" id="webAdd" title="Add the product on this page to Davenport Parts or Shop Supplies">${PLUS_ICON}Add to Foreman</button>` +
     (S.web.from === "supplies" ? `<button class="btn primary" id="webDone">${BACK_ICON}Shop Supplies</button>` : site ? `<button class="btn primary" id="webDone">${TILES_ICON}All websites</button>` : `<button class="btn primary" id="webDone">Done</button>`));
   $("content").className = "content web";
   $("content").innerHTML = `<div class="webhint" id="webHint"></div><div id="webHost">${host ? "" : site ? demoSitePage(site) : demoWebPage(S.web.query)}</div>`;
@@ -1611,7 +1617,7 @@ function renderWeb() {
     } else { S.web.query = v; S.web.startUrl = ""; }
     S.web.go = true; placeWeb(); e.target.blur();
   };
-  if ($("webNew")) $("webNew").onclick = () => editPart(null);
+  $("webAdd").onclick = webGrab;
   $("webDone").onclick = () => { S.web = null; render(); };
   updateWebBar();
   requestAnimationFrame(placeWeb);
@@ -1623,7 +1629,7 @@ function updateWebBar() {
   let where = ""; try { where = S.web.url ? new URL(S.web.url).hostname.replace(/^www\./, "") : ""; } catch { }
   $("webHint").innerHTML = (S.web.loading ? '<div class="spinner"></div>' : "") +
     esc(S.web.title ? S.web.title + (where ? "  ·  " + where : "") : (site ? "Opening " + site.name + "…" : "Searching for " + S.web.query + "…"));
-  $("subtitle").textContent = site ? siteHost(site.url) + " · inside Foreman" : "Find a part on the web, then press New Part to add it";
+  $("subtitle").textContent = site ? siteHost(site.url) + " · inside Foreman. On a product page, press Add to Foreman." : "Find a part on the web, then press Add to Foreman";
 }
 
 function renderParts() {
@@ -1836,6 +1842,83 @@ function editSupply(index) {
     const list = all.slice(); list.splice(index, 1); saveSupplies(list, "Deleted"); closeSheet();
   };
   setTimeout(() => $("sName").focus(), 30);
+}
+
+/* ---------- Add from the web: put the product that's open in Foreman's browser into Davenport Parts or Shop Supplies ----------
+   Foreman reads the page (name, the site's item number, the maker's part number, price, picture) and shows it in a
+   pop-up first, so it can be checked and fixed, and the list picked, before anything is added. */
+function webGrab() {
+  openSheet("Add to Foreman", `<div class="photo-empty" style="padding:40px 0"><div class="spinner"></div><span>Reading the page…</span></div>`,
+    `<span class="grow"></span><button class="btn" id="cancel">Cancel</button>`);
+  $("cancel").onclick = closeSheet;
+  S.grabbing = true;
+  send({ type: "webGrab" });
+}
+function onProductGrabbed(m) {
+  if (!S.grabbing) return; S.grabbing = false;
+  const pr = m.ok && m.product ? m.product : null;
+  if (!pr) { openSheet("Add to Foreman", `<div style="margin-top:12px">Foreman couldn't read this page. Open the product's own page and try again.</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`); $("cancel").onclick = closeSheet; return; }
+  const st = supplySite({ url: pr.url }), siteNames = sites().map(s => s.name);
+  const cats = [...new Set((S.supplies || []).map(x => x.category).filter(Boolean))].sort();
+  S.addTo = S.addTo || (S.web && S.web.from === "parts" ? "parts" : "supplies");
+  const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
+  const pnHint = [pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.mpn)}" title="Use the maker's part number instead">Mfr # ${esc(pr.mpn)}</button>` : "",
+    pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.sku)}" title="Use the website's item number">${esc(st ? st.name : "Site")} # ${esc(pr.sku)}</button>` : ""].join("");
+  openSheet("Add to Foreman", `
+    <div class="add-to"><span class="muted">Add it to</span><div class="seg">
+      <button data-addto="parts" class="${S.addTo === "parts" ? "on" : ""}">${NAV.parts.icon}${esc(navLabel("parts"))}</button>
+      <button data-addto="supplies" class="${S.addTo === "supplies" ? "on" : ""}">${NAV.supplies.icon}${esc(navLabel("supplies"))}</button></div></div>
+    <div class="part-sheet">
+      <div class="photo-col"><div class="photo">${pr.image ? `<img src="${esc(pr.image)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'photo-empty',textContent:'No picture'}))">` : `<div class="photo-empty">${PHOTO_ICON}<span>No picture on the page</span></div>`}</div>
+        <div class="muted" style="font-size:12px;margin-top:6px;word-break:break-all">${esc(pr.host || "")}</div></div>
+      <div class="group">
+        ${field("aName", "Name", pr.name)}
+        ${field("aPn", "Part #", pr.sku || pr.mpn)}
+        ${pnHint ? `<div class="row add-pn"><label></label><div class="field" style="flex-wrap:wrap;gap:6px">${pnHint}</div></div>` : ""}
+        ${field("aPrice", "Price", pr.price, 'placeholder="$0.00"')}
+        <div data-only="supplies">
+          <div class="row"><label>Website</label><div class="field"><select id="aSite">${siteNames.map(n => `<option ${st && st.name === n ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${st ? "" : "selected"}>Other or none</option></select></div></div>
+          ${field("aCat", "Category", "", 'list="aCats" placeholder="e.g. Cleaning, Safety, Coolant"')}<datalist id="aCats">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</datalist>
+          ${field("aNotes", "Notes", "", 'placeholder="Size, color, who to ask…"')}
+        </div>
+        <div data-only="parts">${field("aStock", "In stock", "", 'inputmode="numeric" placeholder="How many on the shelf"')}</div>
+      </div>
+    </div>
+    <div class="hint" id="aDup"></div>
+    <div class="hint">Check that it's right. Nothing is added until you press Add.</div>`,
+    `<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="aAdd">Add</button>`);
+  $("sheet").classList.add("wide");
+  const sync = () => {
+    document.querySelectorAll("#sheet [data-only]").forEach(e => e.hidden = e.dataset.only !== S.addTo);
+    document.querySelectorAll("[data-addto]").forEach(b => b.classList.toggle("on", b.dataset.addto === S.addTo));
+    const pn = $("aPn").value.trim().toLowerCase(), name = $("aName").value.trim().toLowerCase();
+    const dup = S.addTo === "parts" ? pn && S.parts.find(p => p.partNumber.trim().toLowerCase() === pn)
+      : (S.supplies || []).find(x => (pn && x.partNumber.trim().toLowerCase() === pn) || (!pn && name && x.name.trim().toLowerCase() === name));
+    $("aDup").innerHTML = dup ? `<span style="color:#b45309">Already in ${esc(navLabel(S.addTo))}${S.addTo === "parts" ? ` as ${esc(dup.partNumber)}` : ` as “${esc(dup.name)}”`}. Add will update it${S.addTo === "parts" ? " (blanks and the price)" : ""}.</span>` : "";
+    $("aAdd").textContent = dup ? "Update" : `Add to ${navLabel(S.addTo)}`;
+  };
+  document.querySelectorAll("[data-addto]").forEach(b => b.onclick = () => { S.addTo = b.dataset.addto; sync(); });
+  document.querySelectorAll("[data-usepn]").forEach(b => b.onclick = () => { $("aPn").value = b.dataset.usepn; sync(); });
+  $("aPn").oninput = $("aName").oninput = sync;
+  $("cancel").onclick = closeSheet;
+  $("aAdd").onclick = () => {
+    const name = $("aName").value.trim(), pn = $("aPn").value.trim(), price = $("aPrice").value.trim();
+    if (S.addTo === "parts") {
+      if (!pn) { toast("Part # is needed for Davenport Parts"); $("aPn").focus(); return; }
+      const part = { partNumber: pn, description: name, inStock: $("aStock").value.trim(), price, picture: "", timesOrdered: 0, lastOrdered: "" };
+      if (host) send({ type: "addPartFromWeb", part, imageUrl: pr.image || "", label: navLabel("parts") });
+      else { const i = S.parts.findIndex(p => p.partNumber.toLowerCase() === pn.toLowerCase()); if (i >= 0) Object.assign(S.parts[i], { price }); else S.parts.push(Object.assign(part, { picture: pr.image || "" })); toast(`Added ${pn} to ${navLabel("parts")}`); }
+    } else {
+      if (!name) { toast("Type what the item is"); $("aName").focus(); return; }
+      const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim() };
+      const i = list.findIndex(x => (pn && x.partNumber.trim().toLowerCase() === pn.toLowerCase()) || (!pn && x.name.trim().toLowerCase() === name.toLowerCase()));
+      if (i >= 0) list[i] = { ...list[i], ...item, category: item.category || list[i].category, notes: item.notes || list[i].notes }; else list.push(item);
+      saveSupplies(list, `${i >= 0 ? "Updated" : "Added"} ${name} in ${navLabel("supplies")}`);
+    }
+    closeSheet();
+  };
+  sync();
+  setTimeout(() => $("aName").focus(), 30);
 }
 
 /* ---------- Schedule ---------- */
@@ -3045,6 +3128,8 @@ function demoHost(m) {
   else if (m.type === "saveSites") { }
   else if (m.type === "viewFile") setTimeout(() => receive({ type: "viewerOpen", url: "https://foreman-files.example/f/demo/" + encodeURIComponent(m.name), kind: /\.pdf$/i.test(m.name) ? "pdf" : /\.(jpe?g|png|gif|bmp|webp)$/i.test(m.name) ? "image" : "", name: m.name, where: m.where, path: m.path }), 50);
   else if (m.type === "pageLog") console.log(m.level, m.text);
+  else if (m.type === "webGrab") setTimeout(() => receive({ type: "productGrabbed", ok: true, product: { url: "https://www.mscdirect.com/product/details/05327615", host: "mscdirect.com",
+    name: "Disposable Foam Earplugs, Box of 200 Pairs", sku: "05327615", mpn: "312-1219", price: "41.25", image: demoPic("roll"), brand: "" } }), 500);
   else if (m.type === "copyText") toast(m.toast);
   else if (m.type === "chooseSiteLogo") setTimeout(() => receive({ type: "siteLogo", url: m.url, auto: false, logo: window.DEMO_LOGO || "" }), 200);
   else if (m.type === "checkUpdate") { receive({ type: "updateStatus", state: "checking", message: "Checking GitHub…" }); setTimeout(() => receive(window.DEMO_UPDATE || { type: "updateStatus", state: "current", message: "You have the latest version.", checkedAt: "8:02 AM" }), 700); }

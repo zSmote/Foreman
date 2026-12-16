@@ -719,6 +719,51 @@ public sealed class MainForm : Form
                 if (_webSearch is not null) await _webSearch.ShowAsync(url, ReadRect(m["rect"]));
                 break;
             }
+            case "webGrab":
+            {
+                string? json = null;
+                try { if (_webSearch is not null) json = await _webSearch.ReadProductAsync(); }
+                catch (Exception ex) { Log.Warn("Add from web: couldn't read the page: " + ex.Message); }
+                if (json is null) { Post(new { type = "productGrabbed", ok = false }); break; }
+                Log.Info("Add from web: read " + (_webSearch?.CurrentUrl ?? ""));
+                Post(new { type = "productGrabbed", ok = true, product = JsonNode.Parse(json) });
+                break;
+            }
+
+            case "addPartFromWeb":
+            {
+                var part = m["part"].Deserialize<Part>(Web);
+                if (part is null || string.IsNullOrWhiteSpace(part.PartNumber)) break;
+                var imageUrl = (string?)m["imageUrl"];
+                if (string.IsNullOrEmpty(part.Picture) && !string.IsNullOrWhiteSpace(imageUrl) && Uri.TryCreate(imageUrl, UriKind.Absolute, out var iu) && iu.Scheme is "http" or "https")
+                {
+                    var pic = await WebSearchPanel.DownloadPictureAsync(imageUrl, _webSearch?.CurrentUrl);
+                    if (pic is { } got)
+                    {
+                        var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
+                        Directory.CreateDirectory(dir);
+                        var name = Guid.NewGuid().ToString("N")[..12] + got.Ext;
+                        await File.WriteAllBytesAsync(Path.Combine(dir, name), got.Bytes);
+                        part.Picture = "images/" + name;
+                    }
+                }
+                var at = _parts.FindIndex(p => string.Equals(p.PartNumber.Trim(), part.PartNumber.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (at >= 0)
+                {
+                    // Keep what the shop already wrote down; only fill blanks and update the price.
+                    var old = _parts[at];
+                    if (string.IsNullOrWhiteSpace(old.Description)) old.Description = part.Description;
+                    if (!string.IsNullOrWhiteSpace(part.Price)) old.Price = part.Price;
+                    if (string.IsNullOrWhiteSpace(old.Picture)) old.Picture = part.Picture;
+                }
+                else _parts.Add(part);
+                _parts.Sort((a, b) => string.Compare(a.PartNumber, b.PartNumber, StringComparison.OrdinalIgnoreCase));
+                new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
+                PostState();
+                Post(new { type = "toast", text = at >= 0 ? $"Updated {part.PartNumber} in {(string?)m["label"] ?? "Davenport Parts"}" : $"Added {part.PartNumber} to {(string?)m["label"] ?? "Davenport Parts"}" });
+                break;
+            }
+
             case "webBounds": _webSearch?.SetBounds(ReadRect(m["rect"])); break;
             case "webHide": _webSearch?.Hide(); break;
             case "webBack": _webSearch?.Back(); break;
