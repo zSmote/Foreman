@@ -1,0 +1,93 @@
+using System.Text.Json;
+
+namespace Foreman.Core;
+
+/// <summary>Everything the user sets on the Configuration tab.</summary>
+public sealed class AppSettings
+{
+    /// <summary>Folder that holds the shared schedule, e.g. \\server\share\Schedule or S:\Schedule.</summary>
+    public string ScheduleFolder { get; set; } = "";
+
+    /// <summary>File name of the schedule inside <see cref="ScheduleFolder"/>, e.g. "Shop Schedule.xlsx".</summary>
+    public string ScheduleFileName { get; set; } = "";
+
+    /// <summary>Worksheet to show. Blank means the first sheet.</summary>
+    public string ScheduleSheet { get; set; } = "";
+
+    /// <summary>Row number (1 = first row) that holds the column headings.</summary>
+    public int HeaderRow { get; set; } = 1;
+
+    /// <summary>Column that holds the job number. Blank means detect it from the headings.</summary>
+    public string JobColumn { get; set; } = "";
+
+    /// <summary>Column that holds the part number. Blank means detect it from the headings.</summary>
+    public string PartColumn { get; set; } = "";
+
+    /// <summary>Reload the schedule every N minutes. 0 turns this off.</summary>
+    public int AutoRefreshMinutes { get; set; } = 5;
+
+    /// <summary>Folder Job Prints and Layouts searches for files and folders named with the job number.</summary>
+    public string JobFolder { get; set; } = "";
+
+    /// <summary>Where this app keeps its own data (the parts list). Blank means the default folder.</summary>
+    public string DataFolder { get; set; } = "";
+
+    /// <summary>The order of the categories in the sidebar and on Home, by key (parts, schedule, lookup, config).</summary>
+    public List<string> NavOrder { get; set; } = new();
+
+    /// <summary>Accent color: "" for the shop's gold (the default), "blue" for blue.</summary>
+    public string Theme { get; set; } = "";
+
+    public string ScheduleFilePath =>
+        string.IsNullOrWhiteSpace(ScheduleFolder) || string.IsNullOrWhiteSpace(ScheduleFileName)
+            ? ""
+            : Path.Combine(ScheduleFolder.Trim(), ScheduleFileName.Trim());
+
+    public string EffectiveDataFolder =>
+        string.IsNullOrWhiteSpace(DataFolder) ? SettingsStore.DefaultFolder : DataFolder.Trim();
+}
+
+public static class SettingsStore
+{
+    public static string DefaultFolder { get; } = MoveOldFolder(Environment.SpecialFolder.ApplicationData);
+
+    /// <summary>
+    /// The app used to be called "Forman". Its folder is renamed the first time Foreman runs,
+    /// so settings, parts, pictures and backups carry over.
+    /// </summary>
+    internal static string MoveOldFolder(Environment.SpecialFolder root)
+    {
+        var parent = Environment.GetFolderPath(root);
+        var folder = Path.Combine(parent, "Foreman");
+        var old = Path.Combine(parent, "Forman");
+        try { if (!Directory.Exists(folder) && Directory.Exists(old)) Directory.Move(old, folder); }
+        catch { /* if it can't be moved, start fresh rather than fail */ }
+        return folder;
+    }
+
+    private static string SettingsPath => Path.Combine(DefaultFolder, "settings.json");
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new AppSettings();
+        }
+        catch
+        {
+            // A damaged settings file should not stop the app from opening.
+        }
+        return new AppSettings();
+    }
+
+    public static void Save(AppSettings settings)
+    {
+        Directory.CreateDirectory(DefaultFolder);
+        var tmp = SettingsPath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(settings, Json));
+        File.Move(tmp, SettingsPath, overwrite: true);
+    }
+}

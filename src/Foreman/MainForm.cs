@@ -1,0 +1,718 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Foreman.Core;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace Foreman;
+
+/// <summary>
+/// The window. The screens are drawn by wwwroot/index.html inside WebView2 (built into Windows 10/11);
+/// this class does the file work and talks to the page with small JSON messages.
+/// </summary>
+public sealed class MainForm : Form
+{
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
+    private readonly System.Windows.Forms.Timer _autoRefresh = new();
+    private readonly DavenportPictures _davenport = new();
+    private BrowserFetcher? _browserFetcher;
+    private ProductPreview? _preview;
+    private WebSearchPanel? _webSearch;
+
+    private AppSettings _settings = SettingsStore.Load();
+    private List<Part> _parts = new();
+    private List<Tool> _tools = new();
+    private ScheduleData? _schedule;
+    private string? _scheduleError;
+    private bool _loadingSchedule;
+
+    public MainForm()
+    {
+        Text = "Foreman";
+        Width = 1280;
+        Height = 800;
+        MinimumSize = new Size(900, 560);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.White;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Controls.Add(_web);
+
+        _autoRefresh.Tick += async (_, _) => await ReloadScheduleAsync(onlyIfChanged: true);
+        Load += async (_, _) => await StartAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        try
+        {
+            var dataDir = Path.Combine(SettingsStore.MoveOldFolder(Environment.SpecialFolder.LocalApplicationData), "WebView2");
+            var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
+            await _web.EnsureCoreWebView2Async(env);
+            _browserFetcher = new BrowserFetcher(this, env);
+            _preview = new ProductPreview(this, env);
+            _webSearch = new WebSearchPanel(this, env, Post);
+            Log.Info($"Foreman {Application.ProductVersion} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("WebView2 failed to start", ex);
+            MessageBox.Show(this,
+                "Foreman needs the Microsoft Edge WebView2 Runtime, which comes with Windows 10 and 11.\n\n" +
+                "If it's missing, install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703\n\n" + ex.Message,
+                "Foreman", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Close();
+            return;
+        }
+
+        var core = _web.CoreWebView2;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.IsZoomControlEnabled = true;
+        core.NewWindowRequested += (_, e) => e.Handled = true; // never open windows outside Foreman
+#if !DEBUG
+        core.Settings.AreDevToolsEnabled = false;
+#endif
+        core.WebMessageReceived += async (_, e) =>
+        {
+            try { await HandleAsync(JsonNode.Parse(e.WebMessageAsJson)!.AsObject()); }
+            catch (Exception ex)
+            {
+                Log.Error("Something went wrong", ex);
+                Post(new { type = "toast", text = ex.Message + " (details in Configuration > Log)" });
+            }
+        };
+
+        // The MSC catalog is fetched by the page from this address, so the 8 MB list streams in the
+        // background instead of going through one big message that holds up the window.
+        var catalogBytes = Task.Run(() =>
+        {
+            using var gzStream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.msc-catalog.tsv.gz")!;
+            using var gz = new GZipStream(gzStream, CompressionMode.Decompress);
+            using var ms = new MemoryStream();
+            gz.CopyTo(ms);
+            return ms.ToArray();
+        });
+        core.AddWebResourceRequestedFilter($"https://{CatalogHost}/*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += async (_, e) =>
+        {
+            if (!e.Request.Uri.StartsWith($"https://{CatalogHost}/", StringComparison.OrdinalIgnoreCase)) return;
+            var deferral = e.GetDeferral();
+            try
+            {
+                var bytes = await catalogBytes;
+                e.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(bytes, writable: false), 200, "OK",
+                    "Content-Type: text/plain; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store");
+            }
+            catch (Exception ex) { Log.Error("MSC catalog: couldn't serve the built-in list", ex); }
+            finally { deferral.Complete(); }
+        };
+
+        using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.index.html")!;
+        using var reader = new StreamReader(stream);
+        core.NavigateToString(await reader.ReadToEndAsync());
+
+        MapDataFolder();
+        LoadParts();
+        ConfigureTimer();
+    }
+
+    // ---------- Messages from the page ----------
+
+    private async Task HandleAsync(JsonObject m)
+    {
+        switch ((string?)m["type"])
+        {
+            case "ready":
+                PostState(firstRun: string.IsNullOrEmpty(_settings.ScheduleFilePath));
+                if (!string.IsNullOrEmpty(_settings.ScheduleFilePath)) await ReloadScheduleAsync();
+                break;
+
+            case "reloadSchedule":
+                await ReloadScheduleAsync();
+                break;
+
+            case "saveTools":
+                _tools = m["tools"].Deserialize<List<Tool>>(Web) ?? new();
+                new ToolsStore(_settings.EffectiveDataFolder).Save(_tools);
+                PostState();
+                if ((string?)m["toast"] is { Length: > 0 } toolToast) Post(new { type = "toast", text = toolToast });
+                break;
+
+            case "copyText":
+                Clipboard.SetText((string?)m["text"] is { Length: > 0 } copyText ? copyText : " ");
+                Post(new { type = "toast", text = (string?)m["toast"] ?? "Copied" });
+                break;
+
+            case "saveParts":
+                _parts = m["parts"].Deserialize<List<Part>>(Web) ?? new();
+                new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
+                PostState();
+                Post(new { type = "toast", text = "Saved" });
+                break;
+
+            case "saveSettings":
+                var newSettings = m["settings"].Deserialize<AppSettings>(Web) ?? new();
+                var dataMoved = !string.Equals(newSettings.EffectiveDataFolder, _settings.EffectiveDataFolder, StringComparison.OrdinalIgnoreCase);
+                SettingsStore.Save(newSettings);
+                _settings = newSettings;
+                if (dataMoved) { MapDataFolder(); LoadParts(); }
+                ConfigureTimer();
+                await ReloadScheduleAsync();
+                break;
+
+            case "testSchedule":
+                await TestAsync(m["settings"].Deserialize<AppSettings>(Web) ?? new());
+                break;
+
+            case "listFiles":
+                var folder = (string?)m["folder"] ?? "";
+                var files = await Task.Run(() => ScheduleReader.ListExcelFiles(folder).ToList());
+                Post(new { type = "files", files });
+                break;
+
+            case "browseFolder":
+                if (PickFolder("Choose the folder that holds the shop schedule", (string?)m["current"]) is { } picked)
+                    Post(new { type = "folderPicked", path = picked });
+                break;
+
+            case "browseDataFolder":
+                if (PickFolder("Choose where Foreman saves the parts list", (string?)m["current"]) is { } data)
+                    Post(new { type = "dataFolderPicked", path = data });
+                break;
+
+            case "browseJobFolder":
+                if (PickFolder("Choose the folder Job Prints and Layouts should search", (string?)m["current"]) is { } jobs)
+                    Post(new { type = "jobFolderPicked", path = jobs });
+                break;
+
+            case "findJobFiles":
+                var query = (string?)m["query"] ?? "";
+                var root = _settings.JobFolder;
+                try
+                {
+                    var found = await Task.Run(() => JobFiles.Find(root, query));
+                    Post(new
+                    {
+                        type = "jobFiles", query,
+                        items = found.Select(f => new { f.Name, f.Where, f.IsFolder, f.Path, modified = f.Modified.ToString("g") }),
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"Prints and layouts: search for {query} failed", ex);
+                    Post(new { type = "jobFiles", query, items = Array.Empty<object>(), error = Friendly(ex) });
+                }
+                break;
+
+            case "openJobFile":
+                var target = (string?)m["path"] ?? "";
+                if (JobFiles.IsInside(_settings.JobFolder, target) && (File.Exists(target) || Directory.Exists(target)))
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });
+                    RecentFiles.Add(new RecentFile(
+                        (string?)m["name"] ?? Path.GetFileName(target), (string?)m["where"] ?? "",
+                        Directory.Exists(target), target, DateTime.Now));
+                    Post(new { type = "recent", recent = RecentForPage() });
+                }
+                else
+                    Post(new { type = "toast", text = "That file isn't there anymore." });
+                break;
+
+            case "choosePicture":
+                ChoosePicture();
+                break;
+
+            case "davenportPicture":
+                await FetchDavenportPictureAsync((string?)m["part"] ?? "");
+                break;
+
+            case "importCatalog":
+            {
+                using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.davenport-catalog.csv")!;
+                using var reader = new StreamReader(stream);
+                ImportParts(reader, "the Davenport catalog");
+                break;
+            }
+
+            case "getMscCatalog":
+            {
+                // Item numbers, sizes and descriptions from MSC's 2024 Big Book (drills, taps, reamers and the like).
+                // The book has no prices, so the page shows the item on MSC's site for that.
+                try
+                {
+                    // Sent as one block of tab-separated text: much quicker than building 57,000 rows here and in the page.
+                    using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.msc-catalog.tsv.gz")!;
+                    using var gz = new GZipStream(stream, CompressionMode.Decompress);
+                    using var reader = new StreamReader(gz);
+                    var tsv = await Task.Run(() => reader.ReadToEnd());
+                    Post(new { type = "mscCatalog", tsv });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("MSC catalog: couldn't load the built-in list", ex);
+                    Post(new { type = "mscCatalog", tsv = "" });
+                }
+                break;
+            }
+
+            case "importTools":
+            {
+                using var dlg = new OpenFileDialog { Title = "Choose a list of drill bits and taps", Filter = "CSV lists|*.csv;*.txt|All files|*.*" };
+                if (dlg.ShowDialog(this) != DialogResult.OK) break;
+                try
+                {
+                    using var reader = new StreamReader(dlg.FileName);
+                    var result = ToolsImport.Merge(_tools, reader);
+                    new ToolsStore(_settings.EffectiveDataFolder).Save(_tools);
+                    Log.Info($"Tooling: imported {Path.GetFileName(dlg.FileName)}: {result.Added} added, {result.Updated} filled in, {result.Skipped} skipped");
+                    PostState();
+                    Post(new { type = "toast", text = $"Imported {result.Added:N0} new item(s), filled in {result.Updated:N0}." });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"Tooling: import of {dlg.FileName} failed", ex);
+                    Post(new { type = "toast", text = "Couldn't import that file: " + ex.Message });
+                }
+                break;
+            }
+
+            case "importCsv":
+            {
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Choose a parts list",
+                    Filter = "Parts lists and catalog packs|*.csv;*.txt;*.zip|All files|*.*",
+                };
+                if (dlg.ShowDialog(this) != DialogResult.OK) break;
+                if (Path.GetExtension(dlg.FileName).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    Post(new { type = "toast", text = "Importing the catalog pack. This can take a minute…" });
+                    await ImportPackAsync(dlg.FileName);
+                }
+                else
+                {
+                    using var reader = new StreamReader(dlg.FileName);
+                    ImportParts(reader, Path.GetFileName(dlg.FileName));
+                }
+                break;
+            }
+
+            case "getLog":
+                Post(new { type = "log", lines = Log.Tail(), path = Log.FilePath });
+                break;
+
+            case "clearLog":
+                Log.Clear();
+                Log.Info("Log cleared");
+                Post(new { type = "log", lines = Log.Tail(), path = Log.FilePath });
+                break;
+
+            case "openLogFile":
+                if (File.Exists(Log.FilePath))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Log.FilePath) { UseShellExecute = true });
+                break;
+
+            case "copyLog":
+                Clipboard.SetText(string.Join(Environment.NewLine, Log.Tail(300).AsEnumerable().Reverse()) is { Length: > 0 } text ? text : "(log is empty)");
+                Post(new { type = "toast", text = "Copied the log. Paste it in a message to send it." });
+                break;
+
+            case "saveTheme":
+                _settings.Theme = (string?)m["theme"] == "blue" ? "blue" : "";
+                SettingsStore.Save(_settings);
+                break;
+
+            case "saveNavOrder":
+                _settings.NavOrder = m["order"].Deserialize<List<string>>(Web) ?? new();
+                SettingsStore.Save(_settings);
+                break;
+
+            case "webShow":
+            {
+                var webQuery = ((string?)m["query"] ?? "").Trim();
+                var url = webQuery.Length > 0 ? WebSearchPanel.SearchUrl(webQuery) : (string?)m["url"];
+                if (_webSearch is not null) await _webSearch.ShowAsync(url, ReadRect(m["rect"]));
+                break;
+            }
+            case "mscPreview":
+            {
+                var item = ((string?)m["item"] ?? "").Trim();
+                if (item.Length == 0 || _preview is null) break;
+                var result = await _preview.LoadAsync(item);
+                result["type"] = "mscPreview";
+                result["item"] = item;
+                Post(result);
+                break;
+            }
+            case "webBounds": _webSearch?.SetBounds(ReadRect(m["rect"])); break;
+            case "webHide": _webSearch?.Hide(); break;
+            case "webBack": _webSearch?.Back(); break;
+            case "webForward": _webSearch?.Forward(); break;
+            case "webReload": _webSearch?.Reload(); break;
+
+            case "pastePicture":
+                PastePicture((string?)m["dataUrl"] ?? "");
+                break;
+
+            case "clearRecent":
+                RecentFiles.Save(new());
+                Post(new { type = "recent", recent = RecentForPage() });
+                break;
+
+            case "saveSchedule":
+                await SaveScheduleAsync(m);
+                break;
+
+            case "openBackups":
+                Directory.CreateDirectory(ScheduleWriter.BackupFolder);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ScheduleWriter.BackupFolder) { UseShellExecute = true });
+                break;
+
+            case "openScheduleCopy":
+                OpenScheduleCopy();
+                break;
+        }
+    }
+
+    private async Task SaveScheduleAsync(JsonObject m)
+    {
+        var loaded = _schedule;
+        if (loaded is null) { Post(new { type = "scheduleSaveFailed", message = "The schedule isn't loaded." }); return; }
+        var edits = (m["edits"]?.AsArray() ?? new JsonArray())
+            .Select(e => new CellEdit((int)e!["row"]!, (int)e["column"]!, (string?)e["old"] ?? "", (string?)e["new"] ?? "", (string?)e["fill"]))
+            .ToList();
+        var newRows = (m["newRows"]?.AsArray() ?? new JsonArray())
+            .Select(r => r!.AsArray().Select(v => (string?)v ?? "").ToArray())
+            .ToList();
+
+        _loadingSchedule = true; // no auto-refresh in the middle of a save
+        try
+        {
+            var result = await Task.Run(() => ScheduleWriter.Save(_settings, loaded, new ScheduleChanges(edits, newRows)));
+            Log.Info($"Schedule: saved {result.CellsChanged} cell(s) and {result.RowsAdded} new row(s) to {loaded.FilePath}. Backup: {result.BackupPath}");
+            _loadingSchedule = false;
+            await ReloadScheduleAsync();
+            Post(new { type = "scheduleSaved", cells = result.CellsChanged, rows = result.RowsAdded });
+        }
+        catch (ScheduleSaveException ex)
+        {
+            Log.Warn($"Schedule: didn't save. {ex.Message}");
+            Post(new { type = "scheduleSaveFailed", message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Schedule: saving to {loaded.FilePath} failed", ex);
+            Post(new { type = "scheduleSaveFailed", message = "Saving didn't work: " + Friendly(ex) + " The schedule wasn't changed. Details are in Configuration > Log." });
+        }
+        finally
+        {
+            _loadingSchedule = false;
+        }
+    }
+
+    private async Task TestAsync(AppSettings trial)
+    {
+        try
+        {
+            var data = await Task.Run(() => ScheduleReader.Load(trial));
+            Post(new
+            {
+                type = "testResult", ok = true,
+                message = $"Found {data.Table.Rows.Count} rows on \"{data.SheetName}\"." +
+                          (data.JobColumn is null ? " Couldn't spot a job number column, so pick it below." : $" Job numbers are in \"{data.JobColumn}\"."),
+                sheets = data.SheetNames,
+                columns = data.Table.Columns.Cast<System.Data.DataColumn>().Select(c => c.ColumnName),
+            });
+        }
+        catch (Exception ex)
+        {
+            Post(new { type = "testResult", ok = false, message = Friendly(ex) });
+        }
+    }
+
+    // ---------- Data ----------
+
+    private void LoadParts()
+    {
+        _tools = new ToolsStore(_settings.EffectiveDataFolder).Load();
+        try { _parts = new PartsStore(_settings.EffectiveDataFolder).Load(); }
+        catch (Exception ex) { _parts = new(); Post(new { type = "toast", text = "Couldn't read parts: " + ex.Message }); }
+        PostState();
+    }
+
+    private async Task ReloadScheduleAsync(bool onlyIfChanged = false)
+    {
+        if (_loadingSchedule) return;
+        var settings = _settings;
+        if (string.IsNullOrEmpty(settings.ScheduleFilePath)) { _schedule = null; _scheduleError = null; PostState(); return; }
+
+        if (onlyIfChanged && _schedule is not null && _schedule.FilePath == settings.ScheduleFilePath)
+        {
+            try { if (File.GetLastWriteTime(settings.ScheduleFilePath) == _schedule.FileLastWrite) return; }
+            catch { /* fall through and try a full reload */ }
+        }
+
+        _loadingSchedule = true;
+        try
+        {
+            _schedule = await Task.Run(() => ScheduleReader.Load(settings));
+            _scheduleError = null;
+        }
+        catch (Exception ex)
+        {
+            _scheduleError = Friendly(ex);
+            Log.Error($"Schedule: couldn't read {settings.ScheduleFilePath}", ex);
+        }
+        finally
+        {
+            _loadingSchedule = false;
+        }
+        PostState();
+    }
+
+    private static string Friendly(Exception ex) => ex switch
+    {
+        IOException io when io.HResult == unchecked((int)0x80070020) => "The schedule file is busy right now. Try again in a moment.",
+        UnauthorizedAccessException => "Windows says you don't have permission to read that file.",
+        ExcelDataReader.Exceptions.HeaderException => "That file doesn't look like an Excel workbook.",
+        _ => ex.Message,
+    };
+
+    private void ConfigureTimer()
+    {
+        _autoRefresh.Stop();
+        if (_settings.AutoRefreshMinutes > 0)
+        {
+            _autoRefresh.Interval = _settings.AutoRefreshMinutes * 60_000;
+            _autoRefresh.Start();
+        }
+    }
+
+    // ---------- Talking to the page ----------
+
+    private void PostState(bool firstRun = false)
+    {
+        object? schedule = _schedule is null ? null : new
+        {
+            columns = _schedule.Table.Columns.Cast<System.Data.DataColumn>().Select(c => c.ColumnName),
+            rows = _schedule.Table.Rows.Cast<System.Data.DataRow>().Select(r => r.ItemArray.Select(v => v as string ?? "")),
+            rowNumbers = _schedule.RowNumbers,
+            looks = _schedule.Looks is null ? null : _schedule.RowNumbers.Select(rn => Enumerable.Range(0, _schedule.Table.Columns.Count).Select(c => LookForPage(_schedule.Looks.Get(rn, c)))),
+            headerLooks = _schedule.Looks is null ? null : Enumerable.Range(0, _schedule.Table.Columns.Count).Select(c => LookForPage(_schedule.Looks.Get(_schedule.HeaderRow, c))),
+            colorKey = _schedule.Key.Select(k => new { text = k.Text, fill = k.Fill }),
+            editable = ScheduleWriter.CanEdit(_schedule.FilePath),
+            sheetNames = _schedule.SheetNames,
+            sheetName = _schedule.SheetName,
+            fileName = Path.GetFileName(_schedule.FilePath),
+            fileLastWrite = _schedule.FileLastWrite.ToString("g"),
+            loadedAt = _schedule.LoadedAt.ToString("t"),
+            jobColumn = _schedule.JobColumn,
+            partColumn = _schedule.PartColumn,
+        };
+        Post(new
+        {
+            type = "state",
+            firstRun,
+            settings = _settings,
+            parts = _parts,
+            tools = _tools,
+            schedule,
+            scheduleError = _scheduleError,
+            defaultDataFolder = SettingsStore.DefaultFolder,
+            recent = RecentForPage(),
+            imageBase = $"https://{ImageHost}/",
+        });
+    }
+
+    private static IEnumerable<object> RecentForPage() =>
+        RecentFiles.Load().Select(r => new { r.Name, r.Where, r.IsFolder, r.Path, openedAt = RecentFiles.When(r.OpenedAt) });
+
+    private static object? LookForPage(CellLook? l) => l is null ? null : new { f = l.Fill, c = l.Color, b = l.Bold };
+
+    /// <summary>The page sends where the web panel goes, in screen pixels inside the window.</summary>
+    private static Rectangle ReadRect(JsonNode? r) => r is null ? Rectangle.Empty : new Rectangle(
+        (int)Math.Round((double?)r["x"] ?? 0), (int)Math.Round((double?)r["y"] ?? 0),
+        Math.Max(0, (int)Math.Round((double?)r["w"] ?? 0)), Math.Max(0, (int)Math.Round((double?)r["h"] ?? 0)));
+
+    private void Post(object message)
+    {
+        if (_web.CoreWebView2 is null) return;
+        _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, Web));
+    }
+
+    // ---------- Windows bits ----------
+
+    private string? PickFolder(string title, string? current)
+    {
+        using var dlg = new FolderBrowserDialog { Description = title, UseDescriptionForTitle = true, ShowNewFolderButton = false };
+        if (!string.IsNullOrWhiteSpace(current) && Directory.Exists(current)) dlg.InitialDirectory = current;
+        return dlg.ShowDialog(this) == DialogResult.OK ? dlg.SelectedPath : null;
+    }
+
+    private async Task FetchDavenportPictureAsync(string partNo)
+    {
+        partNo = partNo.Trim();
+        Log.Info($"Picture: looking up {partNo} on Davenport's portal");
+        (byte[] Bytes, string Ext)? pic = null;
+        Exception? firstError = null;
+        try
+        {
+            pic = await _davenport.FetchAsync(partNo);
+        }
+        catch (Exception ex)
+        {
+            firstError = ex;
+            Log.Warn($"Picture: direct download failed for {partNo}, trying through the browser instead: {Log.Describe(ex)}");
+        }
+
+        if (firstError is not null && _browserFetcher is not null)
+        {
+            try
+            {
+                pic = await _browserFetcher.FetchAsync(partNo);
+                firstError = null;
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Picture: browser download failed for {partNo}", ex);
+                Post(new { type = "pictureNotFound", part = partNo, error = "Couldn't get the picture from Davenport's site. Details are in Configuration > Log." });
+                return;
+            }
+        }
+        else if (firstError is not null)
+        {
+            Log.Error($"Picture: download failed for {partNo}", firstError);
+        }
+
+        if (pic is { } found)
+        {
+            SavePicture(found.Bytes, found.Ext, partNo);
+            Log.Info($"Picture: saved {partNo} ({found.Bytes.Length:N0} bytes)");
+        }
+        else
+        {
+            Log.Info($"Picture: Davenport's portal has no picture for {partNo}");
+            Post(new { type = "pictureNotFound", part = partNo });
+        }
+    }
+
+    /// <summary>
+    /// A catalog pack is a .zip with a CSV (Part #, Description, Price, Picture) and the pictures it names.
+    /// </summary>
+    private async Task ImportPackAsync(string zipPath)
+    {
+        try
+        {
+            var imagesDir = Path.Combine(_settings.EffectiveDataFolder, "images");
+            Directory.CreateDirectory(imagesDir);
+            var parts = _parts;
+            var result = await Task.Run(() =>
+            {
+                using var zip = System.IO.Compression.ZipFile.OpenRead(zipPath);
+                var csvEntry = zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidDataException("That zip has no CSV parts list in it.");
+                var byName = zip.Entries.Where(e => e.Length > 0)
+                    .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+                string? Save(string file)
+                {
+                    if (!byName.TryGetValue(Path.GetFileName(file), out var entry)) return null;
+                    var ext = Path.GetExtension(entry.Name).ToLowerInvariant();
+                    if (!PictureTypes.Contains(ext)) return null;
+                    var name = Guid.NewGuid().ToString("N")[..12] + ext;
+                    entry.ExtractToFile(Path.Combine(imagesDir, name));
+                    return "images/" + name;
+                }
+
+                using var reader = new StreamReader(csvEntry.Open());
+                return PartsImport.Merge(parts, reader, Save);
+            });
+            new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
+            Log.Info($"Import from {Path.GetFileName(zipPath)}: {result.Added} added, {result.Updated} filled in, {result.Skipped} skipped");
+            PostState();
+            Post(new { type = "toast", text = $"Imported {Path.GetFileName(zipPath)}: {result.Added:N0} added, {result.Updated:N0} filled in." });
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Import of {zipPath} failed", ex);
+            Post(new { type = "toast", text = "Couldn't import that pack. Details are in Configuration > Log." });
+        }
+    }
+
+    private void ImportParts(TextReader reader, string source)
+    {
+        var result = PartsImport.Merge(_parts, reader);
+        Log.Info($"Import from {source}: {result.Added} added, {result.Updated} filled in, {result.Skipped} skipped");
+        new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
+        PostState();
+        Post(new { type = "toast", text = $"Imported {source}: {result.Added:N0} added, {result.Updated:N0} filled in, {result.Skipped:N0} already there." });
+    }
+
+    private static readonly string[] PictureTypes = { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp" };
+    private const long MaxPictureBytes = 25 * 1024 * 1024;
+
+    private void ChoosePicture()
+    {
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Choose a picture of the part",
+            Filter = "Pictures|*.jpg;*.jpeg;*.png;*.gif;*.bmp;*.webp|All files|*.*",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
+        if (!PictureTypes.Contains(ext)) { Post(new { type = "toast", text = "That isn't a picture file." }); return; }
+        if (new FileInfo(dlg.FileName).Length > MaxPictureBytes) { Post(new { type = "toast", text = "That picture is too big (over 25 MB)." }); return; }
+        SavePicture(File.ReadAllBytes(dlg.FileName), ext);
+    }
+
+    private void PastePicture(string dataUrl)
+    {
+        // data:image/png;base64,....
+        var comma = dataUrl.IndexOf(',');
+        if (!dataUrl.StartsWith("data:image/") || comma < 0) return;
+        var mime = dataUrl[11..dataUrl.IndexOf(';')];
+        var ext = mime switch { "jpeg" => ".jpg", "png" => ".png", "gif" => ".gif", "bmp" => ".bmp", "webp" => ".webp", _ => ".png" };
+        var bytes = Convert.FromBase64String(dataUrl[(comma + 1)..]);
+        if (bytes.Length > MaxPictureBytes) { Post(new { type = "toast", text = "That picture is too big." }); return; }
+        SavePicture(bytes, ext);
+    }
+
+    /// <summary>Copies the picture into the data folder's images folder, so it travels with the parts list.</summary>
+    private void SavePicture(byte[] bytes, string ext, string? fromDavenport = null)
+    {
+        var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
+        Directory.CreateDirectory(dir);
+        var name = Guid.NewGuid().ToString("N")[..12] + ext;
+        File.WriteAllBytes(Path.Combine(dir, name), bytes);
+        Post(new { type = "pictureSaved", picture = "images/" + name, fromDavenport });
+    }
+
+    private const string ImageHost = "foreman-data.example";
+    private const string CatalogHost = "foreman-catalog.example";
+
+    private void MapDataFolder()
+    {
+        if (_web.CoreWebView2 is null) return;
+        Directory.CreateDirectory(_settings.EffectiveDataFolder);
+        _web.CoreWebView2.ClearVirtualHostNameToFolderMapping(ImageHost);
+        _web.CoreWebView2.SetVirtualHostNameToFolderMapping(ImageHost, _settings.EffectiveDataFolder, CoreWebView2HostResourceAccessKind.Allow);
+    }
+
+    /// <summary>Opens a read-only temporary copy, so nothing typed in Excel can be saved over the shop's file.</summary>
+    private void OpenScheduleCopy()
+    {
+        var path = _settings.ScheduleFilePath;
+        if (!File.Exists(path)) { Post(new { type = "toast", text = "Can't find the schedule file." }); return; }
+        var copy = Path.Combine(Path.GetTempPath(), "Foreman - schedule copy (read-only)" + Path.GetExtension(path));
+        if (File.Exists(copy)) File.SetAttributes(copy, FileAttributes.Normal);
+        using (var src = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var dst = new FileStream(copy, FileMode.Create, FileAccess.Write))
+            src.CopyTo(dst);
+        File.SetAttributes(copy, FileAttributes.ReadOnly);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(copy) { UseShellExecute = true });
+    }
+}
