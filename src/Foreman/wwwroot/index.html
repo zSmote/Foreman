@@ -64,6 +64,33 @@
   .wz-step.done .wz-check { opacity: 1; }
   .wz-foot { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
   .wz-foot .muted { font-size: 12.5px; }
+  /* ---------- Animations: short and gentle ---------- */
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes fadeIn { from { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+  main.enter header { animation: fadeIn .25s ease both; }
+  main.enter .content > * { animation: rise .32s cubic-bezier(.2,.7,.2,1) both; }
+  main.enter .content > *:nth-child(2) { animation-delay: .04s; }
+  main.enter .content > *:nth-child(3) { animation-delay: .08s; }
+  main.enter .content > *:nth-child(n+4) { animation-delay: .12s; }
+  main.enter .home-card, main.enter .tile { animation: rise .34s cubic-bezier(.2,.7,.2,1) both; }
+  main.enter .home-card:nth-child(2), main.enter .tile:nth-child(2) { animation-delay: .05s; }
+  main.enter .home-card:nth-child(3), main.enter .tile:nth-child(3) { animation-delay: .10s; }
+  main.enter .home-card:nth-child(4), main.enter .tile:nth-child(4) { animation-delay: .15s; }
+  main.enter .home-card:nth-child(n+5) { animation-delay: .2s; }
+  .scrim.open { animation: fadeIn .18s ease both; }
+  .scrim.open .sheet { animation: pop .24s cubic-bezier(.2,.8,.2,1) both; }
+  .btn, .addbtn, .chip, .seg button { transition: background-color .15s, color .15s, box-shadow .15s, transform .08s; }
+  .btn:active:not(:disabled), .addbtn:active:not(:disabled), .chip:active { transform: scale(.96); }
+  .nav-item { transition: background-color .18s, color .18s; }
+  .home-card { transition: box-shadow .2s, border-color .2s, transform .2s !important; }
+  .home-card:hover { transform: translateY(-2px); }
+  .tile { transition: background-color .15s, box-shadow .2s, transform .2s; }
+  .tile:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.06); }
+  table tbody tr { transition: background-color .12s; }
+  .toast { transition: opacity .25s, transform .35s cubic-bezier(.2,.9,.3,1.2) !important; }
+  .pv-info, .pv-img { animation: rise .3s ease both; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   .brand .shop-logo { width: 30px; height: 30px; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.15)); }
   .brand-sub { white-space: nowrap; font-size: 10.5px; font-weight: 500; color: var(--gold); letter-spacing: .01em; margin-top: 1px; }
   .hero { position: relative; border-radius: 16px; overflow: hidden; height: 150px; margin-bottom: 18px; color: white;
@@ -509,7 +536,18 @@ function renderNav() {
 document.querySelector("nav").addEventListener("click", e => {
   const n = e.target.closest(".nav-item"); if (n) go(n.dataset.view);
 });
-function go(view) { S.view = view; render(); $("content").scrollTop = 0; }
+function go(view) {
+  const changed = S.view !== view;
+  S.view = view; render(); $("content").scrollTop = 0;
+  if (changed) animateIn();
+}
+// Plays the "slide in" when a section opens. The class comes off again right after, so redraws
+// while you type or tick filters don't replay it.
+function animateIn() {
+  const m = document.querySelector("main");
+  m.classList.remove("enter"); void m.offsetWidth; m.classList.add("enter");
+  clearTimeout(m._anim); m._anim = setTimeout(() => m.classList.remove("enter"), 700);
+}
 
 function render() {
   renderNav();
