@@ -415,7 +415,11 @@
     box-shadow: 0 8px 30px rgba(60,40,10,.08), inset 0 1px 0 rgba(255,255,255,.8);
   }
   body.glass table.parts, body.glass table.xl { border-radius: 14px; overflow: hidden; }
-  body.glass thead th { background: rgba(255,255,255,.45); backdrop-filter: blur(20px); }
+  /* Long lists and the filter panel skip the live blur: blurring hundreds of rows while scrolling is slow
+     on office PCs. A slightly whiter fill looks the same. */
+  body.glass table.parts, body.glass table.xl, body.glass .filters, body.glass .empty { backdrop-filter: none; background: rgba(255,255,255,.7) !important; }
+  body.glass thead th { backdrop-filter: none !important; }
+  body.glass thead th { background: rgba(255,255,255,.85); }
   body.glass tbody td { border-bottom-color: rgba(255,255,255,.6); }
   body.glass tbody tr:hover td { background: rgba(255,255,255,.5); }
   body.glass .order-card { background: rgba(255,248,230,.55) !important; }
@@ -480,7 +484,6 @@ function receive(m) {
     Object.assign(S, { tools: m.tools || [], settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "" });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
-    if (S.cat === null) loadCatalog();
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
     render();
   } else if (m.type === "files") {
@@ -530,21 +533,12 @@ function receive(m) {
     S.schedSaving = false; updateSchedSave();
     openSheet("Didn't save", `<div style="margin-top:12px;line-height:1.55">${esc(m.message)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`);
     $("cancel").onclick = closeSheet;
-  } else if (m.type === "mscCatalog") {
-    // Build the list a few thousand rows at a time so the window never freezes while it loads.
-    const lines = (m.tsv || "").split("\n").filter(Boolean), out = [];
-    const step = start => {
-      const end = Math.min(lines.length, start + 4000);
-      for (let i = start; i < end; i++) {
-        const r = lines[i].split("\t");
-        const c = { kind: r[0], size: r[1], description: r[2], mscNumber: r[3], brand: r[4], page: r[5], kc: kindClass(r[0]), hay: (r[1] + " " + r[2] + " " + r[3] + " " + r[4]).toLowerCase() };
-        c.f = catFacets(c); out.push(c);
-      }
-      if (end < lines.length) return setTimeout(() => step(end), 0);
-      S.cat = out; S.catCache = null;
-      if (S.view === "tools" && !S.web && !$("scrim").classList.contains("open")) renderToolsBody();
-    };
-    step(0);
+  } else if (m.type === "catResults") {
+    if (m.key !== S.catWant) return; // an older search; a newer one is on its way
+    const counts = {}; Object.entries(m.counts || {}).forEach(([k, list]) => counts[k] = new Map(list));
+    CAT_FACETS.forEach(fc => counts[fc.key] = counts[fc.key] || new Map());
+    S.catRes = { key: m.key, data: { rows: m.rows || [], total: m.total || 0, counts } };
+    if (S.view === "tools" && !S.web && !$("scrim").classList.contains("open")) { const y = $("content").scrollTop; renderToolsBody(); $("content").scrollTop = y; }
   } else if (m.type === "mscPreview") showPreview(m);
   else if (m.type === "toast") toast(m.text);
 }
@@ -765,7 +759,6 @@ function renderTools() {
     `<button class="btn" id="mscSearch" title="Look things up on MSC's site without leaving Foreman">${GLOBE_ICON}Search MSC</button>` +
     `<button class="btn primary" id="newTool">${PLUS_ICON}New Item</button>`);
   bindSearch("toolsSearch", "toolsQuery", renderToolsBody);
-  if (S.cat === null) loadCatalog();
   document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { S.toolsKind = b.dataset.kind; const w = kindClass(b.dataset.kind); if (S.catF && b.dataset.kind) CAT_FACETS.forEach(fc => { if (fc.kinds && !fc.kinds.includes(w)) delete S.catF[fc.key]; }); renderTools(); });
   $("mscSearch").onclick = () => openMsc(S.toolsQuery.trim() || "");
   $("importTools").onclick = () => send({ type: "importTools" });
@@ -811,57 +804,22 @@ function catFacets(c) {
 }
 const catFilterOn = () => Object.values(S.catF || {}).some(v => v && v.size);
 
-// Start loading the MSC list as soon as Foreman opens. Foreman serves it at a local address, so it downloads
-// in the background; if that fails it's asked for the old way, as a message.
-function loadCatalog() {
-  S.cat = "loading";
-  fetch("https://foreman-catalog.example/msc.tsv").then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
-    .then(tsv => receive({ type: "mscCatalog", tsv }))
-    .catch(() => send({ type: "getMscCatalog" }));
-}
-// Search the MSC Big Book list. Every word has to match; an exact size match ranks first.
+// The MSC catalog search runs inside the app (not this page), so Tooling never has to load all 57,000
+// items. The page asks for one search and gets back one page of rows plus the filter counts.
 function catalogMatches(q) {
-  if (!Array.isArray(S.cat)) return { rows: [], total: 0, counts: null };
-  const norm = q.length >= 2 ? q.toLowerCase().replace(/(\d)\s*\/\s*(\d)/g, "$1/$2").trim() : "";
-  const want = S.toolsKind ? kindClass(S.toolsKind) : "";
-  const fkey = JSON.stringify(Object.entries(S.catF || {}).map(([k, v]) => [k, [...v]]));
-  const c0 = S.catCache;
-  if (c0 && c0.norm === norm && c0.want === want && c0.fkey === fkey) return c0;
-  // Text and type first. Typing more letters only narrows the list, so search the last results instead of every row.
-  let base;
-  if (c0 && c0.norm === norm && c0.want === want) base = c0.base;
-  else {
-    const from = c0 && c0.want === want && c0.norm && norm.startsWith(c0.norm) ? c0.base : S.cat;
-    const words = norm.split(/\s+/).filter(Boolean);
-    base = [];
-    for (let i = 0; i < from.length; i++) {
-      const c = from[i];
-      if (want && c.kc !== want) continue;
-      let ok = true;
-      for (let w = 0; w < words.length; w++) if (c.hay.indexOf(words[w]) < 0) { ok = false; break; }
-      if (ok) base.push(c);
-    }
-  }
-  // Then the filters. Ticks inside one filter mean "any of these"; different filters must all match.
-  const active = Object.entries(S.catF || {}).filter(([, v]) => v && v.size);
-  const counts = {};
-  CAT_FACETS.forEach(fc => counts[fc.key] = new Map());
-  const hits = [];
-  for (const c of base) {
-    let fails = 0, failKey = null;
-    for (const [k, set] of active) if (!set.has(c.f[k])) { fails++; failKey = k; if (fails > 1) break; }
-    if (fails === 0) { hits.push(c); for (const fc of CAT_FACETS) { const v = c.f[fc.key]; if (v) counts[fc.key].set(v, (counts[fc.key].get(v) || 0) + 1); } }
-    else if (fails === 1) { const v = c.f[failKey]; if (v) counts[failKey].set(v, (counts[failKey].get(v) || 0) + 1); }
-  }
-  const words = norm.split(/\s+/).filter(Boolean).map(w => w.replace(/^#/, ""));
-  const exact = c => words.includes(c.size.toLowerCase().replace(/^#/, ""));
-  const ranked = words.length ? hits.filter(exact).concat(hits.filter(c => !exact(c))) : hits;
-  S.catShow = 25;
-  return S.catCache = { norm, want, fkey, base, rows: ranked, total: hits.length, counts };
+  const filters = {}; Object.entries(S.catF || {}).forEach(([k, v]) => { if (v && v.size) filters[k] = [...v].sort(); });
+  const norm = q.length >= 2 ? q.trim().toLowerCase() : "";
+  const base = JSON.stringify([norm, S.toolsKind || "", filters]);
+  if (S.catBase !== base) { S.catBase = base; S.catShow = 25; }
+  const key = base + "|" + (S.catShow || 25);
+  if (S.catRes && S.catRes.key === key) return S.catRes.data;
+  if (S.catWant !== key) { S.catWant = key; send({ type: "catSearch", key, q: norm, kind: S.toolsKind || "", filters, limit: S.catShow || 25 }); }
+  return S.catRes ? S.catRes.data : null; // last results until the new ones arrive
 }
 function filterPanel(q) {
-  if (!Array.isArray(S.cat)) return `<aside class="filters"><div class="fhead top">Filters</div><div class="pv-loading" style="margin:16px 0;font-size:13px"><span class="spin"></span>Loading MSC catalog…</div></aside>`;
-  const counts = catalogMatches(q).counts;
+  const res = catalogMatches(q);
+  if (!res) return `<aside class="filters"><div class="fhead top">Filters</div><div class="pv-loading" style="margin:16px 0;font-size:13px"><span class="spin"></span>Loading MSC catalog…</div></aside>`;
+  const counts = res.counts;
   const want = S.toolsKind ? kindClass(S.toolsKind) : "";
   const groups = CAT_FACETS.filter(fc => !fc.kinds || !want || fc.kinds.includes(want)).map(fc => {
     const sel = (S.catF || {})[fc.key] || new Set();
@@ -879,8 +837,9 @@ function filterPanel(q) {
 }
 function catalogSection(q) {
   if (q.length < 2 && !catFilterOn()) return "";
-  if (!Array.isArray(S.cat)) return `<div class="card-head"><h2>MSC catalog</h2><span class="muted">Loading the 2024 Big Book list…</span></div>`;
-  const { rows: all, total } = catalogMatches(q);
+  const res = catalogMatches(q);
+  if (!res) return `<div class="card-head"><h2>MSC catalog</h2><span class="muted">Searching…</span></div>`;
+  const { rows: all, total } = res;
   const rows = all.slice(0, S.catShow || 25);
   if (!total) return `<div class="card-head"><h2>MSC catalog</h2></div><div class="empty" style="margin-top:20px"><b>No matches</b>${catFilterOn() ? "Try clearing a filter." : `Nothing in the 2024 Big Book list for “${esc(q)}”.`}</div>`;
   const mine = new Set(S.tools.map(t => String(t.mscNumber || "").replace(/\D/g, "")));
@@ -892,7 +851,7 @@ function catalogSection(q) {
     </tbody></table>${total > rows.length ? `<div style="text-align:center;margin:14px 0 24px"><button class="btn" id="catMore">Show ${Math.min(25, total - rows.length)} more</button> <span class="muted" style="margin-left:8px">or add a size or brand to narrow it</span></div>` : ""}`;
 }
 function bindCatalog(q) {
-  const rows = catalogMatches(q).rows;
+  const rows = (catalogMatches(q) || { rows: [] }).rows;
   const redraw = () => { const y = $("content").scrollTop; renderToolsBody(); $("content").scrollTop = y; };
   $("content").querySelectorAll("[data-fk]").forEach(b => b.onchange = () => {
     S.catF = S.catF || {}; const set = S.catF[b.dataset.fk] = new Set(S.catF[b.dataset.fk] || []);
@@ -901,7 +860,7 @@ function bindCatalog(q) {
   $("content").querySelectorAll("[data-fclear]").forEach(b => b.onclick = () => { delete S.catF[b.dataset.fclear]; redraw(); });
   $("content").querySelectorAll("[data-fmore]").forEach(b => b.onclick = () => { S.catOpen = S.catOpen || {}; S.catOpen[b.dataset.fmore] = !S.catOpen[b.dataset.fmore]; redraw(); });
   if ($("fAll")) $("fAll").onclick = () => { S.catF = {}; redraw(); };
-  if ($("catMore")) $("catMore").onclick = () => { S.catShow = (S.catShow || 25) + 25; const y = $("content").scrollTop; renderToolsBody(); $("content").scrollTop = y; };
+  if ($("catMore")) $("catMore").onclick = () => { S.catShow = (S.catShow || 25) + 25; catalogMatches(q); $("catMore").textContent = "Loading…"; };
   $("content").querySelectorAll("[data-cprev]").forEach(r => r.onclick = () => previewMsc(rows[+r.dataset.cprev], q));
   $("content").querySelectorAll("[data-cadd]").forEach(b => b.onclick = e => {
     e.stopPropagation(); addFromCatalog(rows[+b.dataset.cadd]);
@@ -1636,6 +1595,25 @@ function demoMscPage() {
   return `<div style="place-self:stretch;background:white;padding:22px 28px;overflow:auto;text-align:left;color:#333;font:14px Arial,sans-serif">
     <div style="color:#888;font-size:12.5px">Preview: MSC's real website loads here inside Foreman</div></div>`;
 }
+// Preview mode only: the same search as the app's, run here on the sample list.
+function demoCatSearch(m) {
+  S.demoCat = S.demoCat || (window.DEMO_CAT || []).map(r => { const c = { kind: r[0], size: r[1], description: r[2], mscNumber: r[3], brand: r[4], page: r[5], kc: kindClass(r[0]), hay: (r[1] + " " + r[2] + " " + r[3] + " " + r[4]).toLowerCase() }; c.f = catFacets(c); return c; });
+  const words = (m.q || "").replace(/(\d)\s*\/\s*(\d)/g, "$1/$2").split(/\s+/).filter(Boolean), want = m.kind ? kindClass(m.kind) : "";
+  const active = Object.entries(m.filters || {}).map(([k, v]) => [k, new Set(v)]);
+  const counts = {}; CAT_FACETS.forEach(fc => counts[fc.key] = new Map());
+  const hits = [];
+  for (const c of S.demoCat) {
+    if (want && c.kc !== want) continue;
+    if (!words.every(w => c.hay.includes(w))) continue;
+    const fails = active.filter(([k, set]) => !set.has(c.f[k]));
+    if (!fails.length) { hits.push(c); CAT_FACETS.forEach(fc => { const v = c.f[fc.key]; if (v) counts[fc.key].set(v, (counts[fc.key].get(v) || 0) + 1); }); }
+    else if (fails.length === 1) { const k = fails[0][0], v = c.f[k]; if (v) counts[k].set(v, (counts[k].get(v) || 0) + 1); }
+  }
+  const bare = words.map(w => w.replace(/^#/, "")), exact = c => bare.includes(c.size.toLowerCase().replace(/^#/, ""));
+  const ranked = bare.length ? hits.filter(exact).concat(hits.filter(c => !exact(c))) : hits;
+  const out = {}; Object.entries(counts).forEach(([k, mp]) => out[k] = [...mp.entries()]);
+  return { type: "catResults", key: m.key, total: hits.length, rows: ranked.slice(0, m.limit).map(({ kind, size, description, mscNumber, brand, page }) => ({ kind, size, description, mscNumber, brand, page })), counts: out };
+}
 function demoHost(m) {
   if (m.type === "ready") {
     // The shop's real layout (from the printed schedule), as sample data for the preview.
@@ -1682,7 +1660,7 @@ function demoHost(m) {
   else if (m.type === "saveNavOrder" || m.type === "saveTheme") { }
   else if (m.type === "saveTools") { S.tools = m.tools; if (m.toast) toast(m.toast); }
   else if (m.type === "mscPreview") setTimeout(() => receive(Object.assign({ type: "mscPreview", item: m.item }, window.DEMO_PREVIEW || { ok: false, reason: "Preview only works in the Windows app." })), 600);
-  else if (m.type === "getMscCatalog") setTimeout(() => receive({ type: "mscCatalog", tsv: (window.DEMO_CAT || []).map(r => r.join("\t")).join("\n") }), 50);
+  else if (m.type === "catSearch") setTimeout(() => receive(demoCatSearch(m)), 30);
   else if (m.type === "copyText") toast(m.toast);
   else if (m.type === "saveSchedule") setTimeout(() => receive({ type: "scheduleSaved", cells: m.edits.length, rows: m.newRows.length }), 500);
   else if (m.type === "testSchedule") receive({ type: "testResult", ok: true, message: "Found 28 rows on Schedule. Job numbers are in \"RUNNING\".", sheets: S.schedule.sheetNames, columns: S.schedule.columns });

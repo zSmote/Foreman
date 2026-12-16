@@ -20,6 +20,8 @@ public sealed class MainForm : Form
     private readonly DavenportPictures _davenport = new();
     private BrowserFetcher? _browserFetcher;
     private ProductPreview? _preview;
+    // Loaded in the background as Foreman starts; searches wait for it only if they come in the first moment.
+    private readonly Task<MscCatalog> _catalog = Task.Run(MscCatalog.LoadEmbedded);
     private WebSearchPanel? _webSearch;
 
     private AppSettings _settings = SettingsStore.Load();
@@ -83,31 +85,6 @@ public sealed class MainForm : Form
                 Log.Error("Something went wrong", ex);
                 Post(new { type = "toast", text = ex.Message + " (details in Configuration > Log)" });
             }
-        };
-
-        // The MSC catalog is fetched by the page from this address, so the 8 MB list streams in the
-        // background instead of going through one big message that holds up the window.
-        var catalogBytes = Task.Run(() =>
-        {
-            using var gzStream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.msc-catalog.tsv.gz")!;
-            using var gz = new GZipStream(gzStream, CompressionMode.Decompress);
-            using var ms = new MemoryStream();
-            gz.CopyTo(ms);
-            return ms.ToArray();
-        });
-        core.AddWebResourceRequestedFilter($"https://{CatalogHost}/*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += async (_, e) =>
-        {
-            if (!e.Request.Uri.StartsWith($"https://{CatalogHost}/", StringComparison.OrdinalIgnoreCase)) return;
-            var deferral = e.GetDeferral();
-            try
-            {
-                var bytes = await catalogBytes;
-                e.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(bytes, writable: false), 200, "OK",
-                    "Content-Type: text/plain; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store");
-            }
-            catch (Exception ex) { Log.Error("MSC catalog: couldn't serve the built-in list", ex); }
-            finally { deferral.Complete(); }
         };
 
         using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.index.html")!;
@@ -237,23 +214,26 @@ public sealed class MainForm : Form
                 break;
             }
 
-            case "getMscCatalog":
+            case "catSearch":
             {
-                // Item numbers, sizes and descriptions from MSC's 2024 Big Book (drills, taps, reamers and the like).
-                // The book has no prices, so the page shows the item on MSC's site for that.
+                // One search of the MSC list. It runs off the window's thread, so the window never waits on it.
+                var catalog = await _catalog;
+                var filters = new Dictionary<string, HashSet<string>>();
+                if (m["filters"] is JsonObject fo)
+                    foreach (var (k, v) in fo)
+                        if (v is JsonArray arr) filters[k] = arr.Select(x => (string?)x ?? "").ToHashSet();
+                var q = (string?)m["q"] ?? "";
+                var kind = (string?)m["kind"] ?? "";
+                var limit = (int?)m["limit"] ?? 25;
                 try
                 {
-                    // Sent as one block of tab-separated text: much quicker than building 57,000 rows here and in the page.
-                    using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.msc-catalog.tsv.gz")!;
-                    using var gz = new GZipStream(stream, CompressionMode.Decompress);
-                    using var reader = new StreamReader(gz);
-                    var tsv = await Task.Run(() => reader.ReadToEnd());
-                    Post(new { type = "mscCatalog", tsv });
+                    var result = await Task.Run(() => catalog.Search(q, kind, filters, limit));
+                    Post(new { type = "catResults", key = (string?)m["key"], total = result.Total, rows = result.Rows, counts = result.Counts });
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("MSC catalog: couldn't load the built-in list", ex);
-                    Post(new { type = "mscCatalog", tsv = "" });
+                    Log.Error($"MSC catalog: search for \"{q}\" failed", ex);
+                    Post(new { type = "catResults", key = (string?)m["key"], total = 0, rows = Array.Empty<object>(), counts = new Dictionary<string, object>() });
                 }
                 break;
             }
@@ -697,7 +677,6 @@ public sealed class MainForm : Form
     }
 
     private const string ImageHost = "foreman-data.example";
-    private const string CatalogHost = "foreman-catalog.example";
 
     private void MapDataFolder()
     {
