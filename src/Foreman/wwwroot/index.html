@@ -347,7 +347,17 @@
     background: radial-gradient(120% 90% at 20% 10%, rgba(255,255,255,.28), transparent 55%), linear-gradient(135deg, var(--c1), var(--c2)); }
   .site-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(0,0,0,.55)); }
   .site-mark { font-size: 54px; font-weight: 800; color: rgba(255,255,255,.95); letter-spacing: -1.5px; text-shadow: 0 4px 18px rgba(0,0,0,.25); }
-  .site-fav { position: absolute; left: 14px; top: 14px; width: 34px; height: 34px; border-radius: 9px; background: white; padding: 5px; box-shadow: 0 2px 8px rgba(0,0,0,.25); z-index: 1; }
+  .site-art.has-logo { background: linear-gradient(180deg, #ffffff, #f2f2f5); }
+  .site-art.has-logo::after { background: none; }
+  .site-art.has-logo .site-mark { display: none; }
+  .site-logo { max-width: 70%; max-height: 46%; object-fit: contain; margin-top: -34px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.06)); }
+  .logo-broken .site-art.has-logo { background: radial-gradient(120% 90% at 20% 10%, rgba(255,255,255,.28), transparent 55%), linear-gradient(135deg, var(--c1), var(--c2)); }
+  .logo-broken .site-logo { display: none; } .logo-broken .site-art.has-logo .site-mark { display: block; }
+  .site-tile:has(.has-logo) .site-info { background: linear-gradient(135deg, var(--c1), var(--c2)); }
+  .logo-broken .site-info { background: none !important; }
+  .logo-prev { width: 104px; height: 44px; border-radius: 10px; background: white; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); display: grid; place-items: center; overflow: hidden; flex: none; }
+  .logo-prev img { max-width: 86%; max-height: 78%; object-fit: contain; }
+  .logo-prev span { font-weight: 800; color: var(--secondary); letter-spacing: -.5px; }
   .site-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 13px; color: white; z-index: 1; }
   .site-info b { display: block; font-size: 18px; letter-spacing: -.2px; }
   .site-info span { display: block; font-size: 12.5px; opacity: .82; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -577,6 +587,7 @@ function receive(m) {
     } else if (m.type === "viewerOpen") openViewer(m);
   else if (m.type === "toast") toast(m.text);
   else if (m.type === "updateStatus") onUpdateStatus(m);
+  else if (m.type === "siteLogo") onSiteLogo(m);
 }
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -802,9 +813,10 @@ function normalizeUrl(u) {
 function saveSites(list, toastText) { S.settings.sites = list; send({ type: "saveSites", sites: list }); if (toastText) toast(toastText); if (S.view === "tools" && !S.web) renderTools(); }
 function siteTile(st, i) {
   const [, c1, c2] = siteColor(st.color), host = siteHost(st.url);
-  return `<div class="site-tile" data-site="${i}" tabindex="0" style="--c1:${c1};--c2:${c2}">
-    <div class="site-art"><span class="site-mark">${esc(siteInitials(st.name))}</span>
-      <img class="site-fav" src="https://${esc(host.includes(".") ? "www." + host.replace(/^www\./, "") : host)}/favicon.ico" alt="" onerror="this.remove()"></div>
+  const art = st.logo
+    ? `<div class="site-art has-logo"><img class="site-logo" src="${esc(imgUrl(st.logo))}" alt="${esc(st.name)}" onerror="this.closest('.site-tile').classList.add('logo-broken')"><span class="site-mark">${esc(siteInitials(st.name))}</span></div>`
+    : `<div class="site-art"><span class="site-mark">${esc(siteInitials(st.name))}</span></div>`;
+  return `<div class="site-tile" data-site="${i}" tabindex="0" style="--c1:${c1};--c2:${c2}">${art}
     <div class="site-info"><b>${esc(st.name)}</b><span>${esc(st.note || host)}</span></div>
     <button class="site-more" data-edit="${i}" title="Edit or remove">${MORE_ICON}</button>
   </div>`;
@@ -831,21 +843,37 @@ function editSite(index) {
   const field = (id, label, value, ph) => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value)}" placeholder="${ph}" spellcheck="false"></div></div>`;
   openSheet(index === null ? "Import a website" : "Edit " + esc(st.name), `<div class="group" style="margin-top:14px">
       ${field("sName", "Name", st.name, "MSC Direct")}${field("sUrl", "Web address", st.url, "www.mscdirect.com")}${field("sNote", "Note", st.note || "", "What the shop gets there (optional)")}
+      <div class="row"><label>Logo</label><div class="field" style="gap:8px;flex-wrap:wrap"><div class="logo-prev" id="sLogoPrev"></div>
+        <button class="btn" id="sLogoPick">Choose logo…</button><button class="btn" id="sLogoClear" title="Show the initials instead">Remove</button></div></div>
       <div class="row"><label>Color</label><div class="field site-colors">${SITE_COLORS.map(([k, c1, c2]) => `<button data-col="${k}" class="${k === st.color ? "on" : ""}" style="background:linear-gradient(135deg,${c1},${c2})" title="${k}"></button>`).join("")}</div></div></div>
-      <div class="hint" id="sErr">It shows up as a tile on Tooling and opens inside Foreman.</div>`,
+      <div class="hint" id="sErr">It shows up as a tile on Tooling and opens inside Foreman. If you don't pick a logo, Foreman takes the site's own logo the first time you open it.</div>`,
     `${index === null ? "" : `<button class="btn danger" id="sDel">Remove</button>`}<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="sSave">${index === null ? "Add tile" : "Save"}</button>`);
   let color = st.color;
+  S.sheetLogo = st.logo || "";
+  const showLogo = () => { $("sLogoPrev").innerHTML = S.sheetLogo ? `<img src="${esc(imgUrl(S.sheetLogo))}" alt="">` : `<span>${esc(siteInitials($("sName").value || st.name || "?"))}</span>`; $("sLogoClear").hidden = !S.sheetLogo; };
+  S.sheetLogoShow = showLogo; showLogo();
+  $("sName").oninput = () => { if (!S.sheetLogo) showLogo(); };
+  $("sLogoPick").onclick = () => send({ type: "chooseSiteLogo", url: normalizeUrl($("sUrl").value) || st.url || "" });
+  $("sLogoClear").onclick = () => { S.sheetLogo = ""; showLogo(); };
   document.querySelectorAll("[data-col]").forEach(b => b.onclick = () => { color = b.dataset.col; document.querySelectorAll("[data-col]").forEach(x => x.classList.toggle("on", x === b)); });
   $("cancel").onclick = closeSheet;
   if ($("sDel")) $("sDel").onclick = () => { list.splice(index, 1); closeSheet(); saveSites(list, "Removed " + st.name); };
   $("sSave").onclick = () => {
     const url = normalizeUrl($("sUrl").value), name = $("sName").value.trim() || siteHost(url);
     if (!url) { $("sErr").textContent = "Type a web address, like www.mscdirect.com"; $("sErr").style.color = "var(--red)"; $("sUrl").focus(); return; }
-    const item = { name, url, color, note: $("sNote").value.trim() };
+    const item = { name, url, color, note: $("sNote").value.trim(), logo: siteHost(url) === siteHost(st.url) || S.sheetLogo !== st.logo ? S.sheetLogo : "" };
     if (index === null) list.push(item); else list[index] = item;
     closeSheet(); saveSites(list, index === null ? "Added " + name : "Saved");
   };
   setTimeout(() => $("sName").focus(), 50);
+}
+function onSiteLogo(m) {
+  if (!m.auto && $("sLogoPrev")) { S.sheetLogo = m.logo; S.sheetLogoShow && S.sheetLogoShow(); return; } // picked in the edit sheet
+  const list = sites().slice(), i = list.findIndex(x => siteHost(x.url) === siteHost(m.url));
+  if (i < 0 || (m.auto && list[i].logo)) return;
+  list[i] = Object.assign({}, list[i], { logo: m.logo });
+  if (S.web && S.web.site && siteHost(S.web.site.url) === siteHost(m.url)) S.web.site = list[i];
+  saveSites(list);
 }
 function openSite(st) {
   S.web = { from: "tools", site: st, query: "", startUrl: st.url, go: true, title: "", url: "", canBack: false, canForward: false, loading: true };
@@ -881,7 +909,7 @@ function webRect() {
 }
 function placeWeb() {
   if (!S.web || !$("webHost") || $("scrim").classList.contains("open")) return;
-  if (S.web.go) { S.web.go = false; send(S.web.startUrl ? { type: "webShow", url: S.web.startUrl, rect: webRect() } : { type: "webShow", query: S.web.query, rect: webRect() }); }
+  if (S.web.go) { S.web.go = false; send(S.web.startUrl ? { type: "webShow", url: S.web.startUrl, rect: webRect(), wantLogo: S.web.site && !S.web.site.logo ? S.web.site.url : "" } : { type: "webShow", query: S.web.query, rect: webRect() }); }
   else send({ type: S.webShown ? "webBounds" : "webShow", rect: webRect() });
   S.webShown = true;
 }
@@ -1755,6 +1783,7 @@ function demoHost(m) {
   else if (m.type === "viewFile") setTimeout(() => receive({ type: "viewerOpen", url: "https://foreman-files.example/f/demo/" + encodeURIComponent(m.name), kind: /\.pdf$/i.test(m.name) ? "pdf" : /\.(jpe?g|png|gif|bmp|webp)$/i.test(m.name) ? "image" : "", name: m.name, where: m.where, path: m.path }), 50);
   else if (m.type === "pageLog") console.log(m.level, m.text);
   else if (m.type === "copyText") toast(m.toast);
+  else if (m.type === "chooseSiteLogo") setTimeout(() => receive({ type: "siteLogo", url: m.url, auto: false, logo: window.DEMO_LOGO || "" }), 200);
   else if (m.type === "checkUpdate") { receive({ type: "updateStatus", state: "checking", message: "Checking GitHub…" }); setTimeout(() => receive(window.DEMO_UPDATE || { type: "updateStatus", state: "current", message: "You have the latest version.", checkedAt: "8:02 AM" }), 700); }
   else if (m.type === "saveSchedule") setTimeout(() => receive({ type: "scheduleSaved", cells: m.edits.length, rows: m.newRows.length }), 500);
   else if (m.type === "testSchedule") receive({ type: "testResult", ok: true, message: "Found 28 rows on Schedule. Job numbers are in \"RUNNING\".", sheets: S.schedule.sheetNames, columns: S.schedule.columns });

@@ -73,4 +73,9 @@ That writes a single self-contained `publish\Foreman.exe`.
 Tooling shows the websites the shop uses as big tiles. MSC Direct and ISMS (International Screw Machine Supply)
 are there to start. Click a tile and the site opens inside Foreman, with back, forward, reload, the site's home
 page, and a box for a web address or a Google search. **Import website** (or the dashed tile) adds one: name,
-address, an optional note and a color. Hover a tile and click ••• to edit or remove it.
+address, an optional note, a color and a logo. Hover a tile and click ••• to edit or remove it.
+
+Logos: pick one with **Choose logo…**, or leave it blank and Foreman takes the site's own logo the first time
+the site is opened in Foreman (the picture in its header marked as the logo, or its home-screen icon), the way a
+browser picks a bookmark icon. Logos are kept in `images\sites` in the data folder. Until then the tile shows
+the site's initials.

@@ -80,6 +80,7 @@ public sealed class MainForm : Form
             await _web.EnsureCoreWebView2Async(env);
             _browserFetcher = new BrowserFetcher(this, env);
             _webSearch = new WebSearchPanel(this, env, Post);
+            _webSearch.LogoFound += (tile, bytes, ext) => BeginInvoke(() => SaveSiteLogo(tile, bytes, ext, auto: true));
             Log.Info($"Foreman {AppVersion.Current} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString}");
         }
         catch (Exception ex)
@@ -147,6 +148,16 @@ public sealed class MainForm : Form
             case "reloadSchedule":
                 await ReloadScheduleAsync();
                 break;
+
+            case "chooseSiteLogo":
+            {
+                using var dlg = new OpenFileDialog { Title = "Choose the website's logo", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.svg;*.webp;*.gif;*.bmp;*.ico|All files|*.*" };
+                if (dlg.ShowDialog(this) != DialogResult.OK) break;
+                var ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
+                if (ext is not (".png" or ".jpg" or ".jpeg" or ".svg" or ".webp" or ".gif" or ".bmp" or ".ico")) { Post(new { type = "toast", text = "That isn't a picture file." }); break; }
+                SaveSiteLogo((string?)m["url"] ?? "", await File.ReadAllBytesAsync(dlg.FileName), ext, auto: false);
+                break;
+            }
 
             case "saveSites":
                 _settings.Sites = m["sites"].Deserialize<List<WebSite>>(Web) ?? new();
@@ -276,6 +287,101 @@ public sealed class MainForm : Form
                 if ((string?)m["level"] == "error") Log.Error(pageText); else Log.Warn(pageText);
                 break;
 
+            case "importCsv":
+            {
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Choose a parts list",
+                    Filter = "Parts lists and catalog packs|*.csv;*.txt;*.zip|All files|*.*",
+                };
+                if (dlg.ShowDialog(this) != DialogResult.OK) break;
+                if (Path.GetExtension(dlg.FileName).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    Post(new { type = "toast", text = "Importing the catalog pack. This can take a minute…" });
+                    await ImportPackAsync(dlg.FileName);
+                }
+                else
+                {
+                    using var reader = new StreamReader(dlg.FileName);
+                    ImportParts(reader, Path.GetFileName(dlg.FileName));
+                }
+                break;
+            }
+
+            case "getLog":
+                Post(new { type = "log", lines = Log.Tail(), path = Log.FilePath });
+                break;
+
+            case "clearLog":
+                Log.Clear();
+                Log.Info("Log cleared");
+                Post(new { type = "log", lines = Log.Tail(), path = Log.FilePath });
+                break;
+
+            case "openLogFile":
+                if (File.Exists(Log.FilePath))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Log.FilePath) { UseShellExecute = true });
+                break;
+
+            case "copyLog":
+                Clipboard.SetText(string.Join(Environment.NewLine, Log.Tail(300).AsEnumerable().Reverse()) is { Length: > 0 } text ? text : "(log is empty)");
+                Post(new { type = "toast", text = "Copied the log. Paste it in a message to send it." });
+                break;
+
+            case "saveTheme":
+                _settings.Theme = (string?)m["theme"] == "blue" ? "blue" : "";
+                SettingsStore.Save(_settings);
+                break;
+
+            case "saveScheduleZoom":
+                _settings.ScheduleZoom = Math.Clamp((double?)m["zoom"] ?? 1, 0, 2);
+                SettingsStore.Save(_settings);
+                break;
+
+            case "checkUpdate":
+                await CheckForUpdateAsync(quiet: false);
+                break;
+
+            case "installUpdate":
+                await InstallUpdateAsync();
+                break;
+
+            case "saveUpdateToken":
+                Updater.SaveToken((string?)m["token"] ?? "");
+                PostState();
+                await CheckForUpdateAsync(quiet: false);
+                break;
+
+            case "saveAutoUpdate":
+                _settings.AutoUpdate = (bool?)m["on"] ?? true;
+                SettingsStore.Save(_settings);
+                if (_settings.AutoUpdate) _updateTimer.Start(); else _updateTimer.Stop();
+                break;
+
+            case "openUrl":
+                // Only GitHub pages for Foreman (release notes, the token page) open in the browser.
+                if ((string?)m["url"] is { } openUrl && openUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(openUrl) { UseShellExecute = true });
+                break;
+
+            case "saveGlass":
+                _settings.Glass = (bool?)m["glass"] ?? true;
+                SettingsStore.Save(_settings);
+                break;
+
+            case "saveNavOrder":
+                _settings.NavOrder = m["order"].Deserialize<List<string>>(Web) ?? new();
+                SettingsStore.Save(_settings);
+                break;
+
+            case "webShow":
+            {
+                _webSearch?.WantLogo((string?)m["wantLogo"]);
+                var webQuery = ((string?)m["query"] ?? "").Trim();
+                var url = webQuery.Length > 0 ? WebSearchPanel.SearchUrl(webQuery) : (string?)m["url"];
+                if (_webSearch is not null) await _webSearch.ShowAsync(url, ReadRect(m["rect"]));
+                break;
+            }
             case "webBounds": _webSearch?.SetBounds(ReadRect(m["rect"])); break;
             case "webHide": _webSearch?.Hide(); break;
             case "webBack": _webSearch?.Back(); break;
@@ -700,6 +806,23 @@ public sealed class MainForm : Form
         var name = Guid.NewGuid().ToString("N")[..12] + ext;
         File.WriteAllBytes(Path.Combine(dir, name), bytes);
         Post(new { type = "pictureSaved", picture = "images/" + name, fromDavenport });
+    }
+
+    /// <summary>Keeps a website tile's logo in the data folder (images\sites) and tells the page.</summary>
+    private void SaveSiteLogo(string tileUrl, byte[] bytes, string ext, bool auto)
+    {
+        try
+        {
+            var dir = Path.Combine(_settings.EffectiveDataFolder, "images", "sites");
+            Directory.CreateDirectory(dir);
+            string host;
+            try { host = new Uri(tileUrl).Host.Replace("www.", ""); } catch { host = "site"; }
+            var name = string.Concat(host.Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' ? c : '-')) + "-" + Guid.NewGuid().ToString("N")[..6] + ext;
+            File.WriteAllBytes(Path.Combine(dir, name), bytes);
+            Log.Info($"Site logo for {host} saved ({(auto ? "from the site" : "chosen by hand")}, {bytes.Length:N0} bytes)");
+            Post(new { type = "siteLogo", url = tileUrl, logo = "images/sites/" + name, auto });
+        }
+        catch (Exception ex) { Log.Error("Couldn't save the site logo", ex); }
     }
 
     private const string ImageHost = "foreman-data.example";

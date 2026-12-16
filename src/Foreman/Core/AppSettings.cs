@@ -81,6 +81,8 @@ public sealed class WebSite
     public string Url { get; set; } = "";
     public string Color { get; set; } = "";
     public string Note { get; set; } = "";
+    /// <summary>The logo picture, relative to the data folder (images/sites/...). Blank shows the initials.</summary>
+    public string Logo { get; set; } = "";
 }
 
 public static class SettingsStore
