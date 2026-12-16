@@ -25,6 +25,7 @@ public sealed class MainForm : Form
     private AppSettings _settings = SettingsStore.Load();
     private List<Part> _parts = new();
     private List<Supply> _supplies = new();
+    private List<JobTools> _jobTooling = new();
     private ScheduleData? _schedule;
     private string? _scheduleError;
     private bool _loadingSchedule;
@@ -209,6 +210,13 @@ public sealed class MainForm : Form
             case "copyText":
                 Clipboard.SetText((string?)m["text"] is { Length: > 0 } copyText ? copyText : " ");
                 Post(new { type = "toast", text = (string?)m["toast"] ?? "Copied" });
+                break;
+
+            case "saveJobTooling":
+                _jobTooling = m["jobs"].Deserialize<List<JobTools>>(Web) ?? new();
+                new JobToolingStore(_settings.EffectiveDataFolder).Save(_jobTooling);
+                PostState();
+                if ((string?)m["toast"] is { Length: > 0 } jtText) Post(new { type = "toast", text = jtText });
                 break;
 
             case "saveSupplies":
@@ -922,6 +930,8 @@ public sealed class MainForm : Form
         catch (Exception ex) { _parts = new(); Post(new { type = "toast", text = "Couldn't read parts: " + ex.Message }); }
         try { _supplies = new SuppliesStore(_settings.EffectiveDataFolder).Load(); }
         catch (Exception ex) { _supplies = new(); Log.Error("Couldn't read the shop supplies list", ex); Post(new { type = "toast", text = "Couldn't read shop supplies: " + ex.Message }); }
+        try { _jobTooling = new JobToolingStore(_settings.EffectiveDataFolder).Load(); }
+        catch (Exception ex) { _jobTooling = new(); Log.Error("Couldn't read the job tooling list", ex); Post(new { type = "toast", text = "Couldn't read job tooling: " + ex.Message }); }
         PostState();
     }
 
@@ -1166,6 +1176,7 @@ public sealed class MainForm : Form
             settings = _settings,
             parts = _parts,
             supplies = _supplies,
+            jobTooling = _jobTooling,
             schedule,
             scheduleError = _scheduleError,
             vacation = VacationForPage(),
