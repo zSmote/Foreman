@@ -11,7 +11,8 @@ A small Windows app for Waterbury Screw Machine: Home, Davenport Parts, Schedule
    click **More info**, then **Run anyway**.
 3. On first start Foreman opens **Configuration**. Put in the folder that holds the shop schedule
    (for example `\\SERVER\Shared\Schedule` or `S:\Schedule`), pick the schedule file, set
-   **Heading row** to the row with the column names (2 on the shop schedule), press **Test connection**, then **Save**.
+   press **Check the files**, then **Save**. If jobs show up in the wrong place, open the **Schedule** tab, unfold
+   **Only if the schedule looks wrong** and set **Row with the column names** (2 on the shop schedule).
 
 Needs Windows 10 or 11 (64-bit). It uses the Edge WebView2 runtime that ships with Windows.
 
