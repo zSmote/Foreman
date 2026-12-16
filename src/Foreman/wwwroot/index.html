@@ -89,6 +89,30 @@
   .tile:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.06); }
   table tbody tr { transition: background-color .12s; }
   .toast { transition: opacity .25s, transform .35s cubic-bezier(.2,.9,.3,1.2) !important; }
+  /* Lists: the first rows fade in one after another when a section opens */
+  main.enter table:not(.sched) tbody tr:nth-child(-n+12) { animation: fadeIn .3s ease both; }
+  main.enter table:not(.sched) tbody tr:nth-child(2) { animation-delay: .1s; } main.enter table:not(.sched) tbody tr:nth-child(3) { animation-delay: .12s; }
+  main.enter table:not(.sched) tbody tr:nth-child(4) { animation-delay: .14s; } main.enter table:not(.sched) tbody tr:nth-child(5) { animation-delay: .16s; }
+  main.enter table:not(.sched) tbody tr:nth-child(6) { animation-delay: .18s; } main.enter table:not(.sched) tbody tr:nth-child(7) { animation-delay: .2s; }
+  main.enter table:not(.sched) tbody tr:nth-child(n+8):nth-child(-n+12) { animation-delay: .22s; }
+  main.enter table:not(.sched) tbody tr:first-child { animation-delay: .08s; }
+  /* Sidebar: the highlight slides from the section you left to the one you opened */
+  nav { position: relative; }
+  nav .nav-item { position: relative; z-index: 1; }
+  .nav-pill { position: absolute; top: 0; z-index: 0; border-radius: 7px; background: var(--accent); pointer-events: none;
+    transition: transform .3s cubic-bezier(.3,.8,.3,1), height .3s cubic-bezier(.3,.8,.3,1); }
+  body.glass .nav-pill { background: rgba(var(--accent-rgb), .88); box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
+  .nav-item.active.arriving { background: transparent !important; box-shadow: none !important; color: var(--text); }
+  .nav-item.active.arriving svg { color: var(--accent); }
+  .nav-item svg { transition: color .18s; }
+  /* Windows and the print viewer fade away when closed instead of vanishing */
+  @keyframes fadeOut { to { opacity: 0; } }
+  @keyframes sink { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+  .scrim.closing { display: flex; pointer-events: none; animation: fadeOut .2s ease both; }
+  .scrim.closing .sheet { animation: sink .2s ease both; }
+  .viewer.closing { pointer-events: none; animation: fadeOut .18s ease both; }
+  /* Home activity: the list of changes opens with a gentle drop */
+  .act-list.reveal { animation: rise .26s cubic-bezier(.2,.7,.2,1) both; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   .viewer { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #2b2d31; animation: fadeIn .18s ease both; }
   .vw-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(250,250,252,.92); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(0,0,0,.08); }
@@ -513,7 +537,7 @@
   table.sup td { vertical-align: middle; } table.sup tr { cursor: default; }
   .jt-card { background: white; border: 1px solid var(--separator); border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; }
   .jt-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
-  .jt-head .btn svg { width: 15px; height: 15px; }
+  .jt-head .btn svg { width: 15px; height: 15px; } .jt-head .grow { flex: 1; }
   .jt-desc { display: flex; flex-direction: column; gap: 3px; } .jt-desc b { font-size: 15px; }
   .jt-job { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 700; font-size: 14px; background: var(--fill); padding: 3px 9px; border-radius: 7px; }
   .jt-job.big { font-size: 22px; padding: 6px 14px; border-radius: 10px; color: var(--accent); }
@@ -528,6 +552,7 @@
   .row-tools-h .btn svg { width: 15px; height: 15px; }
   .rt-row { gap: 12px; align-items: center; } .rt-row .thumb { width: 36px; height: 36px; flex: none; } .rt-row .v { flex: 1; } .rt-qty { width: 60px; text-align: right; font-size: 13px; }
   .jt-none { color: var(--secondary); padding: 8px 2px; }
+  .jt-tabs button { font-size: 14px; padding: 0 14px; } .jt-n { color: var(--secondary); font-weight: 400; margin-left: 4px; }
   .jt-list tbody tr { cursor: pointer; }
   .sup-note { font-size: 12px; font-weight: 400; margin-top: 2px; }
   .sup-pn { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; background: var(--fill); padding: 2px 7px; border-radius: 6px; user-select: text; }
@@ -546,6 +571,9 @@
   .chart-top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
   .chart-note { font-size: 12.5px; margin-left: 6px; }
   .chart-h { font-size: 15px; margin: 22px 0 8px; } .chart-h:first-child { margin-top: 0; }
+  .cat-ren { margin-left: 8px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 500; padding: 3px 7px;
+    border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; vertical-align: 1px; opacity: .75; cursor: default; transition: opacity .15s, background-color .15s; }
+  .cat-ren:hover { opacity: 1; background: rgba(var(--accent-rgb), .1); } .cat-ren svg { width: 13px; height: 13px; }
   table.chart { margin-bottom: 6px; } table.chart td, table.chart th { text-align: left; white-space: nowrap; }
   table.chart tbody tr.hit td { background: #f7d36b !important; font-weight: 700; }
   table.chart tr.k-metric td:first-child { color: var(--muted, #666); }
@@ -687,6 +715,8 @@
   ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: #d1d1d6; border-radius: 10px; border: 2px solid white; }
 
   /* ---------- Glass look (Apple-style frosted panels) ---------- */
+  /* The sidebar, cards and buttons only ever sit on this soft background, and blurring a blur looks the same
+     as not blurring it. So they keep the colour boost but skip the blur, which is the costly part on office PCs. */
   body.glass {
     --separator: rgba(255,255,255,.55); --fill: rgba(255,255,255,.5); --row-hover: rgba(255,255,255,.45);
     background:
@@ -697,14 +727,14 @@
       #efe9df;
   }
   body.glass nav, body.glass.gold nav {
-    background: rgba(255,255,255,.38); backdrop-filter: blur(30px) saturate(1.6);
+    background: rgba(255,255,255,.38); backdrop-filter: saturate(1.6);
     border-right: 1px solid rgba(255,255,255,.6); box-shadow: inset -1px 0 0 rgba(0,0,0,.04);
   }
   body.glass .nav-item.active { background: rgba(var(--accent-rgb), .88); box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
   body.glass .nav-item:hover:not(.active) { background: rgba(255,255,255,.5); }
   body.glass .home-card, body.glass .tile, body.glass .group, body.glass table.parts,
   body.glass .empty, body.glass table.xl {
-    background: rgba(255,255,255,.52) !important; backdrop-filter: blur(24px) saturate(1.5);
+    background: rgba(255,255,255,.52) !important; backdrop-filter: saturate(1.5);
     border: 1px solid rgba(255,255,255,.7) !important;
     box-shadow: 0 8px 30px rgba(60,40,10,.08), inset 0 1px 0 rgba(255,255,255,.8);
   }
@@ -717,7 +747,7 @@
   body.glass tbody td { border-bottom-color: rgba(255,255,255,.6); }
   body.glass tbody tr:hover td { background: rgba(255,255,255,.5); }
   body.glass .search, body.glass .btn:not(.primary), body.glass .seg {
-    background: rgba(255,255,255,.5); backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7), 0 1px 3px rgba(0,0,0,.05);
+    background: rgba(255,255,255,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7), 0 1px 3px rgba(0,0,0,.05);
   }
   body.glass .seg button.on { background: rgba(255,255,255,.9); }
   body.glass .btn.primary { box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
@@ -786,6 +816,7 @@ function receive(m) {
   if (m.type === "state") {
     Object.assign(S, { settings: m.settings, parts: m.parts, supplies: m.supplies || [], jobTooling: m.jobTooling || [], schedule: m.schedule, scheduleError: m.scheduleError, scheduleLoading: !!m.scheduleLoading, vacation: m.vacation || null, vacationError: m.vacationError || null, links: m.links || [], defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
+    warmPdfJs();
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
     render();
@@ -902,9 +933,25 @@ document.querySelector("nav").addEventListener("click", e => {
   const n = e.target.closest(".nav-item"); if (n) go(n.dataset.view);
 });
 function go(view) {
-  const changed = S.view !== view;
+  const from = S.view, changed = from !== view;
   S.view = view; render(); $("content").scrollTop = 0;
-  if (changed) animateIn();
+  if (changed) { animateIn(); slideNavPill(from, view); }
+}
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Slides a copy of the blue (or gold) highlight from the old sidebar item to the new one, then hands over to
+// the real highlight. Only the copy moves, so nothing about the sidebar itself changes.
+function slideNavPill(from, to) {
+  const nav = document.querySelector("nav");
+  const a = nav.querySelector(`.nav-item[data-view="${from}"]`), b = nav.querySelector(`.nav-item[data-view="${to}"]`);
+  nav.querySelectorAll(".nav-pill").forEach(p => p.remove());
+  if (!a || !b || calm()) return;
+  const p = document.createElement("div"); p.className = "nav-pill";
+  p.style.cssText = `left:${a.offsetLeft}px;width:${a.offsetWidth}px;height:${a.offsetHeight}px;transform:translateY(${a.offsetTop}px)`;
+  nav.appendChild(p); b.classList.add("arriving");
+  void p.offsetWidth;
+  p.style.transform = `translateY(${b.offsetTop}px)`; p.style.height = b.offsetHeight + "px";
+  setTimeout(() => b.classList.remove("arriving"), 220);
+  setTimeout(() => p.remove(), 330);
 }
 // Plays the "slide in" when a section opens. The class comes off again right after, so redraws
 // while you type or tick filters don't replay it.
@@ -1022,7 +1069,7 @@ function renderHome() {
   $("customizeHome").onclick = customizeHome;
   if ($("actClear")) $("actClear").onclick = () => send({ type: "clearActivity" });
   if ($("actMore")) $("actMore").onclick = () => { S.actAll = !S.actAll; renderHome(); };
-  $("content").querySelectorAll("[data-actev]").forEach(h => h.onclick = () => { const k = h.dataset.actev; S.actOpen = S.actOpen === k ? "" : k; renderHome(); });
+  $("content").querySelectorAll("[data-actev]").forEach(h => h.onclick = () => { const k = h.dataset.actev; S.actOpen = S.actOpen === k ? "" : k; renderHome(); const l = $("content").querySelector(".act-ev.open .act-list"); if (l) l.classList.add("reveal"); });
   $("content").querySelectorAll("[data-go]").forEach(c => c.onclick = () => go(c.dataset.go));
   $("content").querySelectorAll("[data-part]").forEach(l => l.onclick = e => { e.stopPropagation(); go("parts"); editPart(+l.dataset.part); });
   $("content").querySelectorAll("[data-hsite]").forEach(l => l.onclick = e => { e.stopPropagation(); S.view = "tools"; openSite(sites()[+l.dataset.hsite]); });
@@ -1109,8 +1156,8 @@ const HOME_CARDS = {
       : `<div class="home-empty">Add the things the shop orders, with their part numbers.</div>`);
   },
   jobtools() {
-    const list = (S.jobTooling || []).slice().sort((a, b) => b.job.localeCompare(a.job, undefined, { numeric: true }));
-    return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>job${list.length === 1 ? "" : "s"} with tooling saved</div>` + (list.length
+    const list = (S.jobTooling || []).filter(j => !jtIsGeneral(j)).sort((a, b) => b.job.localeCompare(a.job, undefined, { numeric: true })), g = jtGeneralTools().length;
+    return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>job${list.length === 1 ? "" : "s"} with tooling saved${g ? ` · ${g} general tool${g === 1 ? "" : "s"}` : ""}</div>` + (list.length
       ? `<div class="home-list">${list.slice(0, 4).map(j => `<div class="home-line"><span class="t">${esc(j.job)}</span><span class="d">${esc(j.description)}</span><span class="r">${(j.tools || []).length} tools</span></div>`).join("")}</div>`
       : `<div class="home-empty">Save the tools each job uses, then look them up by job number.</div>`);
   },
@@ -1834,7 +1881,7 @@ function renderSuppliesTable() {
   rows.forEach(r => (groups[r.it.category || ""] = groups[r.it.category || ""] || []).push(r));
   const cats = Object.keys(groups).sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
   $("content").innerHTML = (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
-    (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span></h3>
+    (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span><button class="cat-ren" data-rencat="${esc(c)}" title="${c ? "Rename this category" : "Give these items a category"}">${PEN_ICON}${c ? "Rename" : "Name it"}</button></h3>
       <table class="parts sup"><thead><tr><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
       ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
         <td><span class="sup-pn">${esc(it.partNumber)}</span></td><td>${supplyChip(it)}</td><td>${it.price ? money(it.price) : ""}</td>
@@ -1842,6 +1889,7 @@ function renderSuppliesTable() {
       : `<div class="empty"><b>Nothing matches “${esc(q || site)}”</b>Try another word, or add it with New item.</div>`);
   $("content").querySelectorAll("[data-supsite]").forEach(b => b.onclick = () => { S.supSite = b.dataset.supsite; renderSuppliesTable(); });
   $("content").querySelectorAll("tr[data-si]").forEach(tr => tr.onclick = () => editSupply(+tr.dataset.si));
+  $("content").querySelectorAll("[data-rencat]").forEach(b => b.onclick = () => renameCategory(b.dataset.rencat));
   $("content").querySelectorAll("[data-copy]").forEach(b => b.onclick = e => { e.stopPropagation(); const it = all[+b.dataset.copy]; send({ type: "copyText", text: it.partNumber, toast: `Copied ${it.partNumber}` }); });
   $("content").querySelectorAll("[data-open]").forEach(b => b.onclick = e => { e.stopPropagation(); openSupply(all[+b.dataset.open]); });
 }
@@ -1850,6 +1898,34 @@ function openSupply(it) {
   const st = supplySite(it);
   S.web = { from: "supplies", site: { name: it.name, url, color: st ? st.color : "", logo: "" }, query: "", startUrl: url, go: true, title: "", url: "", canBack: false, canForward: false, loading: true };
   S.view = "supplies"; render();
+}
+// Renames a Shop Supplies category: every item in it moves to the new name. Typing the name of another
+// category merges the two, and leaving it empty moves the items to Other.
+function renameCategory(old) {
+  const all = S.supplies || [], n = all.filter(x => (x.category || "") === old).length;
+  const items = `${n} item${n === 1 ? "" : "s"}`;
+  const others = [...new Set(all.map(x => x.category).filter(c => c && c !== old))].sort();
+  const same = v => others.find(c => c.toLowerCase() === v.toLowerCase());
+  openSheet(old ? `Rename “${esc(old)}”` : "Name the Other group",
+    `<div class="group" style="margin-top:14px"><div class="row"><label>New name</label><div class="field"><input id="catName" value="${esc(old)}" list="catList" spellcheck="false" placeholder="e.g. Cleaning, Safety, Coolant"></div></div></div>
+     <datalist id="catList">${others.map(c => `<option>${esc(c)}</option>`).join("")}</datalist><div class="hint" id="catHint"></div>`,
+    `<span class="grow"></span><button class="btn" id="catCancel">Cancel</button><button class="btn primary" id="catOk">${old ? "Rename" : "Save"}</button>`);
+  const hint = () => {
+    const v = $("catName").value.trim(), m = same(v);
+    $("catHint").textContent = !v ? (old ? `Leave it empty to move the ${items} to Other.` : `Type a name for these ${items}.`)
+      : m ? `“${m}” already exists, so the ${items} will join it.` : `The ${items} will be listed under “${v}”.`;
+  };
+  $("catName").oninput = hint; hint();
+  $("catName").onkeydown = e => { if (e.key === "Enter") $("catOk").click(); };
+  $("catCancel").onclick = closeSheet;
+  $("catOk").onclick = () => {
+    const typed = $("catName").value.trim(), v = same(typed) || typed;
+    if (v === old) { closeSheet(); return; }
+    if (!v) { if (!old) { toast("Type a name for the category"); $("catName").focus(); return; } }
+    const list = all.map(x => (x.category || "") === old ? { ...x, category: v } : x);
+    saveSupplies(list, !v ? `Moved ${items} to Other` : same(typed) ? `Moved ${items} into ${v}` : `Renamed to ${v}`); closeSheet();
+  };
+  setTimeout(() => { $("catName").focus(); $("catName").select(); }, 30);
 }
 function saveSupplies(list, toastText) {
   list.sort((a, b) => (a.category || "~").localeCompare(b.category || "~") || a.name.localeCompare(b.name));
@@ -1903,31 +1979,58 @@ function jtScheduleJobs() {
   sc.rows.forEach(r => { const j = String(r[ji] || "").trim(); if (j && /\d/.test(j) && !out.has(jtKey(j))) out.set(jtKey(j), { job: j, machine: "machine " + String(r[0] || "").replace(/[()\-\s]/g, "") }); });
   return out;
 }
-function jtJobOptions() {
-  const all = [...(S.jobTooling || []).map(j => j.job), ...[...jtScheduleJobs().values()].map(x => x.job)];
-  return [...new Set(all)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(j => `<option>${esc(j)}</option>`).join("");
+function jtJobOptions(withGeneral) {
+  const all = [...(S.jobTooling || []).filter(j => !jtIsGeneral(j)).map(j => j.job), ...[...jtScheduleJobs().values()].map(x => x.job)];
+  return (withGeneral ? `<option>${esc(JT_GENERAL)}</option>` : "") +
+    [...new Set(all)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(j => `<option>${esc(j)}</option>`).join("");
 }
 function jtCount(list) { return list.reduce((n, j) => n + (j.tools || []).length, 0); }
+// General tooling: tools the whole shop uses, not just one job. It's kept in the same jobtooling.json as one entry
+// under this reserved name, so older copies of Foreman on other PCs still read and save it (they show it as a job).
+const JT_GENERAL = "General tooling";
+const jtIsGeneral = j => !!j && jtKey(j.job) === jtKey(JT_GENERAL);
+function jtGeneralIndex() { return (S.jobTooling || []).findIndex(jtIsGeneral); }
+function jtGeneralTools() { const g = (S.jobTooling || []).find(jtIsGeneral); return g ? g.tools || [] : []; }
+// Makes the General tooling entry if there isn't one yet (it's only saved once a tool is added), and returns where it is.
+function jtEnsureGeneral() {
+  let gi = jtGeneralIndex();
+  if (gi < 0) { S.jobTooling = [...(S.jobTooling || []), { job: JT_GENERAL, description: "", tools: [] }]; gi = S.jobTooling.length - 1; }
+  return gi;
+}
 function renderJobTooling() {
   $("content").className = "content";
   if (S.web && S.web.from === "jobtools") return renderWeb();
-  const list = S.jobTooling || [], n = jtCount(list);
-  head(navLabel("jobtools"), `${list.length.toLocaleString()} job${list.length === 1 ? "" : "s"} · ${n.toLocaleString()} tool${n === 1 ? "" : "s"}`,
-    searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
-  $("newJob").onclick = () => editJob(null, S.jtQuery);
-  bindSearch("jtSearch", "jtQuery", renderJobToolingList);
+  const general = S.jtTab === "general", jobs = (S.jobTooling || []).filter(j => !jtIsGeneral(j)), n = jtCount(jobs), g = jtGeneralTools().length;
+  head(navLabel("jobtools"), `${jobs.length.toLocaleString()} job${jobs.length === 1 ? "" : "s"} · ${n.toLocaleString()} job tool${n === 1 ? "" : "s"} · ${g.toLocaleString()} general tool${g === 1 ? "" : "s"}`,
+    general ? searchBox("jtSearch", "Tool, part number or notes", S.jtGenQuery || "") + `<button class="btn primary" id="newGenTool">${PLUS_ICON}Add tool</button>`
+      : searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
+  if (general) $("newGenTool").onclick = () => editTool(jtEnsureGeneral(), null);
+  else $("newJob").onclick = () => editJob(null, S.jtQuery);
+  bindSearch("jtSearch", general ? "jtGenQuery" : "jtQuery", renderJobToolingList);
   renderJobToolingList();
-  if (!S.jtQuery) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
+  if (!(general ? S.jtGenQuery : S.jtQuery)) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
 }
+// The two kinds of tooling, as tabs above the list.
 function renderJobToolingList() {
+  if (S.jtTab === "general") renderGeneralTooling(); else renderJobToolingJobs();
+  const jobs = (S.jobTooling || []).filter(j => !jtIsGeneral(j)).length, g = jtGeneralTools().length;
+  $("content").insertAdjacentHTML("afterbegin", `<div class="chart-top"><div class="seg jt-tabs">
+    <button data-jttab="jobs" class="${S.jtTab !== "general" ? "on" : ""}">Job tooling <span class="jt-n">${jobs}</span></button>
+    <button data-jttab="general" class="${S.jtTab === "general" ? "on" : ""}">General tooling <span class="jt-n">${g}</span></button></div></div>`);
+  $("content").querySelectorAll("[data-jttab]").forEach(b => b.onclick = () => {
+    if ((S.jtTab || "jobs") === b.dataset.jttab) return;
+    S.jtTab = b.dataset.jttab; renderJobTooling(); animateIn();
+  });
+}
+function renderJobToolingJobs() {
   const all = S.jobTooling || [], q = (S.jtQuery || "").trim(), k = jtKey(q), sched = jtScheduleJobs();
-  if (!all.length && !q) {
+  const idx = all.map((j, i) => ({ j, i })).filter(({ j }) => !jtIsGeneral(j));
+  if (!idx.length && !q) {
     $("content").innerHTML = `<div class="empty">${WRENCH_ICON}<b>No job tooling yet</b>Save the tools each job uses, with their MSC numbers. Then type the job number here to see everything it needs.
       <div style="margin-top:14px"><button class="btn primary" id="firstJob">${PLUS_ICON}Add the first job</button></div></div>`;
     $("firstJob").onclick = () => editJob(null, "");
     return;
   }
-  const idx = all.map((j, i) => ({ j, i }));
   if (!q) {
     // Every job, newest job numbers first. Click one to see its tools.
     const rows = idx.sort((a, b) => b.j.job.localeCompare(a.j.job, undefined, { numeric: true }));
@@ -1951,31 +2054,53 @@ function renderJobToolingList() {
   }
   $("content").innerHTML = hits.slice(0, 20).map(({ j, i }) => jtCard(j, i, sched.get(jtKey(j.job)))).join("") +
     (hits.length > 20 ? `<div class="hint">${hits.length - 20} more jobs match. Type more of the job number.</div>` : "");
-  const c = $("content");
+  bindJtCards();
+}
+function renderGeneralTooling() {
+  const all = S.jobTooling || [], gi = jtGeneralIndex(), q = (S.jtGenQuery || "").trim();
+  if (gi < 0 || !(all[gi].tools || []).length) {
+    $("content").innerHTML = `<div class="empty">${WRENCH_ICON}<b>No general tooling yet</b>Save the tools the whole shop uses, not just one job, like the everyday drills, taps and inserts. Anyone can then find the part number and reorder.
+      <div style="margin-top:14px"><button class="btn primary" id="firstGen">${PLUS_ICON}Add the first tool</button></div></div>`;
+    $("firstGen").onclick = () => editTool(jtEnsureGeneral(), null);
+    return;
+  }
+  $("content").innerHTML = jtCard(all[gi], gi, null, q);
+  bindJtCards();
+}
+// Buttons and rows on the tool cards, for jobs and for General tooling alike.
+function bindJtCards() {
+  const all = S.jobTooling || [], c = $("content");
   c.querySelectorAll("[data-jedit]").forEach(b => b.onclick = () => editJob(+b.dataset.jedit));
   c.querySelectorAll("[data-jadd]").forEach(b => b.onclick = () => editTool(+b.dataset.jadd, null));
   c.querySelectorAll("[data-jcopyall]").forEach(b => b.onclick = () => {
     const j = all[+b.dataset.jcopyall], lines = (j.tools || []).filter(t => t.partNumber).map(t => t.qty ? `${t.partNumber}\t${t.qty}` : t.partNumber);
-    if (!lines.length) { toast("No part numbers on this job yet"); return; }
-    send({ type: "copyText", text: lines.join("\r\n"), toast: `Copied ${lines.length} part number${lines.length === 1 ? "" : "s"} for job ${j.job}` });
-    if (!host) toast(`Copied ${lines.length} part numbers for job ${j.job}`);
+    const where = jtIsGeneral(j) ? "in General tooling" : `for job ${j.job}`;
+    if (!lines.length) { toast(jtIsGeneral(j) ? "No part numbers in General tooling yet" : "No part numbers on this job yet"); return; }
+    send({ type: "copyText", text: lines.join("\r\n"), toast: `Copied ${lines.length} part number${lines.length === 1 ? "" : "s"} ${where}` });
+    if (!host) toast(`Copied ${lines.length} part numbers ${where}`);
   });
   c.querySelectorAll("tr[data-jt]").forEach(tr => tr.onclick = () => { const [ji, ti] = tr.dataset.jt.split(":").map(Number); editTool(ji, ti); });
   c.querySelectorAll("[data-jtcopy]").forEach(b => b.onclick = e => { e.stopPropagation(); const [ji, ti] = b.dataset.jtcopy.split(":").map(Number), t = all[ji].tools[ti];
     send({ type: "copyText", text: t.partNumber, toast: `Copied ${t.partNumber}` }); if (!host) toast(`Copied ${t.partNumber}`); });
   c.querySelectorAll("[data-jtopen]").forEach(b => b.onclick = e => { e.stopPropagation(); const [ji, ti] = b.dataset.jtopen.split(":").map(Number); openJobTool(all[ji], all[ji].tools[ti]); });
 }
-function jtCard(j, i, s) {
-  const tools = j.tools || [];
-  return `<div class="jt-card"><div class="jt-head"><span class="jt-job big">${esc(j.job)}</span>
-      <div class="jt-desc"><b>${esc(j.description || "Job " + j.job)}</b>${s ? `<span class="jt-on">Running on ${esc(s.machine)}</span>` : ""}</div><span class="grow"></span>
+// One job's (or General tooling's) tools. A filter, when given, shows only the tools that match it.
+function jtCard(j, i, s, filter) {
+  const general = jtIsGeneral(j), tools = (j.tools || []).map((t, ti) => ({ t, ti }))
+    .filter(({ t }) => !filter || [t.name, t.partNumber, t.mfrNumber, t.notes, supplyWebsite(t)].some(v => has(v, filter)));
+  const headHtml = general
+    ? `<div class="jt-desc"><b>General tooling</b><span class="muted">Tools the whole shop uses, not just one job</span></div><span class="grow"></span>`
+    : `<span class="jt-job big">${esc(j.job)}</span>
+      <div class="jt-desc"><b>${esc(j.description || "Job " + j.job)}</b>${s ? `<span class="jt-on">Running on ${esc(s.machine)}</span>` : ""}</div><span class="grow"></span>`;
+  return `<div class="jt-card"><div class="jt-head">${headHtml}
       <button class="btn" data-jcopyall="${i}" title="Copies every part number with its qty, one per line">${COPY_ICON}Copy all part #s</button>
-      <button class="btn" data-jedit="${i}">Edit job</button><button class="btn primary" data-jadd="${i}">${PLUS_ICON}Add tool</button></div>
-    ${tools.length ? `<table class="parts sup"><thead><tr><th style="width:58px"></th><th>Tool</th><th style="width:150px">MSC # / Part #</th><th style="width:150px">Mfr #</th><th style="width:70px">Qty</th><th style="width:150px">Website</th><th style="width:96px"></th></tr></thead><tbody>
-      ${tools.map((t, ti) => `<tr data-jt="${i}:${ti}"><td class="jt-pic">${thumb(t, "thumb")}</td><td class="strong">${esc(t.name)}${t.notes ? `<div class="muted sup-note">${esc(t.notes)}</div>` : ""}</td>
-        <td>${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}</td><td>${t.mfrNumber ? `<span class="muted">${esc(t.mfrNumber)}</span>` : ""}</td><td>${esc(t.qty)}</td><td>${supplyChip(t)}</td>
+      ${general ? "" : `<button class="btn" data-jedit="${i}">Edit job</button>`}<button class="btn primary" data-jadd="${i}">${PLUS_ICON}Add tool</button></div>
+    ${tools.length ? `<table class="parts sup"><thead><tr><th style="width:58px"></th><th>Tool</th><th style="width:150px">MSC # / Part #</th><th style="width:70px">Qty</th><th style="width:150px">Website</th><th style="width:96px"></th></tr></thead><tbody>
+      ${tools.map(({ t, ti }) => `<tr data-jt="${i}:${ti}"><td class="jt-pic">${thumb(t, "thumb")}</td><td class="strong">${esc(t.name)}${t.notes ? `<div class="muted sup-note">${esc(t.notes)}</div>` : ""}</td>
+        <td>${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}</td><td>${esc(t.qty)}</td><td>${supplyChip(t)}</td>
         <td class="sup-acts">${t.partNumber ? `<button class="btn icon" data-jtcopy="${i}:${ti}" title="Copy part number">${COPY_ICON}</button>` : ""}${t.url ? `<button class="btn icon" data-jtopen="${i}:${ti}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
-      : `<div class="jt-none">No tools on this job yet. Press Add tool, or open MSC in Tooling and use Add to Foreman on a product page.</div>`}</div>`;
+      : filter ? `<div class="jt-none">No tools match “${esc(filter)}”.</div>`
+      : `<div class="jt-none">No tools ${general ? "here" : "on this job"} yet. Press Add tool, or open MSC in Tooling and use Add to Foreman on a product page.</div>`}</div>`;
 }
 function openJobTool(j, t) {
   const url = normalizeUrl(t.url); if (!url) { toast("That link doesn't look like a web address."); return; }
@@ -2001,6 +2126,7 @@ function editJob(index, startJob) {
   $("saveJob").onclick = () => {
     const job = $("jNum").value.trim();
     if (!job) { toast("Type the job number"); $("jNum").focus(); return; }
+    if (jtKey(job) === jtKey(JT_GENERAL)) { toast("That name is for the General tooling tab. Type a job number."); $("jNum").focus(); return; }
     const other = jtFind(job);
     if (other >= 0 && other !== index) { toast(`Job ${all[other].job} is already saved`); $("jNum").focus(); return; }
     const list = all.slice(), n = { ...j, job, description: $("jDesc").value.trim(), tools: j.tools || [] };
@@ -2020,12 +2146,11 @@ function editTool(ji, ti) {
   const siteNames = sites().map(s => s.name), cur = ti === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(t);
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   S.sheetPicture = t.picture || ""; S.fetchingFor = "";
-  openSheet(ti === null ? `Add a tool to job ${esc(j.job)}` : esc(t.name),
+  openSheet(ti === null ? (jtIsGeneral(j) ? "Add a general tool" : `Add a tool to job ${esc(j.job)}`) : esc(t.name),
     `<div class="part-sheet"><div class="photo-col"><div class="photo" id="photo" title="Click to choose a picture, or paste one with Ctrl+V"></div></div>
     <div class="group">
       ${field("tName", "Tool", t.name, 'placeholder="e.g. #7 drill, 1/4-20 form tap, cutoff blade"')}
       ${field("tPn", "MSC # / Part #", t.partNumber, 'placeholder="The website\'s item number, e.g. the MSC #"')}
-      ${field("tMfr", "Mfr #", t.mfrNumber, 'placeholder="The maker\'s part number (optional)"')}
       ${field("tQty", "Qty", t.qty, 'inputmode="numeric" placeholder="How many to order"')}
       <div class="row"><label>Website</label><div class="field"><select id="tSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
       ${field("tUrl", "Product link", t.url, 'placeholder="Paste the product page address (optional)"')}
@@ -2040,11 +2165,11 @@ function editTool(ji, ti) {
   $("cancel").onclick = closeSheet;
   const update = fn => { const list = all.slice(), jj = { ...j, tools: (j.tools || []).slice() }; fn(jj.tools); list[ji] = jj; return list; };
   $("saveTool").onclick = () => {
-    const n = { ...t, name: $("tName").value.trim(), partNumber: $("tPn").value.trim(), mfrNumber: $("tMfr").value.trim(), qty: $("tQty").value.trim(),
+    const n = { ...t, name: $("tName").value.trim(), partNumber: $("tPn").value.trim(), qty: $("tQty").value.trim(),
       website: $("tSite").value, url: $("tUrl").value.trim(), notes: $("tNotes").value.trim(), picture: S.sheetPicture || "" };
     if (!n.name && !n.partNumber) { toast("Type the tool or its part number"); $("tName").focus(); return; }
     if (!n.name) n.name = n.partNumber;
-    saveJobTooling(update(tools => ti === null ? tools.push(n) : (tools[ti] = n)), ti === null ? `Added to job ${j.job}` : "Saved"); closeSheet();
+    saveJobTooling(update(tools => ti === null ? tools.push(n) : (tools[ti] = n)), ti === null ? (jtIsGeneral(j) ? "Added to General tooling" : `Added to job ${j.job}`) : "Saved"); closeSheet();
   };
   if ($("delTool")) $("delTool").onclick = () => {
     if (!confirmInline($("delTool"))) return;
@@ -2071,7 +2196,7 @@ function onProductGrabbed(m) {
   const cats = [...new Set((S.supplies || []).map(x => x.category).filter(Boolean))].sort();
   const from = S.web && S.web.from;
   S.addTo = from === "parts" || from === "jobtools" ? from : from === "supplies" ? "supplies" : S.addTo || "supplies";
-  const jobGuess = (S.web && S.web.job) || S.jtLastJob || "";
+  const jobGuess = (S.web && S.web.job) || (S.jtTab === "general" ? JT_GENERAL : S.jtLastJob) || "";
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   const pnHint = [pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.mpn)}" title="Use the maker's part number instead">Mfr # ${esc(pr.mpn)}</button>` : "",
     pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.sku)}" title="Use the website's item number">${esc(st ? st.name : "Site")} # ${esc(pr.sku)}</button>` : ""].join("");
@@ -2089,7 +2214,7 @@ function onProductGrabbed(m) {
         ${pnHint ? `<div class="row add-pn"><label></label><div class="field" style="flex-wrap:wrap;gap:6px">${pnHint}</div></div>` : ""}
         <div id="aPriceRow">${field("aPrice", "Price", pr.price, 'placeholder="$0.00"')}</div>
         <div data-only="jobtools">
-          ${field("aJob", "Job #", jobGuess, 'list="aJobs" placeholder="Which job uses it"')}<datalist id="aJobs">${jtJobOptions()}</datalist>
+          ${field("aJob", "Job #", jobGuess, 'list="aJobs" placeholder="Which job uses it, or General tooling"')}<datalist id="aJobs">${jtJobOptions(true)}</datalist>
           ${field("aQty", "Qty", "", 'inputmode="numeric" placeholder="How many to order"')}
           ${field("aJNotes", "Notes", "", 'placeholder="Which operation, coating…"')}
         </div>
@@ -2114,9 +2239,9 @@ function onProductGrabbed(m) {
     const dup = S.addTo === "parts" ? pn && S.parts.find(p => p.partNumber.trim().toLowerCase() === pn)
       : S.addTo === "jobtools" ? jRec && pn && (jRec.tools || []).find(t => t.partNumber.trim().toLowerCase() === pn)
       : (S.supplies || []).find(x => (pn && x.partNumber.trim().toLowerCase() === pn) || (!pn && name && x.name.trim().toLowerCase() === name));
-    $("aDup").innerHTML = dup ? `<span style="color:#b45309">Already in ${S.addTo === "jobtools" ? `job ${esc(jRec.job)}` : esc(navLabel(S.addTo))}${S.addTo === "parts" ? ` as ${esc(dup.partNumber)}` : ` as “${esc(dup.name)}”`}. Add will update it${S.addTo === "parts" ? " (blanks and the price)" : ""}.</span>`
-      : S.addTo === "jobtools" && $("aJob").value.trim() && !jRec ? `<span class="muted">Job ${esc($("aJob").value.trim())} isn't in ${esc(navLabel("jobtools"))} yet. Adding starts it.</span>` : "";
-    $("aAdd").textContent = dup ? "Update" : S.addTo === "jobtools" ? ($("aJob").value.trim() ? `Add to job ${$("aJob").value.trim()}` : "Add to a job") : `Add to ${navLabel(S.addTo)}`;
+    $("aDup").innerHTML = dup ? `<span style="color:#b45309">Already in ${S.addTo === "jobtools" ? (jtIsGeneral(jRec) ? "General tooling" : `job ${esc(jRec.job)}`) : esc(navLabel(S.addTo))}${S.addTo === "parts" ? ` as ${esc(dup.partNumber)}` : ` as “${esc(dup.name)}”`}. Add will update it${S.addTo === "parts" ? " (blanks and the price)" : ""}.</span>`
+      : S.addTo === "jobtools" && $("aJob").value.trim() && !jRec && jtKey($("aJob").value) !== jtKey(JT_GENERAL) ? `<span class="muted">Job ${esc($("aJob").value.trim())} isn't in ${esc(navLabel("jobtools"))} yet. Adding starts it.</span>` : "";
+    $("aAdd").textContent = dup ? "Update" : S.addTo === "jobtools" ? (jtKey($("aJob").value) === jtKey(JT_GENERAL) ? "Add to General tooling" : $("aJob").value.trim() ? `Add to job ${$("aJob").value.trim()}` : "Add to a job") : `Add to ${navLabel(S.addTo)}`;
   };
   document.querySelectorAll("[data-addto]").forEach(b => b.onclick = () => { S.addTo = b.dataset.addto; sync(); });
   document.querySelectorAll("[data-usepn]").forEach(b => b.onclick = () => { $("aPn").value = b.dataset.usepn; sync(); });
@@ -2134,14 +2259,14 @@ function onProductGrabbed(m) {
       if (!job) { toast("Type the job number"); $("aJob").focus(); return; }
       if (!name && !pn) { toast("Type the tool or its part number"); $("aName").focus(); return; }
       const list = (S.jobTooling || []).slice(); let ji = jtFind(job);
-      if (ji < 0) { list.push({ job, description: "", tools: [] }); ji = list.length - 1; }
+      if (ji < 0) { list.push({ job: jtKey(job) === jtKey(JT_GENERAL) ? JT_GENERAL : job, description: "", tools: [] }); ji = list.length - 1; }
       const jj = list[ji] = { ...list[ji], tools: (list[ji].tools || []).slice() };
       const mfr = pr.mpn && pr.mpn !== pn ? pr.mpn : (pr.sku && pr.sku !== pn ? pr.sku : "");
       const tool = { name: name || pn, partNumber: pn, mfrNumber: mfr, website: st ? st.name : "", url: pr.url, qty: $("aQty").value.trim(), notes: $("aJNotes").value.trim(), picture: host ? "" : pr.image || "" };
       const ti = jj.tools.findIndex(t => pn && t.partNumber.trim().toLowerCase() === pn.toLowerCase());
       if (ti >= 0) jj.tools[ti] = { ...jj.tools[ti], ...tool, qty: tool.qty || jj.tools[ti].qty, notes: tool.notes || jj.tools[ti].notes, picture: jj.tools[ti].picture || tool.picture }; else jj.tools.push(tool);
       S.jtLastJob = jj.job;
-      saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} on job ${jj.job}`, pr.image && pn ? { job: jj.job, partNumber: pn, imageUrl: pr.image } : null);
+      saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} ${jtIsGeneral(jj) ? "in General tooling" : `on job ${jj.job}`}`, pr.image && pn ? { job: jj.job, partNumber: pn, imageUrl: pr.image } : null);
     } else {
       if (!name) { toast("Type what the item is"); $("aName").focus(); return; }
       const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim() };
@@ -3135,15 +3260,27 @@ const VIEW_ICONS = {
   ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
-let pdfjsLib = null;
-async function loadPdfJs() {
-  if (pdfjsLib) return pdfjsLib;
-  const base = "https://foreman-files.example/lib/";
-  pdfjsLib = await import(base + "pdf.min.mjs");
-  // A worker has to come from the page's own origin, so load its code and hand it over as a blob.
-  const code = await (await fetch(base + "pdf.worker.min.mjs")).text();
-  pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-  return pdfjsLib;
+let pdfjsLib = null, pdfjsLoading = null, pdfWorker = null;
+// Loads the PDF reader once. Two prints opened at once share the same load.
+function loadPdfJs() {
+  if (pdfjsLib) return Promise.resolve(pdfjsLib);
+  return pdfjsLoading ||= (async () => {
+    const base = "https://foreman-files.example/lib/";
+    const lib = await import(base + "pdf.min.mjs");
+    // A worker has to come from the page's own origin, so load its code and hand it over as a blob.
+    const code = await (await fetch(base + "pdf.worker.min.mjs")).text();
+    lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    // One worker for every print, so each new print doesn't start (and compile) the reader over again.
+    try { pdfWorker = new lib.PDFWorker(); } catch { pdfWorker = null; }
+    return pdfjsLib = lib;
+  })().catch(e => { pdfjsLoading = null; throw e; });
+}
+// Gets the PDF reader ready in the background a few seconds after Foreman opens, so the first print
+// opens as fast as the rest. Only in the real app (the demo page has nothing to load it from).
+function warmPdfJs() {
+  if (!host || pdfjsLib || pdfjsLoading) return;
+  const go = () => loadPdfJs().catch(() => { });
+  setTimeout(() => window.requestIdleCallback ? requestIdleCallback(go, { timeout: 5000 }) : go(), 4000);
 }
 function openViewer(m) {
   closeViewer();
@@ -3186,7 +3323,7 @@ function openViewer(m) {
     img.onerror = () => { body.innerHTML = '<div class="pv-loading">Couldn\'t show this picture. Try "Open outside Foreman".</div>'; };
     img.src = m.url;
   } else {
-    loadPdfJs().then(lib => lib.getDocument({ url: m.url, standardFontDataUrl: "https://foreman-files.example/lib/" }).promise).then(async doc => {
+    loadPdfJs().then(lib => lib.getDocument({ url: m.url, standardFontDataUrl: "https://foreman-files.example/lib/", ...(pdfWorker ? { worker: pdfWorker } : {}) }).promise).then(async doc => {
       if (S.viewer !== V) return;
       V.doc = doc;
       for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i); V.pages.push({ pg, base: pg.getViewport({ scale: 1, rotation: 0 }) }); }
@@ -3206,7 +3343,10 @@ function closeViewer() {
   window.removeEventListener("mousemove", V.onMove); window.removeEventListener("mouseup", V.onUp); window.removeEventListener("resize", V.onResize);
   if (V.observer) V.observer.disconnect();
   if (V.doc) V.doc.destroy();
-  S.viewer = null; const el = $("viewer"); if (el) el.remove();
+  S.viewer = null; const el = $("viewer");
+  clearTimeout(V.redraw);
+  // The old viewer fades out for a moment, so take away anything that could be mistaken for the next one's pages.
+  if (el) { el.removeAttribute("id"); el.querySelectorAll("[id], [data-pi]").forEach(e => { e.removeAttribute("id"); e.removeAttribute("data-pi"); }); el.classList.add("closing"); setTimeout(() => el.remove(), calm() ? 0 : 200); }
 }
 // Size of a page or picture (in its own units) after rotation.
 function rotatedSize(w, h, rot) { return rot % 180 ? { w: h, h: w } : { w, h }; }
@@ -3294,12 +3434,22 @@ function empty(title, text) {
   return `<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/></svg><b>${esc(title)}</b>${text}</div>`;
 }
 function openSheet(title, body, foot) {
+  document.querySelectorAll(".scrim.closing").forEach(g => g.remove());
   $("sheet").innerHTML = `<div class="sheet-head">${title}</div><div class="sheet-body">${body}</div><div class="sheet-foot">${foot}</div>`;
   $("scrim").classList.add("open");
   if (S.webShown) { S.webShown = false; send({ type: "webHide" }); }
 }
 function closeSheet() { S.fetchingFor = ""; closeSheet2(); }
-function closeSheet2() { $("scrim").classList.remove("open"); $("sheet").classList.remove("wide"); if (S.web && S.view === S.web.from) placeWeb(); }
+function closeSheet2() {
+  // Leaves a copy of the window behind to fade out, so the real one is closed straight away as before.
+  const sc = $("scrim");
+  if (sc.classList.contains("open") && !calm()) {
+    const g = sc.cloneNode(true); g.removeAttribute("id"); g.inert = true;
+    // Strip ids and data- tags so nothing that looks things up on the page can find the fading copy.
+    g.querySelectorAll("*").forEach(e => { for (const a of [...e.attributes]) if (a.name === "id" || a.name.startsWith("data-")) e.removeAttribute(a.name); });
+    g.classList.replace("open", "closing"); document.body.appendChild(g); setTimeout(() => g.remove(), 220);
+  }
+  sc.classList.remove("open"); $("sheet").classList.remove("wide"); if (S.web && S.view === S.web.from) placeWeb(); }
 $("scrim").onclick = e => { if (e.target === $("scrim")) closeSheet(); };
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeSheet();
