@@ -43,6 +43,27 @@
   body.gold { --accent: #b78b1e; --accent-press: #9a7417; --accent-rgb: 183,139,30; --accent-soft: #faf4e4; --accent-softer: #fcf8ee; --accent-line: #ecdcb2; }
   body.gold nav { background: #f6f4ef; }
   body.gold .pill.blue { background: #f6ecd2; color: #8a6714; }
+  .welcome { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(28,31,36,.55); backdrop-filter: blur(6px); animation: wzIn .25s ease; }
+  .welcome.out { opacity: 0; transition: opacity .25s; }
+  @keyframes wzIn { from { opacity: 0; } }
+  .wz-card { width: 620px; background: #fff; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.25); padding: 28px 30px 22px; }
+  .wz-top { display: flex; gap: 16px; align-items: center; margin-bottom: 22px; }
+  .wz-top img { width: 54px; height: 54px; }
+  .wz-top h1 { font-size: 24px; margin: 0 0 4px; font-weight: 700; letter-spacing: -.01em; }
+  .wz-top p { margin: 0; color: var(--secondary); }
+  .wz-step { display: flex; gap: 14px; padding: 16px; border: 1px solid #ececf0; border-radius: 14px; margin-bottom: 12px; transition: border-color .2s, background .2s; }
+  .wz-step.done { border-color: rgba(var(--accent-rgb), .45); background: rgba(var(--accent-rgb), .05); }
+  .wz-num { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--fill); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; }
+  .wz-step.done .wz-num { background: var(--accent); color: #fff; }
+  .wz-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .wz-body .muted { font-size: 13px; margin-bottom: 6px; }
+  .wz-row { display: flex; gap: 8px; margin-top: 4px; }
+  .wz-row input, .wz-row select { flex: 1; min-width: 0; height: 34px; border: 1px solid #dcdce2; border-radius: 8px; padding: 0 10px; font: inherit; background: #fff; }
+  .wz-row select:disabled { color: var(--secondary); background: var(--fill); }
+  .wz-check { width: 22px; color: var(--accent); font-weight: 700; opacity: 0; transition: opacity .2s; }
+  .wz-step.done .wz-check { opacity: 1; }
+  .wz-foot { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+  .wz-foot .muted { font-size: 12.5px; }
   .brand .shop-logo { width: 30px; height: 30px; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.15)); }
   .brand-sub { white-space: nowrap; font-size: 10.5px; font-weight: 500; color: var(--gold); letter-spacing: .01em; margin-top: 1px; }
   .hero { position: relative; border-radius: 16px; overflow: hidden; height: 150px; margin-bottom: 18px; color: white;
@@ -374,15 +395,17 @@ if (host) host.addEventListener("message", e => receive(e.data));
 function receive(m) {
   if (m.type === "state") {
     Object.assign(S, { tools: m.tools || [], settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "" });
-    if (m.firstRun) S.view = "config";
+    if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.cat === null) loadCatalog();
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
     render();
   } else if (m.type === "files") {
     S.files = m.files; if (S.view === "config") renderConfigLists();
+    if ($("wzFile")) fillWelcomeFiles();
   } else if (m.type === "folderPicked") {
     const el = document.getElementById("cfgFolder"); if (el) { el.value = m.path; send({ type: "listFiles", folder: m.path }); }
+    if ($("wzFolder")) { $("wzFolder").value = m.path; S.files = []; fillWelcomeFiles(); send({ type: "listFiles", folder: m.path }); welcomeState(); }
   } else if (m.type === "log") {
     const box = $("logBox"); if (!box) return;
     box.innerHTML = m.lines.length ? m.lines.map(l => {
@@ -401,6 +424,7 @@ function receive(m) {
     S.recent = m.recent; if (S.view === "lookup" && !S.lookupQuery.trim()) renderLookupResult();
   } else if (m.type === "jobFolderPicked") {
     const el = document.getElementById("cfgJobFolder"); if (el) el.value = m.path;
+    if ($("wzJobs")) { $("wzJobs").value = m.path; welcomeState(); }
   } else if (m.type === "jobFiles") {
     if (m.query === S.jobFilesFor) { S.jobFiles = m; renderJobFiles(); }
   } else if (m.type === "dataFolderPicked") {
@@ -511,6 +535,60 @@ function bindSearch(id, key, rerender) {
   const el = $(id); if (!el) return;
   // Short pause after typing so a fast typist doesn't redraw the page on every letter.
   el.oninput = () => { S[key] = el.value; clearTimeout(el._t); el._t = setTimeout(rerender, key === "toolsQuery" ? 160 : 0); };
+}
+
+/* ---------- Get Started (first launch) ----------
+   Asks for the two shared folders the shop sections need. Skipping is fine: it's all in Configuration later. */
+function showWelcome() {
+  const s = S.settings || {};
+  const logo = document.querySelector(".shop-logo") ? document.querySelector(".shop-logo").src : "";
+  const el = document.createElement("div");
+  el.className = "welcome"; el.id = "welcome";
+  el.innerHTML = `<div class="wz-card">
+    <div class="wz-top">${logo ? `<img src="${logo}" alt="">` : ""}<div><h1>Welcome to Foreman</h1><p>Two quick steps so the shop sections can find your files.</p></div></div>
+    <div class="wz-step" id="wzStep1"><div class="wz-num">1</div><div class="wz-body">
+      <b>Shop schedule</b><span class="muted">The shared folder that holds the schedule spreadsheet, and which file it is.</span>
+      <div class="wz-row"><input id="wzFolder" value="${esc(s.scheduleFolder || "")}" placeholder="\\\\server\\share\\Schedule  or  S:\\Schedule" spellcheck="false"><button class="btn" id="wzPickFolder">Choose…</button></div>
+      <div class="wz-row"><select id="wzFile"></select></div></div><div class="wz-check">✓</div></div>
+    <div class="wz-step" id="wzStep2"><div class="wz-num">2</div><div class="wz-body">
+      <b>Job prints and layouts</b><span class="muted">The folder Foreman searches for prints, layouts and job folders.</span>
+      <div class="wz-row"><input id="wzJobs" value="${esc(s.jobFolder || "")}" placeholder="\\\\server\\share\\Jobs  or  J:\\Jobs" spellcheck="false"><button class="btn" id="wzPickJobs">Choose…</button></div></div><div class="wz-check">✓</div></div>
+    <div class="wz-foot"><span class="muted" style="margin-right:auto">You can change these any time in Configuration.</span>
+      <button class="btn" id="wzSkip">Skip for now</button><button class="btn primary" id="wzDone">Get started</button></div></div>`;
+  document.body.appendChild(el);
+  S.files = S.files || [];
+  fillWelcomeFiles();
+  if (s.scheduleFolder) send({ type: "listFiles", folder: s.scheduleFolder });
+  $("wzPickFolder").onclick = () => send({ type: "browseFolder", current: $("wzFolder").value });
+  $("wzPickJobs").onclick = () => send({ type: "browseJobFolder", current: $("wzJobs").value });
+  $("wzFolder").onchange = () => { S.files = []; fillWelcomeFiles(); send({ type: "listFiles", folder: $("wzFolder").value.trim() }); welcomeState(); };
+  $("wzFile").onchange = welcomeState; $("wzJobs").oninput = welcomeState;
+  const finish = save => {
+    const next = { ...S.settings, setupDone: true };
+    if (save) Object.assign(next, { scheduleFolder: $("wzFolder").value.trim(), scheduleFileName: $("wzFile").value || "", jobFolder: $("wzJobs").value.trim() });
+    S.settings = next;
+    send({ type: "saveSettings", settings: next });
+    el.classList.add("out"); setTimeout(() => el.remove(), 250);
+    if (save) toast("All set. Your schedule and job folders are connected.");
+  };
+  $("wzSkip").onclick = () => finish(false);
+  $("wzDone").onclick = () => finish(true);
+  welcomeState();
+}
+function fillWelcomeFiles() {
+  const sel = $("wzFile"); if (!sel) return;
+  const want = sel.value || (S.settings || {}).scheduleFileName || "";
+  const files = S.files || [];
+  sel.innerHTML = files.length ? files.map(f => `<option ${f === want ? "selected" : ""}>${esc(f)}</option>`).join("")
+    : `<option value="">${$("wzFolder") && $("wzFolder").value.trim() ? "No Excel files found in that folder" : "Choose the folder first"}</option>`;
+  sel.disabled = !files.length;
+  welcomeState();
+}
+function welcomeState() {
+  if (!$("welcome")) return;
+  const sched = !!($("wzFolder").value.trim() && $("wzFile").value), jobs = !!$("wzJobs").value.trim();
+  $("wzStep1").classList.toggle("done", sched); $("wzStep2").classList.toggle("done", jobs);
+  $("wzDone").disabled = !sched && !jobs;
 }
 
 /* ---------- Home ---------- */

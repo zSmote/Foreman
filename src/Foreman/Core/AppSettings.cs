@@ -38,6 +38,9 @@ public sealed class AppSettings
     /// <summary>Accent color: "" for the shop's gold (the default), "blue" for blue.</summary>
     public string Theme { get; set; } = "";
 
+    /// <summary>True once the Get Started screen has been finished or skipped, so it isn't shown again.</summary>
+    public bool SetupDone { get; set; }
+
     public string ScheduleFilePath =>
         string.IsNullOrWhiteSpace(ScheduleFolder) || string.IsNullOrWhiteSpace(ScheduleFileName)
             ? ""

@@ -126,7 +126,7 @@ public sealed class MainForm : Form
         switch ((string?)m["type"])
         {
             case "ready":
-                PostState(firstRun: string.IsNullOrEmpty(_settings.ScheduleFilePath));
+                PostState(firstRun: !_settings.SetupDone && (string.IsNullOrEmpty(_settings.ScheduleFilePath) || string.IsNullOrWhiteSpace(_settings.JobFolder)));
                 if (!string.IsNullOrEmpty(_settings.ScheduleFilePath)) await ReloadScheduleAsync();
                 break;
 
