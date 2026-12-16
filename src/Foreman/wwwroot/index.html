@@ -325,6 +325,11 @@
   .fopt { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
   .fopt input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
   .fopt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fsearch { display: flex; align-items: center; gap: 6px; background: var(--fill); border-radius: 8px; height: 28px; padding: 0 8px; margin-bottom: 6px; }
+  .fsearch svg { width: 13px; height: 13px; color: var(--secondary); flex: none; }
+  .fsearch input { border: 0; background: none; outline: none; flex: 1; min-width: 0; font-size: 12.5px; }
+  .fscroll { max-height: 230px; overflow: auto; margin-right: -6px; padding-right: 6px; }
+  .fopt[hidden] { display: none; }
   .fopt em { font-style: normal; color: var(--secondary); font-size: 12px; }
   .pv { display: flex; gap: 22px; margin-top: 14px; min-height: 220px; }
   .pv-loading { display: flex; align-items: center; gap: 10px; color: var(--secondary); margin: auto; }
@@ -762,7 +767,7 @@ function renderTools() {
     `<button class="btn" id="mscSearch" title="Look things up on MSC's site without leaving Foreman">${GLOBE_ICON}Search MSC</button>` +
     `<button class="btn primary" id="newTool">${PLUS_ICON}New Item</button>`);
   bindSearch("toolsSearch", "toolsQuery", renderToolsBody);
-  document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { S.toolsKind = b.dataset.kind; const w = kindClass(b.dataset.kind); if (S.catF && b.dataset.kind) CAT_FACETS.forEach(fc => { if (fc.kinds && !fc.kinds.includes(w)) delete S.catF[fc.key]; }); renderTools(); });
+  document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { S.toolsKind = b.dataset.kind; if (S.catF) delete S.catF.size; const w = kindClass(b.dataset.kind); if (S.catF && b.dataset.kind) CAT_FACETS.forEach(fc => { if (fc.kinds && !fc.kinds.includes(w)) delete S.catF[fc.key]; }); renderTools(); });
   $("mscSearch").onclick = () => openMsc(S.toolsQuery.trim() || "");
   $("importTools").onclick = () => send({ type: "importTools" });
   $("newTool").onclick = () => editTool(null);
@@ -780,8 +785,49 @@ const CAT_FACETS = [
   { key: "taptype", label: "Tap Type", kinds: ["tap"] },
   { key: "chamfer", label: "Chamfer", kinds: ["tap"] },
   { key: "limit", label: "Thread Limit", kinds: ["tap"] },
-  { key: "system", label: "Size" },
+  { key: "system", label: "Size Type" },
+  { key: "size", label: "Size", search: true },
 ];
+// Sizes in the Big Book text come out like "11/4" for 1-1/4 and "6.75" for 6.75 mm. These turn them into
+// clean labels and into inches, so the Size filter can list them smallest first.
+const WIRE = [0, .228, .221, .213, .209, .2055, .204, .201, .199, .196, .1935, .191, .189, .185, .182, .18, .177, .173, .1695, .166, .161, .159, .157, .154, .152, .1495, .147, .144, .1405, .136, .1285, .12, .116, .113, .111, .11, .1065, .104, .1015, .0995, .098, .096, .0935, .089, .086, .082, .081, .0785, .076, .073, .07, .067, .0635, .0595, .055, .052, .0465, .043, .042, .041, .04, .039, .038, .037, .036, .035, .033, .032, .031, .0292, .028, .026, .025, .024, .0225, .021, .02, .018, .016, .0145, .0135];
+const LETTER = { A: .234, B: .238, C: .242, D: .246, E: .25, F: .257, G: .261, H: .266, I: .272, J: .277, K: .281, L: .29, M: .295, N: .302, O: .316, P: .323, Q: .332, R: .339, S: .348, T: .358, U: .368, V: .377, W: .386, X: .397, Y: .404, Z: .413 };
+function mixedFraction(t) { // "11/4" -> "1-1/4", "211/32" -> "2-11/32", "11/16" stays
+  const m = /^(\d+)\/(\d+)$/.exec(t); if (!m) return t;
+  const [num, den] = [m[1], +m[2]];
+  if (+num < den) return t;
+  for (let i = 1; i < num.length; i++) { const w = num.slice(0, i), r = +num.slice(i); if (r > 0 && r < den) return `${w}-${r}/${den}`; }
+  return t;
+}
+function fracInches(t) { const m = /^(?:(\d+)-)?(\d+)\/(\d+)$/.exec(t); return m ? (+(m[1] || 0)) + m[2] / m[3] : NaN; }
+function sizeLabel(size, kc) {
+  let t = String(size || "").trim().replace(/[,;]+$/, "");
+  if (!t) return "";
+  if (kc === "tap") {
+    const m = /^(#\d+|\d+(?:\/\d+)?|M\d+(?:\.\d+)?)([-xX]\S+)?$/i.exec(t); if (!m) return "";
+    const head = m[1].includes("/") ? mixedFraction(m[1]) : m[1].toUpperCase().replace(/^M/, "M");
+    return head + (m[2] || "").replace(/^X/, "x");
+  }
+  if (/^#\d{1,2}$/.test(t)) return t;
+  if (/^[A-Z]$/.test(t)) return t;
+  if (/^\d+\/\d+$/.test(t)) return mixedFraction(t);
+  if (/^0?\.\d{3,4}$/.test(t)) return t.replace(/^0/, "") + '"';
+  if (/^\d+(\.\d{1,2})?$/.test(t) && +t > 0 && +t <= 80) return t + " mm";
+  return "";
+}
+function sizeInches(label) {
+  if (!label) return 99;
+  let t = label.replace(/"$/, "");
+  const tap = /^(#\d+|M[\d.]+|[\d/-]+?)(?=-\d+$|x[\d.]+$|$)/.exec(t); if (tap) t = tap[1];
+  let m;
+  if ((m = /^#(\d+)$/.exec(t))) { const n = +m[1]; return /-|x/.test(label) ? .06 + .013 * n : n === 0 ? .06 : n <= 80 ? WIRE[n] : .0135 - (n - 80) * .0005; }
+  if (LETTER[t]) return LETTER[t];
+  if ((m = /^M([\d.]+)/.exec(t))) return m[1] / 25.4;
+  if ((m = /^([\d.]+) mm$/.exec(label))) return m[1] / 25.4;
+  if (/^\.\d+$/.test(t)) return +t;
+  if (/^\d+$/.test(t)) return +t;
+  const f = fracInches(t); return isNaN(f) ? 99 : f;
+}
 const pick = (text, list) => { for (const [name, re] of list) if (re.test(text)) return name; return ""; };
 const pickOnly = (text, list) => { const hits = list.filter(([, re]) => re.test(text)); return hits.length === 1 ? hits[0][0] : ""; };
 const MATERIALS = [["Carbide-Tipped", /carbide[- ]tipped/i], ["Solid Carbide", /carbide/i], ["Powdered Metal", /powdered metal|\bPM\b/], ["Cobalt", /cobalt/i], ["HSS", /\bHSS\b|high speed steel/i]];
@@ -802,6 +848,7 @@ function catFacets(c) {
   f.chamfer = c.kc === "tap" ? (/plug & bottoming/i.test(main) ? "" : pick(main + " " + label, CHAMFERS)) : "";
   f.limit = c.kc === "tap" ? ((extra.match(/\b([HD]\d{1,2})\b/) || [])[1] || "") : "";
   const sz = c.size;
+  f.size = sizeLabel(sz, c.kc);
   f.system = /^#\d/.test(sz) ? "Wire gauge (#)" : /^[A-Z]$/.test(sz) ? "Letter" : /^M\d|mm$|^\d+\.\d{1,2}$/i.test(sz) && !/^0\.\d{3}/.test(sz) ? "Metric" : /\d\/\d/.test(sz) ? "Fractional" : /^0?\.\d{3,4}$/.test(sz) ? "Decimal" : "";
   return f;
 }
@@ -824,12 +871,21 @@ function filterPanel(q) {
   if (!res) return `<aside class="filters"><div class="fhead top">Filters</div><div class="pv-loading" style="margin:16px 0;font-size:13px"><span class="spin"></span>Loading MSC catalog…</div></aside>`;
   const counts = res.counts;
   const want = S.toolsKind ? kindClass(S.toolsKind) : "";
-  const groups = CAT_FACETS.filter(fc => !fc.kinds || !want || fc.kinds.includes(want)).map(fc => {
+  // Size first, like on MSC's site. (The order in CAT_FACETS is also the column order in the built-in list, so it stays.)
+  const shownFacets = CAT_FACETS.filter(fc => fc.key === "size").concat(CAT_FACETS.filter(fc => fc.key !== "size"));
+  const groups = shownFacets.filter(fc => !fc.kinds || !want || fc.kinds.includes(want)).map(fc => {
     const sel = (S.catF || {})[fc.key] || new Set();
     const vals = [...counts[fc.key].entries()];
     sel.forEach(v => { if (!counts[fc.key].has(v)) vals.push([v, 0]); });
     if (!vals.length || (vals.length === 1 && !sel.size && fc.key !== "brand")) return "";
-    vals.sort((a, b) => fc.key === "angle" ? parseInt(a[0]) - parseInt(b[0]) : fc.key === "limit" ? a[0].localeCompare(b[0], undefined, { numeric: true }) : b[1] - a[1]);
+    vals.sort((a, b) => fc.key === "size" ? sizeInches(a[0]) - sizeInches(b[0]) || a[0].localeCompare(b[0], undefined, { numeric: true })
+      : fc.key === "angle" ? parseInt(a[0]) - parseInt(b[0]) : fc.key === "limit" ? a[0].localeCompare(b[0], undefined, { numeric: true }) : b[1] - a[1]);
+    if (fc.search) { // a long list: scroll box with its own search, selected sizes on top
+      const picked = vals.filter(([v]) => sel.has(v)), rest = vals.filter(([v]) => !sel.has(v));
+      return `<div class="fgroup"><div class="fhead">${fc.label}${sel.size ? `<button class="flink" data-fclear="${fc.key}">Clear</button>` : ""}</div>
+        <div class="fsearch">${SEARCH_ICON}<input id="fSizeQ" placeholder="Find a size: 29, 1/4, 10-32" value="${esc(S.sizeQ || "")}" spellcheck="false"></div>
+        <div class="fscroll" id="fSizeList">${picked.concat(rest).map(([v, n]) => `<label class="fopt" data-sz="${esc(v.toLowerCase())}"><input type="checkbox" data-fk="${fc.key}" data-fv="${esc(v)}" ${sel.has(v) ? "checked" : ""}><span>${esc(v)}</span><em>${n.toLocaleString()}</em></label>`).join("")}</div></div>`;
+    }
     const open = (S.catOpen || {})[fc.key];
     const shown = open ? vals : vals.slice(0, 6);
     return `<div class="fgroup"><div class="fhead">${fc.label}${sel.size ? `<button class="flink" data-fclear="${fc.key}">Clear</button>` : ""}</div>
@@ -860,7 +916,12 @@ function bindCatalog(q) {
     S.catF = S.catF || {}; const set = S.catF[b.dataset.fk] = new Set(S.catF[b.dataset.fk] || []);
     if (b.checked) set.add(b.dataset.fv); else set.delete(b.dataset.fv); redraw();
   });
-  $("content").querySelectorAll("[data-fclear]").forEach(b => b.onclick = () => { delete S.catF[b.dataset.fclear]; redraw(); });
+  if ($("fSizeQ")) {
+    const filterSizes = () => { const t = $("fSizeQ").value.trim().toLowerCase().replace(/^#/, ""); S.sizeQ = $("fSizeQ").value;
+      $("fSizeList").querySelectorAll("[data-sz]").forEach(l => l.hidden = !!t && !l.dataset.sz.replace(/^#/, "").startsWith(t) && !l.dataset.sz.includes(t)); };
+    $("fSizeQ").oninput = filterSizes; filterSizes();
+  }
+    $("content").querySelectorAll("[data-fclear]").forEach(b => b.onclick = () => { delete S.catF[b.dataset.fclear]; redraw(); });
   $("content").querySelectorAll("[data-fmore]").forEach(b => b.onclick = () => { S.catOpen = S.catOpen || {}; S.catOpen[b.dataset.fmore] = !S.catOpen[b.dataset.fmore]; redraw(); });
   if ($("fAll")) $("fAll").onclick = () => { S.catF = {}; redraw(); };
   if ($("catMore")) $("catMore").onclick = () => { S.catShow = (S.catShow || 25) + 25; catalogMatches(q); $("catMore").textContent = "Loading…"; };

@@ -10,7 +10,7 @@ namespace Foreman.Core;
 /// </summary>
 public sealed class MscCatalog
 {
-    public static readonly string[] FacetKeys = { "brand", "material", "coating", "style", "angle", "taptype", "chamfer", "limit", "system" };
+    public static readonly string[] FacetKeys = { "brand", "material", "coating", "style", "angle", "taptype", "chamfer", "limit", "system", "size" };
     private static readonly Dictionary<string, string[]> KindOnly = new()
     {
         ["style"] = new[] { "drill", "other" }, ["angle"] = new[] { "drill" },
