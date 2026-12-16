@@ -480,6 +480,17 @@
   .lf-v { color: #000; font-size: 11.5px; }
   .lf-paper.print { width: auto; box-shadow: none; padding: 0; }
   .lf-paper.print .lf-op td { text-align: center; } .lf-paper.print .lf-sk { min-height: 150px; }
+  .lf-split { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+  .lf-split .lf-body { overflow: auto; align-items: center; }
+  .lf-scan { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid rgba(0,0,0,.15); background: #2b2d31; }
+  .lf-scan-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(250,250,252,.92); font-size: 13px; }
+  .lf-scan-bar b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lf-scan-img { flex: 1; overflow: auto; padding: 16px; } .lf-scan-img img { display: block; margin: 0 auto; background: white; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .lf-new-tag { width: 8.5in; max-width: 100%; margin: 0 0 10px; font-size: 13px; color: #5b4a12; background: #fff4d0; border-radius: 8px; padding: 7px 12px; flex: none; }
+  .lf-split .lf-paper { width: 100%; max-width: 8.5in; padding: .35in .35in .4in; }
+  .scan-busy { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(20,20,22,.45); }
+  .scan-busy > div { background: white; border-radius: 14px; padding: 18px 26px; display: flex; flex-direction: column; align-items: center; gap: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.3); min-width: 260px; }
+  .scan-busy span:last-child { color: var(--secondary); font-size: 13px; }
   .ex-head { gap: 8px; align-items: center; }
   .crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 15px; min-width: 0; }
   .crumbs a { color: var(--accent); cursor: pointer; } .crumbs a:hover { text-decoration: underline; }
@@ -702,8 +713,9 @@ function receive(m) {
     $("cancel").onclick = closeSheet;
     } else if (m.type === "viewerOpen") openViewer(m);
     else if (m.type === "layoutOpen") openLayout(m);
+    else if (m.type === "scanRead") { const w = S.scanWait; S.scanWait = null; if (w) { if (m.error) w.bad(new Error(m.error)); else w.ok(m); } }
     else if (m.type === "folderCreated") { if (S.view === "lookup" && !S.lookupQuery.trim()) { S.dirPath = m.path; S.dir = null; } }
-    else if (m.type === "layoutSaved") { const L = S.layout; if (L) { L.path = m.path; L.name = m.name; L.saving = false; L.dirty = false; const st = $("lfState"); if (st) st.textContent = "Saved"; const n = $("lfName"); if (n) n.value = m.name; } }
+    else if (m.type === "layoutSaved") { const L = S.layout; if (L) { const wasNew = !L.path; L.path = m.path; L.name = m.name; L.saving = false; L.dirty = false; if (wasNew && L.compare) drawLayout(); const st = $("lfState"); if (st) st.textContent = "Saved"; const n = $("lfName"); if (n) n.value = m.name; } if (m.replaced && S.viewer) closeViewer(); }
     else if (m.type === "layoutProblem") { if (S.layout) { S.layout.saving = false; const st = $("lfState"); if (st) st.textContent = "Not saved"; }
       openSheet("Layout", `<div style="margin-top:12px;line-height:1.5">${esc(m.text)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`); $("cancel").onclick = closeSheet; }
     else if (m.type === "sketchPicked") { if (S.layout) { S.layout.sketch = m.sketch; layoutDirty(); drawLayout(); } }
@@ -1661,7 +1673,7 @@ function layoutFormHtml(L, print) {
 }
 function openLayout(m) {
   closeLayout(true);
-  S.layout = { path: m.path || null, folder: m.folder, name: m.name, fields: Object.assign({}, m.fields || {}), sketch: m.sketch || "", dirty: !m.path, saving: false };
+  S.layout = { path: m.path || null, folder: m.folder, name: m.name, fields: Object.assign({}, m.fields || {}), sketch: m.sketch || "", dirty: !m.path, saving: false, compare: m.compare || null, scanZoom: 1 };
   const el = document.createElement("div");
   el.className = "viewer layout-ed"; el.id = "layoutEd";
   document.body.appendChild(el);
@@ -1675,10 +1687,21 @@ function drawLayout() {
       <div class="vw-title"><input id="lfName" class="lf-name" value="${esc(L.name)}" spellcheck="false" title="File name"><span class="muted">${esc(L.folder || "")}</span></div>
       <span class="muted" id="lfState">${L.saving ? "Saving…" : L.dirty ? "Not saved yet" : "Saved"}</span>
       <button class="btn" id="lfPrint">${PRINT_ICON}Print</button>
-      <button class="btn primary" id="lfSave">Save</button>
+      ${L.compare && !L.path ? `<button class="btn" id="lfReplace" title="Save the clean layout and remove the old scan from the job folder">Replace old layout</button><button class="btn primary" id="lfSave">Save as new layout</button>`
+        : `<button class="btn primary" id="lfSave">Save</button>`}
       <button class="vw-btn vw-close" id="lfClose" title="Close (Esc)">${VIEW_ICONS.close}</button>
     </div>
-    <div class="vw-body lf-body">${layoutFormHtml(L, false)}</div>`;
+    ${L.compare ? `<div class="lf-split"><div class="lf-scan"><div class="lf-scan-bar"><b>Old: ${esc(L.compare.scanName)}</b><span class="grow"></span>
+        <div class="vw-group"><button class="vw-btn" id="scOut" title="Zoom out">${VIEW_ICONS.minus}</button><button class="vw-zoom" id="scZoom">${Math.round(L.scanZoom * 100)}%</button><button class="vw-btn" id="scIn" title="Zoom in">${VIEW_ICONS.plus}</button></div></div>
+        <div class="lf-scan-img" id="scImg"><img src="${L.compare.image}" style="width:${L.scanZoom * 100}%"></div></div>
+      <div class="vw-body lf-body"><div class="lf-new-tag">New: check each box against the scan and fix anything Foreman misread</div>${layoutFormHtml(L, false)}</div></div>`
+      : `<div class="vw-body lf-body">${layoutFormHtml(L, false)}</div>`}`;
+  if (L.compare) {
+    const zoom = z => { const box = $("scImg"), img = box.querySelector("img"), k = box.scrollTop / Math.max(1, box.scrollHeight); L.scanZoom = Math.max(.5, Math.min(4, z)); img.style.width = L.scanZoom * 100 + "%"; $("scZoom").textContent = Math.round(L.scanZoom * 100) + "%"; box.scrollTop = k * box.scrollHeight; };
+    $("scIn").onclick = () => zoom(L.scanZoom * 1.25); $("scOut").onclick = () => zoom(L.scanZoom / 1.25); $("scZoom").onclick = () => zoom(1);
+    $("scImg").addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); zoom(L.scanZoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+  }
+  if ($("lfReplace")) $("lfReplace").onclick = replaceOldLayout;
   el.querySelector(".vw-body").scrollTop = keep;
   el.querySelectorAll("[data-lf]").forEach(inp => inp.oninput = () => { L.fields[inp.dataset.lf] = inp.value; layoutDirty(); });
   $("lfName").oninput = () => { L.name = $("lfName").value; layoutDirty(); };
@@ -1687,6 +1710,16 @@ function drawLayout() {
   $("lfClose").onclick = () => closeLayout();
   $("lfSkPick").onclick = () => send({ type: "chooseSketch" });
   if ($("lfSkDel")) $("lfSkDel").onclick = () => { L.sketch = ""; layoutDirty(); drawLayout(); };
+}
+function replaceOldLayout() {
+  const L = S.layout; if (!L || !L.compare) return;
+  const name = L.compare.base + ".docx";
+  openSheet("Replace the old layout?", `<div style="margin-top:12px;line-height:1.5">Foreman saves the clean layout as <b>${esc(name)}</b> and deletes the old scan, <b>${esc(L.compare.scanName)}</b>.</div>
+    <div class="muted" style="margin-top:8px;line-height:1.45">On this PC the scan goes to the Recycle Bin. On a network drive Windows has no Recycle Bin, so it's gone for good. A copy of the scan is kept in Foreman's backups either way.</div>`,
+    `<span class="grow"></span><button class="btn" id="rpCancel">Cancel</button><button class="btn danger" id="rpGo">Replace</button>`);
+  $("rpCancel").onclick = closeSheet;
+  $("rpGo").onclick = () => { closeSheet(); L.name = name; const n = $("lfName"); if (n) n.value = name; L.saving = true; $("lfState").textContent = "Saving…";
+    send({ type: "saveLayout", path: null, folder: L.folder, name, fields: L.fields, sketch: L.sketch, replaceScan: L.compare.scanPath }); };
 }
 function layoutDirty() { const L = S.layout; if (!L) return; L.dirty = true; const st = $("lfState"); if (st) st.textContent = "Not saved yet"; }
 function saveLayout() {
@@ -1760,6 +1793,160 @@ function newFolderIn(parent, where) {
   $("nfGo").onclick = go; $("nfCancel").onclick = closeSheet; inp.onkeydown = e => { if (e.key === "Enter") go(); if (e.key === "Escape") closeSheet(); };
 }
 function jobFromName(name) { const m = /\b(\d{3,5}[a-z]?|\d{2}-\d{3,5})\b/i.exec(name || ""); return m ? m[1] : ""; }
+/* ---------- Clean Up: read a scanned set-up sheet into a clean layout ----------
+   Windows reads the words off the scan (offline). Here each word is placed into the form's boxes: the printed labels
+   it finds (Seconds per Piece, Spindle, Operations, ...) line the scan up with the blank form, and every other word
+   goes to the box it sits in. Positions below are the blank form's, in points on a letter page. */
+const SCAN_PRINTED = [["Layout",36.1,105.4,69.6,115.4],["of",71.9,105.4,82.0,115.4],["Operations,",84.4,105.4,141.9,115.4],["Tools",144.2,105.4,171.4,115.4],["and",173.8,105.4,192.1,115.4],["Feeds",194.5,105.4,224.2,115.4],["for",226.5,105.4,240.7,115.4],["Seconds",311.5,105.4,354.1,115.4],["per",356.5,105.4,372.8,115.4],["Piece:",375.2,105.4,405.4,115.4],["Net",449.2,105.4,466.4,115.4],["Production",468.8,105.4,522.6,115.4],["per",524.9,105.4,541.2,115.4],["Hour:",543.6,105.4,570.8,115.4],["Rev:",212.5,123.8,234.3,133.8],["Job",257.5,123.8,275.8,133.8],["Sketch",130.4,142.1,164.5,152.1],["of",166.9,142.1,177.0,152.1],["Piece",179.3,142.1,206.3,152.1],["Spindle",311.5,142.1,348.2,152.1],[":",350.6,142.1,353.9,152.1],["Gears:",449.2,142.1,481.4,152.1],["Feed",311.5,159.9,332.0,169.9],["Gears:",337.0,159.9,365.9,169.9],["Threading",311.5,175.3,361.7,185.3],["Gears:",364.1,175.3,396.3,185.3],["Approved",311.5,193.6,360.0,203.6],["By:",362.4,193.6,378.3,203.6],["Attachments:",311.5,212.0,378.1,222.0],["Material",36.1,267.0,76.1,277.0],["Date:",311.5,267.0,337.5,277.0],["Operations",85.2,284.8,137.9,294.8],["Tools",210.3,284.8,236.9,294.8],["Used",239.7,284.8,264.1,294.8],["Cams",319.6,285.4,347.6,295.4],["Feed",370.4,285.4,394.5,295.4],["of",396.9,285.4,407.0,295.4],["Feed",422.3,285.4,446.4,295.4],["Per",448.7,285.4,465.2,295.4],["Effective",476.8,285.4,520.9,295.4],["Location",532.9,285.4,575.0,295.4],["Used",321.1,297.5,346.2,307.5],["Tool",377.9,297.5,399.5,307.5],["Rev.",432.9,297.5,454.7,307.5],["Rev’s",485.2,297.5,512.5,307.5],["of",534.1,297.5,544.2,307.5],["Block",546.6,297.5,573.7,307.5],["A",41.0,327.0,52.9,343.0],["B",41.6,393.9,52.2,409.9],["C",41.0,466.1,52.8,482.1],["D",41.1,548.2,52.7,564.2],["E",42.0,624.1,51.8,640.1],["NOTES:",36.1,685.7,80.4,697.7]];
+// The boxes of the form: [field, x0, y0, x1, y1]. Ops rows: A to E, two lines each, seven columns.
+const SCAN_COLS = [63.0, 168.3, 306.0, 361.1, 416.2, 471.2, 526.3, 581.4];
+const SCAN_OPROWS = { A: [311.4, 342.6, 366.1], B: [378.1, 408.6, 436.1], C: [450.4, 496.9, 520.5], D: [532.5, 567.5, 595.9], E: [608.4, 639.4, 670.4] };
+const SCAN_BOXES = [["secPerPiece", 306, 103, 443.7, 139.8], ["perHour", 443.7, 103, 581.4, 139.8], ["part", 34.9, 115.6, 207, 139.8], ["rev", 207, 121.5, 252, 139.8], ["job", 252, 121.5, 306, 139.8],
+  ["spindle", 306, 139.8, 443.7, 158.1], ["gears", 443.7, 139.8, 581.4, 158.1], ["feedGears", 306, 158.1, 581.4, 173], ["threadGears", 306, 173, 581.4, 191.2], ["approvedBy", 306, 191.2, 581.4, 209.6],
+  ["attach1", 306, 209.6, 581.4, 228], ["attach2", 306, 228, 581.4, 246.4], ["attach3", 306, 246.4, 581.4, 264.6], ["material", 34.9, 264.6, 306, 283.1], ["date", 306, 264.6, 581.4, 283.1], ["notes", 80.5, 683, 581.4, 730]];
+for (const [x, r] of Object.entries(SCAN_OPROWS)) for (let line = 0; line < 2; line++) for (let c = 0; c < 7; c++)
+  SCAN_BOXES.push([`op.${x}${line + 1}.${c}`, SCAN_COLS[c], r[line], SCAN_COLS[c + 1], r[line + 1]]);
+const SCAN_SKETCH = [40, 155, 300, 262];
+// Labels that appear once on the form, used to line the scan up with it: [word, x0, top].
+const SCAN_ANCHORS = [["layout", 36.1, 105.4], ["seconds", 311.5, 105.4], ["production", 468.8, 105.4], ["hour", 543.6, 105.4], ["sketch", 130.4, 142.1], ["spindle", 311.5, 142.1],
+  ["threading", 311.5, 175.3], ["approved", 311.5, 193.6], ["attachments", 311.5, 212.0], ["material", 36.1, 267.0], ["date", 311.5, 267.0], ["cams", 319.6, 285.4],
+  ["effective", 476.8, 285.4], ["location", 532.9, 285.4], ["block", 546.6, 297.5], ["notes", 36.1, 685.7], ["net", 449.2, 105.4], ["rev", 212.5, 123.8], ["job", 257.5, 123.8]];
+const scanKey = t => (t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function fitLine(pairs) { // least squares v = a*u + b
+  const n = pairs.length; if (n < 2) return null;
+  let su = 0, sv = 0, suu = 0, suv = 0; for (const [u, v] of pairs) { su += u; sv += v; suu += u * u; suv += u * v; }
+  const d = n * suu - su * su; if (Math.abs(d) < 1e-12) return null;
+  const a = (n * suv - su * sv) / d; return { a, b: (sv - a * su) / n };
+}
+/** words: [{text, x, y, w, h}] as fractions of the page. Returns { fields, sketch: [x0,y0,x1,y1] fractions or null, found }. */
+function scanToLayout(words) {
+  // 1. Match the printed labels and fit scan -> form (x and y each a straight-line map), dropping the worst match until it fits.
+  let matches = [];
+  for (const [k, tx, ty] of SCAN_ANCHORS) {
+    const cands = words.filter(w => scanKey(w.text) === k);
+    if (cands.length === 1 || (cands.length > 1 && ["rev", "job", "net", "date"].indexOf(k) < 0)) matches.push({ k, tx, ty, w: cands[0] });
+  }
+  let fx, fy;
+  for (let round = 0; round < 8; round++) {
+    fx = fitLine(matches.map(m => [m.w.x, m.tx])); fy = fitLine(matches.map(m => [m.w.y, m.ty]));
+    if (!fx || !fy) return { fields: {}, sketch: null, found: matches.length };
+    let worst = -1, worstErr = 0;
+    matches.forEach((m, i) => { const e = Math.hypot(fx.a * m.w.x + fx.b - m.tx, fy.a * m.w.y + fy.b - m.ty); if (e > worstErr) { worstErr = e; worst = i; } });
+    if (worstErr < 6 || matches.length <= 4) break;
+    matches.splice(worst, 1);
+  }
+  // Row letters A to E help line up the operations rows when Windows reads them.
+  for (const [t, x0, y0] of SCAN_PRINTED.filter(p => /^[A-E]$/.test(p[0]))) {
+    const c = words.filter(w => w.text.trim() === t && Math.abs(fx.a * w.x + fx.b - x0) < 20 && Math.abs(fy.a * w.y + fy.b - y0) < 30);
+    if (c.length === 1) matches.push({ k: t, tx: x0, ty: y0, w: c[0] });
+  }
+  // Up and down, the scan is lined up piece by piece between the labels found, so a page that's stretched unevenly
+  // (a copy of a copy) still lands in the right rows. Beyond the first and last label, the overall fit is used.
+  const knots = matches.map(m => [m.w.y, m.ty]).sort((a, b) => a[0] - b[0])
+    .filter((k, i, arr) => i === 0 || (k[0] - arr[i - 1][0] > 0.004 && k[1] > arr[i - 1][1]));
+  const mapY = y => {
+    if (knots.length < 2 || y <= knots[0][0] || y >= knots[knots.length - 1][0]) return fy.a * y + fy.b;
+    let i = 1; while (knots[i][0] < y) i++;
+    const [u0, v0] = knots[i - 1], [u1, v1] = knots[i];
+    return v0 + (v1 - v0) * (y - u0) / (u1 - u0);
+  };
+  const toForm = w => ({ x0: fx.a * w.x + fx.b, y0: mapY(w.y), x1: fx.a * (w.x + w.w) + fx.b, y1: mapY(w.y + w.h) });
+  // 2. Drop the printed words themselves.
+  const placed = words.map(w => { const r = toForm(w); return { text: w.text, ...r, cx: (r.x0 + r.x1) / 2, cy: (r.y0 + r.y1) / 2 }; })
+    .filter(p => p.cy > 100 && p.cy < 735)
+    .filter(p => /[a-z0-9]/i.test(p.text)) // bits of table lines read as | _ = -
+    .filter(p => !(p.text.length <= 2 && /^[a-z]+$/.test(p.text) && SCAN_COLS.some(c => Math.abs(p.x0 - c) < 4 || Math.abs(p.x1 - c) < 4))) // specks on a cell edge
+    .filter(p => !SCAN_PRINTED.some(([t, x0, y0, x1, y1]) => p.cx > x0 - 3 && p.cx < x1 + 3 && p.cy > y0 - 3 && p.cy < y1 + 3 && (scanKey(t) === scanKey(p.text) || scanKey(p.text).length <= 1)));
+  // 3. Each word goes to the box its middle sits in; words in a box are put back into lines, left to right.
+  const fields = {};
+  for (const [key, x0, y0, x1, y1] of SCAN_BOXES) {
+    const inside = placed.filter(p => p.cx >= x0 && p.cx < x1 && p.cy >= y0 && p.cy < y1);
+    if (!inside.length) continue;
+    inside.sort((a, b) => a.cy - b.cy);
+    const lines = [];
+    for (const p of inside) { const l = lines.find(l => Math.abs(l.cy - p.cy) < Math.max(4, (p.y1 - p.y0) * 0.6)); if (l) { l.words.push(p); l.cy = (l.cy + p.cy) / 2; } else lines.push({ cy: p.cy, words: [p] }); }
+    fields[key] = lines.map(l => l.words.sort((a, b) => a.x0 - b.x0).map(w => w.text).join(" ")).join(key === "notes" ? "\n" : " ").trim();
+    inside.forEach(p => p.used = true);
+  }
+  // 4. Where the sketch is on the scan, so it can be cut out.
+  const back = (x, y) => [(x - fx.b) / fx.a, (y - fy.b) / fy.a];
+  const [sx0, sy0] = back(SCAN_SKETCH[0], SCAN_SKETCH[1]), [sx1, sy1] = back(SCAN_SKETCH[2], SCAN_SKETCH[3]);
+  return { fields, sketch: [sx0, sy0, sx1, sy1], found: matches.length };
+}
+/* Clean Up: the page on screen becomes a picture, Windows reads it, and the words go into a clean layout to check side by side. */
+async function scanPicture() {
+  const V = S.viewer; if (!V) throw new Error("Nothing is open.");
+  const target = 2200; // pixels across: enough for small handwriting, inside what Windows' reader takes
+  let src, w, h;
+  if (V.kind === "image") {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => bad(new Error("Couldn't load the picture.")); i.src = V.url; });
+    const k = Math.min(1, 3000 / Math.max(img.naturalWidth, img.naturalHeight)) ;
+    w = Math.round(img.naturalWidth * k); h = Math.round(img.naturalHeight * k);
+    src = c => c.drawImage(img, 0, 0, w, h);
+  } else {
+    const pi = currentViewerPage();
+    const pg = V.pages[pi].pg, vp0 = pg.getViewport({ scale: 1, rotation: 0 });
+    const vp = pg.getViewport({ scale: target / vp0.width, rotation: 0 });
+    w = Math.round(vp.width); h = Math.round(vp.height);
+    const c0 = document.createElement("canvas"); c0.width = w; c0.height = h;
+    await pg.render({ canvasContext: c0.getContext("2d"), viewport: vp }).promise;
+    src = c => c.drawImage(c0, 0, 0);
+  }
+  // Turn it the way the viewer shows it (scans are often sideways).
+  const rot = ((V.rot % 360) + 360) % 360, side = rot % 180 !== 0;
+  const c = document.createElement("canvas"); c.width = side ? h : w; c.height = side ? w : h;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180); x.translate(-w / 2, -h / 2); src(x);
+  return c;
+}
+function currentViewerPage() {
+  const V = S.viewer, body = $("vwBody"); if (!V || !V.pages.length || !body) return 0;
+  const mid = body.scrollTop + body.clientHeight / 2; let best = 0;
+  body.querySelectorAll(".vw-page").forEach((p, i) => { if (p.offsetTop <= mid) best = i; });
+  return best;
+}
+function straighten(canvas, degrees) {
+  const c = document.createElement("canvas"); c.width = canvas.width; c.height = canvas.height;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2); x.rotate(-degrees * Math.PI / 180); x.translate(-c.width / 2, -c.height / 2); x.drawImage(canvas, 0, 0);
+  return c;
+}
+function readScan(canvas) {
+  return new Promise((ok, bad) => { S.scanWait = { ok, bad }; send({ type: "readScan", image: canvas.toDataURL("image/png") }); });
+}
+function cutSketch(canvas, r) {
+  const [x0, y0, x1, y1] = r.map((v, i) => Math.round(v * (i % 2 ? canvas.height : canvas.width)));
+  const w = x1 - x0, h = y1 - y0; if (w < 20 || h < 20) return "";
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d"); x.drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
+  // Only keep it if something is drawn there (more than a few dark specks).
+  const px = x.getImageData(0, 0, w, h).data; let dark = 0;
+  for (let i = 0; i < px.length; i += 16) if (px[i] + px[i + 1] + px[i + 2] < 300) dark++;
+  return dark / (px.length / 16) > 0.004 ? c.toDataURL("image/png") : "";
+}
+async function cleanUpScan() {
+  const V = S.viewer; if (!V) return;
+  if (!S.settings.layoutTemplate) { newLayoutIn(V.path ? V.path.replace(/\\[^\\]+$/, "") : "", ""); return; }
+  const busy = document.createElement("div"); busy.className = "scan-busy"; busy.innerHTML = `<div><span class="spin"></span><b>Cleaning up…</b><span id="scanStep">Reading the scan</span></div>`;
+  $("viewer").appendChild(busy);
+  try {
+    let canvas = await scanPicture();
+    let r = await readScan(canvas);
+    if (Math.abs(r.angle || 0) > 0.25 && Math.abs(r.angle) < 15) { $("scanStep").textContent = "Straightening it and reading again"; canvas = straighten(canvas, r.angle); r = await readScan(canvas); }
+    $("scanStep").textContent = "Filling in the clean layout";
+    const res = scanToLayout(r.words || []);
+    if (res.found < 4) throw new Error("This doesn't look like a Tool Set Up Sheet: Foreman couldn't find the form's labels on it. If it's sideways, turn it with the rotate buttons first.");
+    const fields = res.fields;
+    const folder = V.path ? V.path.replace(/\\[^\\]+$/, "") : "";
+    if (!fields.job) fields.job = jobFromName(V.name) || jobFromName(folder.split("\\").pop());
+    const base = V.name.replace(/\.[^.]+$/, "");
+    openLayout({ path: null, folder, name: base + " (clean).docx", fields, sketch: res.sketch ? cutSketch(canvas, res.sketch) : "",
+      compare: { image: canvas.toDataURL("image/jpeg", 0.85), scanPath: V.path, scanName: V.name, base } });
+  } catch (err) {
+    openSheet("Couldn't clean this up", `<div style="margin-top:12px;line-height:1.5">${esc(err && err.message || err)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`);
+    $("cancel").onclick = closeSheet;
+  } finally { busy.remove(); }
+}
 /* ---------- Configuration ---------- */
 // Configuration is split into four tabs so each page stays short. All the fields stay on the page
 // (just hidden), so Save and Test always see the whole set of settings.
@@ -1966,6 +2153,7 @@ function openJobItem(it) {
   else if (it.isFolder) send({ type: "openJobFile", path: it.path, name: it.name, where: it.where, isFolder: true });
   else send({ type: "viewFile", path: it.path, name: it.name, where: it.where });
 }
+const SPARKLE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
 const VIEW_ICONS = {
   minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>',
@@ -1996,6 +2184,7 @@ function openViewer(m) {
       <div class="vw-group"><button class="vw-btn" id="vwOut" title="Zoom out (−)">${VIEW_ICONS.minus}</button><button class="vw-zoom" id="vwZoom" title="Back to fit width (0)">100%</button><button class="vw-btn" id="vwIn" title="Zoom in (+)">${VIEW_ICONS.plus}</button></div>
       <button class="vw-btn" id="vwFit" title="Fit the whole page (F)">${VIEW_ICONS.fit}</button>
       <div class="vw-group"><button class="vw-btn" id="vwRotL" title="Rotate left (Shift+R)">${VIEW_ICONS.left}</button><button class="vw-btn" id="vwRotR" title="Rotate right (R)">${VIEW_ICONS.right}</button></div>
+      ${m.kind ? `<button class="btn" id="vwClean" title="Read this scanned layout into a clean one from the blank, then check them side by side">${SPARKLE_ICON}Clean Up</button>` : ""}
       <button class="btn" id="vwExt" title="Open in the program Windows normally uses">${VIEW_ICONS.ext}Open outside Foreman</button>
       <button class="vw-btn vw-close" id="vwClose" title="Close (Esc)">${VIEW_ICONS.close}</button>
     </div>
@@ -2003,6 +2192,7 @@ function openViewer(m) {
   document.body.appendChild(el);
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // so R, +, − and Esc reach the viewer
   $("vwClose").onclick = closeViewer;
+  if ($("vwClean")) $("vwClean").onclick = cleanUpScan;
   $("vwExt").onclick = () => send({ type: "openJobFile", path: m.path, name: m.name, where: m.where });
   $("vwIn").onclick = () => setZoom(V.zoom * 1.25);
   $("vwOut").onclick = () => setZoom(V.zoom / 1.25);
@@ -2253,6 +2443,7 @@ function demoHost(m) {
   else if (m.type === "chooseSketch") receive({ type: "sketchPicked", sketch: window.DEMO_SKETCH || "" });
   else if (m.type === "chooseLayoutTemplate") receive({ type: "layoutTemplatePicked", path: "J:\\Forms\\blank layout.doc" });
   else if (m.type === "createFolder") { const parent = m.parent || ""; const path = (parent || "J:\\Jobs") + "\\" + m.name; (window.DEMO_FS[parent] = window.DEMO_FS[parent] || []).unshift({ name: m.name, isFolder: true, path, modified: "Just now" }); window.DEMO_FS[path] = []; receive({ type: "folderCreated", path }); receive({ type: "entryChanged", toast: "Made the folder " + m.name }); }
+  else if (m.type === "readScan") setTimeout(() => receive({ type: "scanRead", words: window.DEMO_WORDS || [], angle: 0 }), 600);
   else if (m.type === "listDir") { const p = m.path || ""; setTimeout(() => receive(demoDir(p)), 120); }
   else if (m.type === "renameEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].map(e => e.path === m.path ? Object.assign({}, e, { name: m.name }) : e); receive({ type: "entryChanged", toast: "Renamed to " + m.name }); }
   else if (m.type === "deleteEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].filter(e => e.path !== m.path); receive({ type: "entryChanged", toast: "Deleted " + m.path.split("\\").pop() }); }

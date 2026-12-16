@@ -91,6 +91,7 @@ public sealed class MainForm : Form
         var ex = (long)Native.GetWindowLongPtr(Handle, GWL_EXSTYLE);
         Native.SetWindowLongPtr(Handle, GWL_EXSTYLE, (IntPtr)((ex & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW));
         Bounds = new Rectangle(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2, size.Width, size.Height);
+        WindowState = FormWindowState.Maximized; // opens filling the screen; un-maximizing returns to the centered size
         Visible = true;
         Activate();
     }
@@ -436,8 +437,29 @@ public sealed class MainForm : Form
                     Log.Info($"Layouts: saved {layoutPath}");
                     RecentFiles.Add(new RecentFile(name, Path.GetFileName(folderPath), false, layoutPath, DateTime.Now));
                     Post(new { type = "recent", recent = RecentForPage() });
-                    Post(new { type = "layoutSaved", path = layoutPath, name });
-                    Post(new { type = "entryChanged", toast = "Saved " + name });
+                    var replaced = false;
+                    if ((string?)m["replaceScan"] is { Length: > 0 } scan && File.Exists(scan) && JobFiles.IsInside(_settings.JobFolder, scan)
+                        && !string.Equals(Path.GetFullPath(scan), Path.GetFullPath(layoutPath), StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Clean Up's "Replace old layout": keep a copy of the scan, then take it out of the job folder.
+                        try
+                        {
+                            var backups = Path.Combine(Core.SettingsStore.DefaultFolder, "Layout backups");
+                            Directory.CreateDirectory(backups);
+                            await Task.Run(() => File.Copy(scan, Path.Combine(backups, $"{Path.GetFileNameWithoutExtension(scan)} {DateTime.Now:yyyy-MM-dd HHmmss}{Path.GetExtension(scan)}"), true));
+                            await Task.Run(() => JobFiles.Delete(_settings.JobFolder, scan));
+                            RecentFiles.Save(RecentFiles.Load().Where(r => !string.Equals(r.Path, scan, StringComparison.OrdinalIgnoreCase)).ToList());
+                            Log.Info($"Clean Up: replaced {scan} with {layoutPath}");
+                            replaced = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error($"Clean Up: saved {layoutPath} but couldn't remove {scan}", ex);
+                            Post(new { type = "toast", text = "Saved the clean layout, but couldn't remove the old scan: " + Friendly(ex) });
+                        }
+                    }
+                    Post(new { type = "layoutSaved", path = layoutPath, name, replaced });
+                    Post(new { type = "entryChanged", toast = replaced ? "Saved " + name + " and removed the old scan" : "Saved " + name });
                 }
                 catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
                 {
@@ -447,6 +469,26 @@ public sealed class MainForm : Form
                 {
                     Log.Error($"Layouts: couldn't save {name}", ex);
                     Post(new { type = "layoutProblem", text = "Couldn't save the layout: " + Friendly(ex) });
+                }
+                break;
+            }
+
+            case "readScan":
+            {
+                try
+                {
+                    var url = (string?)m["image"] ?? "";
+                    var comma = url.IndexOf(',');
+                    if (!url.StartsWith("data:image/") || comma < 0) throw new InvalidOperationException("No picture of the page came through.");
+                    var bytes = Convert.FromBase64String(url[(comma + 1)..]);
+                    var (words, angle, lang) = await ScanReader.ReadAsync(bytes);
+                    Log.Info($"Clean Up: read {words.Count} words ({lang}), page turned {angle:0.0}°");
+                    Post(new { type = "scanRead", words = words.Select(w => new { text = w.Text, x = w.X, y = w.Y, w = w.W, h = w.H, line = w.Line }), angle });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Clean Up: couldn't read the scan", ex);
+                    Post(new { type = "scanRead", error = Friendly(ex) });
                 }
                 break;
             }

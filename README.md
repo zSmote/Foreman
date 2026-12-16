@@ -32,6 +32,10 @@ Needs Windows 10 or 11 (64-bit). It uses the Edge WebView2 runtime that ships wi
   the blank under Configuration > Folders > Blank layout. A .doc blank is turned into .docx once by Word in the
   background (kept in `%APPDATA%\Foreman\layout-template.docx`); the blank itself is never changed. Before a layout is
   saved over, a copy goes to `%APPDATA%\Foreman\Layout backups`.
+- **Clean Up (viewer):** turns a scanned set-up sheet into a clean layout. Windows' own text reader (offline, built
+  into Windows 10/11) reads the page; Foreman lines it up with the blank form by its printed labels and puts each word
+  in its box, cuts out the sketch, then shows the scan and the new layout side by side to check and fix. "Save as new
+  layout" adds it to the job folder; "Replace old layout" saves it and removes the scan (a copy goes to Layout backups).
 - **Recent changes on Home:** when someone else saves the schedule, Foreman compares it with the last copy it saw
   and lists what changed and who saved it (from the workbook's "last saved by"). Kept in
   `%APPDATA%\Foreman\activity.json` and `schedule-snapshot.json`.
