@@ -498,6 +498,14 @@
   .jt-job.big { font-size: 22px; padding: 6px 14px; border-radius: 10px; color: var(--accent); }
   .jt-on { font-size: 12px; color: var(--green); font-weight: 600; }
   .jt-pic { width: 58px; padding-right: 0 !important; } .jt-pic .thumb { width: 40px; height: 40px; }
+  .jt-mark { display: inline-block; vertical-align: -2px; margin-left: 5px; color: inherit; opacity: .8; } .jt-mark svg { width: 13px; height: 13px; }
+  .out-pill { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px; border: 0; vertical-align: 1px; white-space: nowrap; }
+  td.is-out { text-decoration: line-through; text-decoration-color: rgba(229,72,77,.6); } td.is-out .out-pill { text-decoration: none; }
+  .out-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; } .out-banner > b { margin-right: 4px; }
+  .out-mach { font-weight: 400; opacity: .8; }
+  .row-tools { margin-top: 14px; } .row-tools-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .row-tools-h > svg { width: 16px; height: 16px; color: var(--accent); }
+  .row-tools-h .btn svg { width: 15px; height: 15px; }
+  .rt-row { gap: 12px; align-items: center; } .rt-row .thumb { width: 36px; height: 36px; flex: none; } .rt-row .v { flex: 1; } .rt-qty { width: 60px; text-align: right; font-size: 13px; }
   .jt-none { color: var(--secondary); padding: 8px 2px; }
   .jt-list tbody tr { cursor: pointer; }
   .sup-note { font-size: 12px; font-weight: 400; margin-top: 2px; }
@@ -2179,6 +2187,28 @@ function scheduleProblem() {
   return empty(S.scheduleError ? "Can't read the schedule" : "No schedule yet",
     esc(S.scheduleError || "Set the schedule folder and file on the Configuration tab."));
 }
+/* Who's out today, from the vacation calendar (read only). "Sam-vac" → Sam, "Casey-dr appt 10am" → Casey. "Shop closed" lines are skipped. */
+function outToday() {
+  const td = vacToday(S.vacation); if (!td) return [];
+  return td.lines.filter(l => vacKind(l.text) !== "closed").map(l => {
+    const m = l.text.match(/^\s*([A-Za-z][A-Za-z.' ]*?)\s*[-–:]\s*(.*)$/), name = (m ? m[1] : l.text.split(/\s+/)[0]).trim();
+    return { name, why: m ? m[2].trim() : "", text: l.text, kind: vacKind(l.text), tokens: name.toLowerCase().match(/[a-z]+/g) || [] };
+  }).filter(o => o.tokens.length);
+}
+/* The person out today that a schedule cell names, if any. First names must match; a last name or initial must match too when the calendar has one. */
+function outFor(cell, outs) {
+  const t = String(cell || "").toLowerCase().match(/[a-z]+/g); if (!t) return null;
+  return outs.find(o => o.tokens[0] === t[0] && o.tokens.slice(1).every(x => t.slice(1).some(c => c.startsWith(x) || x.startsWith(c)))) || null;
+}
+/* Columns on the schedule that hold people's names: the ones headed name, shift, operator or set up. */
+function nameCols(sc) { return sc.columns.map((c, i) => /name|shift|operator|set ?up man|setup man/i.test(c) && i !== sc.columns.indexOf(sc.jobColumn) ? i : -1).filter(i => i >= 0); }
+function outPill(o) { return `<span class="out-pill k-${o.kind}" title="${esc(o.text)} (from the vacation calendar)">OUT${o.why ? " · " + esc(o.why) : ""}</span>`; }
+function outBanner(sc, outs) {
+  if (!outs.length) return "";
+  const nc = nameCols(sc), on = new Map();
+  sc.rows.forEach(r => nc.forEach(ci => { const o = outFor(r[ci], outs); if (o) (on.get(o) || on.set(o, []).get(o)).push(r[0]); }));
+  return `<div class="out-banner"><b>Out today</b>${outs.map(o => `<span class="vac-chip k-${o.kind}" title="${esc(o.text)}">${esc(o.text)}${on.get(o) ? ` <span class="out-mach">· on ${on.get(o).map(m => esc(String(m).replace(/[()\-\s]/g, ""))).join(", ")}</span>` : ""}</span>`).join("")}</div>`;
+}
 function renderScheduleTable() {
   const sc = S.schedule;
   if (!sc) { $("content").innerHTML = scheduleProblem(); return; }
@@ -2187,10 +2217,15 @@ function renderScheduleTable() {
   $("subtitle").innerHTML = `${esc(sc.fileName)} &middot; ${esc(sc.sheetName)} &middot; ${q ? `${rows.length} of ` : ""}${sc.rows.length} rows &middot; File saved ${esc(sc.fileLastWrite)}`;
   const jc = sc.columns.indexOf(sc.jobColumn), sc2 = sc.looks ? -1 : statusCol(sc);
   if (S.schedEdit) return renderScheduleEditor(sc, rows, jc);
-  $("content").innerHTML = schedBar(sc) + `<div class="sched-zoom" id="schedZoom"><table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
+  // Extras on top of the shop's cells: a wrench on jobs with saved tooling, and OUT on people the vacation calendar has out today.
+  const outs = outToday(), nc = new Set(nameCols(sc));
+  const extra = (v, ci) => ci === jc && v && jtFind(v) >= 0 ? `<span class="jt-mark" title="Tooling saved for this job">${WRENCH_ICON}</span>`
+    : nc.has(ci) && outs.length ? (o => o ? outPill(o) : "")(outFor(v, outs)) : "";
+  const outCls = (v, ci) => nc.has(ci) && outs.length && outFor(v, outs) ? " is-out" : "";
+  $("content").innerHTML = outBanner(sc, outs) + schedBar(sc) + `<div class="sched-zoom" id="schedZoom"><table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
     ${rows.map(({ r, i }) => `<tr data-i="${i}">${r.map((v, ci) => sc.looks
-      ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}</td>`
-      : `<td class="${ci === jc ? "strong" : ""}">${ci === sc2 ? statusPill(v) : esc(v)}</td>`).join("")}</tr>`).join("")}
+      ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}${outCls(v, ci)}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}${extra(v, ci)}</td>`
+      : `<td class="${ci === jc ? "strong" : ""}${outCls(v, ci)}">${ci === sc2 ? statusPill(v) : esc(v)}${extra(v, ci)}</td>`).join("")}</tr>`).join("")}
     </tbody></table>${q ? "" : footerHtml(sc)}</div>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
   $("content").querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => showRow(sc.rows[+tr.dataset.i]));
   bindSchedZoom();
@@ -2397,9 +2432,22 @@ function statusPill(v) {
   return `<span class="pill ${cls}">${esc(v)}</span>`;
 }
 function showRow(r) {
-  const sc = S.schedule;
-  openSheet(`Job ${esc(r[sc.columns.indexOf(sc.jobColumn)] ?? "")}`, `<div style="margin-top:12px">${rowGroup(sc.columns, r)}</div>`,
+  const sc = S.schedule, job = String(r[sc.columns.indexOf(sc.jobColumn)] ?? "").trim(), ji = job ? jtFind(job) : -1, jt = ji >= 0 ? S.jobTooling[ji] : null;
+  const outs = outToday(), who = nameCols(sc).map(ci => outFor(r[ci], outs)).filter(Boolean);
+  const tools = jt ? jt.tools || [] : [];
+  const toolHtml = !job ? "" : `<div class="row-tools"><div class="row-tools-h">${WRENCH_ICON}<b>Tooling for job ${esc(job)}</b><span class="grow"></span>
+      ${jt ? `${tools.some(t => t.partNumber) ? `<button class="btn" id="rtCopy">${COPY_ICON}Copy all part #s</button>` : ""}<button class="btn" id="rtOpen">Open in ${esc(navLabel("jobtools"))}</button>` : `<button class="btn" id="rtStart">${PLUS_ICON}Start job ${esc(job)}</button>`}</div>
+    ${tools.length ? `<div class="group">${tools.map(t => `<div class="row rt-row">${thumb(t, "thumb")}<span class="v"><b>${esc(t.name)}</b>${t.notes ? `<div class="muted" style="font-size:12px">${esc(t.notes)}</div>` : ""}</span>
+        ${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}<span class="muted rt-qty">${t.qty ? "Qty " + esc(t.qty) : ""}</span></div>`).join("")}</div>`
+      : `<div class="muted" style="font-size:13px;padding:2px 2px 4px">${jt ? "No tools saved on this job yet." : "No tooling saved for this job yet."}</div>`}</div>`;
+  openSheet(`Job ${esc(job)}`, `${who.length ? `<div class="out-banner" style="margin:12px 0 0">${who.map(o => `<span class="vac-chip k-${o.kind}">${esc(o.text)}</span>`).join("")}<span class="muted">from the vacation calendar</span></div>` : ""}
+    ${toolHtml}<div style="margin-top:12px">${rowGroup(sc.columns, r)}</div>`,
     `<span class="grow"></span><button class="btn" id="lookupBtn">Show prints and layouts</button><button class="btn primary" id="cancel">Done</button>`);
+  $("sheet").classList.add("wide");
+  if ($("rtCopy")) $("rtCopy").onclick = () => { const lines = tools.filter(t => t.partNumber).map(t => t.qty ? `${t.partNumber}\t${t.qty}` : t.partNumber);
+    send({ type: "copyText", text: lines.join("\r\n"), toast: `Copied ${lines.length} part number${lines.length === 1 ? "" : "s"} for job ${job}` }); if (!host) toast(`Copied ${lines.length} part numbers for job ${job}`); };
+  if ($("rtOpen")) $("rtOpen").onclick = () => { closeSheet(); S.jtQuery = jt.job; go("jobtools"); };
+  if ($("rtStart")) $("rtStart").onclick = () => { closeSheet(); S.jtQuery = job; go("jobtools"); setTimeout(() => editJob(null, job), 50); };
   $("cancel").onclick = closeSheet;
   $("lookupBtn").onclick = () => { closeSheet(); S.lookupQuery = r[sc.columns.indexOf(sc.jobColumn)] || ""; S.view = "lookup"; render(); };
 }
