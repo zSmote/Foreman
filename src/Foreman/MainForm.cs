@@ -214,6 +214,11 @@ public sealed class MainForm : Form
                 break;
             }
 
+            case "pageLog":
+                var pageText = "Page: " + ((string?)m["text"] ?? "");
+                if ((string?)m["level"] == "error") Log.Error(pageText); else Log.Warn(pageText);
+                break;
+
             case "catSearch":
             {
                 // One search of the MSC list. It runs off the window's thread, so the window never waits on it.
@@ -239,6 +244,7 @@ public sealed class MainForm : Form
             }
 
             case "importTools":
+                // (A catalog-sized import still works; Tooling offers to trim it, and only draws 200 rows at a time.)
             {
                 using var dlg = new OpenFileDialog { Title = "Choose a list of drill bits and taps", Filter = "CSV lists|*.csv;*.txt|All files|*.*" };
                 if (dlg.ShowDialog(this) != DialogResult.OK) break;

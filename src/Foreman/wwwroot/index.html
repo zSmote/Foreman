@@ -476,6 +476,9 @@ const CHEVRON_ICON = '<svg class="go" viewBox="0 0 24 24" fill="none" stroke="cu
 const S = { view: "home", settings: {}, parts: [], schedule: null, scheduleError: null, files: [], sheets: [], columns: [],
             partsQuery: "", tools: [], toolsQuery: "", toolsKind: "", cat: null, web: null, schedEdit: false, schedEdits: {}, schedNew: [], schedSaving: false, webShown: false, scheduleQuery: "", lookupQuery: "", lookupPick: 0 };
 
+// Page errors and slow screens go into Foreman's log (Configuration > Log), so a freeze leaves a trace.
+window.addEventListener("error", e => { try { send({ type: "pageLog", level: "error", text: `${e.message} (line ${e.lineno})` }); } catch (x) {} });
+function timed(label, fn) { const t0 = performance.now(); fn(); const ms = performance.now() - t0; if (ms > 300) send({ type: "pageLog", level: "warn", text: `${label} took ${Math.round(ms)} ms` }); }
 function send(msg) { if (host) host.postMessage(msg); else demoHost(msg); }
 if (host) host.addEventListener("message", e => receive(e.data));
 
@@ -611,7 +614,7 @@ function render() {
     : `<span class="dot ${S.scheduleError ? "err" : ""}"></span>${S.scheduleError ? "Schedule not found" : "Schedule not set"}`;
   $("content").className = "content";
   if (S.webShown && (!S.web || S.view !== S.web.from)) { S.webShown = false; send({ type: "webHide" }); }
-  ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, lookup: renderLookup, config: renderConfig })[S.view]();
+  timed(`Drawing ${S.view} (${S.tools.length} tooling items)`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, lookup: renderLookup, config: renderConfig })[S.view]);
 }
 
 function head(title, subtitle, toolbarHtml) {
@@ -914,6 +917,9 @@ function renderToolsBody() {
   }
   const list = all.filter(({ t }) => (!S.toolsKind || kindClass(t.kind) === kindClass(S.toolsKind))
     && (!q || [t.size, t.description, t.mscNumber, t.brand, t.kind].some(v => has(v, q))));
+  // Draw at most a couple hundred rows; a huge list (say, a whole catalog imported) would freeze the window.
+  if (S.toolsShowFor !== q + "|" + S.toolsKind) { S.toolsShowFor = q + "|" + S.toolsKind; S.toolsShow = 200; }
+  const shownList = list.slice(0, S.toolsShow);
   const onList = all.filter(({ t }) => t.onOrderList > 0);
   const low = all.filter(({ t }) => isLow(t) && !(t.onOrderList > 0));
   const top = all.filter(({ t }) => t.timesOrdered > 0).sort((a, b) => b.t.timesOrdered - a.t.timesOrdered).slice(0, 4);
@@ -929,16 +935,20 @@ function renderToolsBody() {
       <div class="tile-num"><span class="kind ${kindClass(t.kind)}" style="margin-right:6px">${esc(t.kind)}</span>${esc(t.size)}</div><div class="tile-desc">${esc(t.description) || "&nbsp;"}</div>
       <div class="tile-meta"><span class="pill blue">${t.timesOrdered}× ordered</span>${t.mscNumber ? `<span class="muted">MSC ${esc(t.mscNumber)}</span>` : ""}</div></div></div>`).join("")}</div>` : "";
 
-  $("content").innerHTML = wrap(browsing ? orderCard + catalogSection(q) : orderCard + lowBanner + tiles + (tiles ? `<div class="card-head"><h2>All tooling</h2></div>` : q.length >= 2 && list.length ? `<div class="card-head"><h2>My tooling</h2></div>` : "") + (list.length
+  const keepCount = S.tools.filter(t => t.timesOrdered > 0 || t.onOrderList > 0).length;
+  const bigBanner = S.tools.length > 1500 ? `<div class="low-banner"><span><b>Your tooling list has ${S.tools.length.toLocaleString()} items.</b> It looks like a whole catalog was imported. The MSC catalog is already built in below, so your list only needs what you actually use.</span><span class="grow"></span><button class="btn primary" id="bigClean">Clean up…</button></div>` : "";
+  $("content").innerHTML = wrap(browsing ? orderCard + catalogSection(q) : bigBanner + orderCard + lowBanner + tiles + (tiles ? `<div class="card-head"><h2>All tooling</h2></div>` : q.length >= 2 && list.length ? `<div class="card-head"><h2>My tooling</h2></div>` : "") + (list.length
     ? `<table class="parts"><thead><tr><th>Type</th><th>Size</th><th>Description</th><th>MSC #</th><th>Brand</th><th></th></tr></thead><tbody>
-      ${list.map(({ t, i }) => `<tr data-ti="${i}"><td><span class="kind ${kindClass(t.kind)}">${esc(t.kind)}</span></td><td class="strong">${esc(t.size)}</td><td>${esc(t.description)}</td>
+      ${shownList.map(({ t, i }) => `<tr data-ti="${i}"><td><span class="kind ${kindClass(t.kind)}">${esc(t.kind)}</span></td><td class="strong">${esc(t.size)}</td><td>${esc(t.description)}</td>
         <td class="muted">${esc(t.mscNumber)}</td><td class="muted">${esc(t.brand)}</td>
         <td style="text-align:right"><button class="addbtn ${t.onOrderList ? "on" : ""}" data-add="${i}">${t.onOrderList ? `✓ ${t.onOrderList} on list` : PLUS_ICON + "Order"}</button></td></tr>`).join("")}
-      </tbody></table>`
+      </tbody></table>${list.length > shownList.length ? `<div style="text-align:center;margin:14px 0 24px"><button class="btn" id="toolsMore">Show more</button> <span class="muted" style="margin-left:8px">Showing ${shownList.length.toLocaleString()} of ${list.length.toLocaleString()}. Search to narrow it down.</span></div>` : ""}`
     : `<div class="card-head"><h2>My tooling</h2><span class="muted">None of your items match “${esc(q)}”.</span><span class="grow"></span><button class="btn" id="mscFor">${GLOBE_ICON}Search MSC's site</button></div>`) + catalogSection(q));
   bindCatalog(q);
 
   const tools = () => S.tools.map(t => ({ ...t }));
+  if ($("toolsMore")) $("toolsMore").onclick = () => { S.toolsShow += 200; const y = $("content").scrollTop; renderToolsBody(); $("content").scrollTop = y; };
+  if ($("bigClean")) $("bigClean").onclick = cleanUpTools;
   $("content").querySelectorAll("[data-ti]").forEach(r => r.onclick = () => editTool(+r.dataset.ti));
   $("content").querySelectorAll("[data-add]").forEach(b => b.onclick = e => {
     e.stopPropagation(); const ts = tools(), t = ts[+b.dataset.add];
@@ -960,6 +970,16 @@ function renderToolsBody() {
     saveTools(ts, `Logged ${onList.length} item${onList.length === 1 ? "" : "s"} as ordered`);
   };
   if ($("mscFor")) $("mscFor").onclick = () => openMsc(q);
+}
+// Trims a huge imported list down to the items that were ever ordered or are on the order list.
+function cleanUpTools() {
+  const keep = S.tools.filter(t => t.timesOrdered > 0 || t.onOrderList > 0);
+  openSheet("Clean up your tooling list",
+    `<div style="margin-top:12px;line-height:1.55">Keep the <b>${keep.length.toLocaleString()}</b> item${keep.length === 1 ? "" : "s"} you've ordered or put on the order list, and remove the other <b>${(S.tools.length - keep.length).toLocaleString()}</b>.<br><br>
+      Removed items are still in the MSC catalog search, and you can add any of them back with one click. Foreman also keeps the previous list as a backup file (tooling.json.bak).</div>`,
+    `<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="doClean">Remove ${(S.tools.length - keep.length).toLocaleString()} items</button>`);
+  $("cancel").onclick = closeSheet;
+  $("doClean").onclick = () => { closeSheet(); saveTools(keep.map(t => ({ ...t })), `Kept ${keep.length.toLocaleString()} items`); };
 }
 function editTool(index) {
   const t = index === null ? { kind: S.toolsKind || "Drill" } : S.tools[index];
@@ -1660,6 +1680,7 @@ function demoHost(m) {
   else if (m.type === "saveNavOrder" || m.type === "saveTheme") { }
   else if (m.type === "saveTools") { S.tools = m.tools; if (m.toast) toast(m.toast); }
   else if (m.type === "mscPreview") setTimeout(() => receive(Object.assign({ type: "mscPreview", item: m.item }, window.DEMO_PREVIEW || { ok: false, reason: "Preview only works in the Windows app." })), 600);
+  else if (m.type === "pageLog") console.log(m.level, m.text);
   else if (m.type === "catSearch") setTimeout(() => receive(demoCatSearch(m)), 30);
   else if (m.type === "copyText") toast(m.toast);
   else if (m.type === "saveSchedule") setTimeout(() => receive({ type: "scheduleSaved", cells: m.edits.length, rows: m.newRows.length }), 500);
