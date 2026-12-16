@@ -35,6 +35,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="wwwroot\index.html" LogicalName="Foreman.index.html" />
+    <!-- PDF.js (Mozilla, Apache-2.0) for the built-in print viewer, served to the page from memory. -->
+    <EmbeddedResource Include="wwwroot\pdfjs\*" LogicalName="Foreman.pdfjs.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Data\davenport-catalog.csv" LogicalName="Foreman.davenport-catalog.csv" />
     <EmbeddedResource Include="Data\msc-catalog.tsv.gz" LogicalName="Foreman.msc-catalog.tsv.gz" />
   </ItemGroup>

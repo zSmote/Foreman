@@ -20,6 +20,7 @@ public sealed class MainForm : Form
     private readonly DavenportPictures _davenport = new();
     private BrowserFetcher? _browserFetcher;
     private ProductPreview? _preview;
+    private readonly FileServer _files = new();
     // Loaded in the background as Foreman starts; searches wait for it only if they come in the first moment.
     private readonly Task<MscCatalog> _catalog = Task.Run(MscCatalog.LoadEmbedded);
     private WebSearchPanel? _webSearch;
@@ -86,6 +87,8 @@ public sealed class MainForm : Form
                 Post(new { type = "toast", text = ex.Message + " (details in Configuration > Log)" });
             }
         };
+
+        _files.Attach(core);
 
         using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.index.html")!;
         using var reader = new StreamReader(stream);
@@ -197,6 +200,27 @@ public sealed class MainForm : Form
                 else
                     Post(new { type = "toast", text = "That file isn't there anymore." });
                 break;
+
+            case "viewFile":
+            {
+                // Show a print or picture in Foreman's own viewer. Other file types, and folders, open the usual way.
+                var path = (string?)m["path"] ?? "";
+                if (!JobFiles.IsInside(_settings.JobFolder, path) || !File.Exists(path))
+                {
+                    Post(new { type = "toast", text = "That file isn't there anymore." });
+                    break;
+                }
+                RecentFiles.Add(new RecentFile((string?)m["name"] ?? Path.GetFileName(path), (string?)m["where"] ?? "", false, path, DateTime.Now));
+                Post(new { type = "recent", recent = RecentForPage() });
+                var kind = FileServer.KindOf(path);
+                if (kind.Length == 0)
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+                    break;
+                }
+                Post(new { type = "viewerOpen", url = _files.Register(path), kind, name = Path.GetFileName(path), where = (string?)m["where"] ?? "", path });
+                break;
+            }
 
             case "choosePicture":
                 ChoosePicture();
