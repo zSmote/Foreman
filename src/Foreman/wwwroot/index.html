@@ -263,7 +263,7 @@
   table.xl.editing td[contenteditable]:focus { box-shadow: inset 0 0 0 3px white, inset 0 0 0 5px var(--accent); }
   .key { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
   /* Schedule: zebra rows, light column lines and a firmer heading so rows and columns are easy to follow. */
-  table.sched { border: 1px solid rgba(0,0,0,.1); border-radius: 12px; overflow: hidden; }
+  table.sched { border: 1px solid rgba(0,0,0,.1); border-radius: 12px; overflow: clip; }
   table.sched thead th { border-bottom: 2px solid rgba(var(--accent-rgb), .55); color: var(--text); }
   table.sched th + th, table.sched td + td { border-left: 1px solid rgba(0,0,0,.09); }
   table.sched tbody td { border-bottom: 1px solid rgba(0,0,0,.085); }
@@ -275,6 +275,7 @@
   /* Schedule, Excel style: the color key over its columns, filled cells, the notes as bars underneath */
   table.sched thead { position: sticky; top: 0; z-index: 3; }
   table.sched thead th { position: static; }
+  table.sched thead tr:not(.xk-row) th { background-color: #fbf9f4; }
   table.sched tr.xk-row th { padding: 7px 8px; font-size: 11px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; text-align: center; white-space: nowrap; border-bottom: 0; border-left-color: rgba(255,255,255,.6); }
   table.sched tr.xk-row th.xk-title { text-align: left; }
   table.sched tr.xk-row th.xk-gap { background: rgba(255,255,255,.94); }
@@ -514,7 +515,7 @@
     border: 1px solid rgba(255,255,255,.7) !important;
     box-shadow: 0 8px 30px rgba(60,40,10,.08), inset 0 1px 0 rgba(255,255,255,.8);
   }
-  body.glass table.parts, body.glass table.xl { border-radius: 14px; overflow: hidden; }
+  body.glass table.parts, body.glass table.xl { border-radius: 14px; overflow: clip; }
   /* Long lists and the filter panel skip the live blur: blurring hundreds of rows while scrolling is slow
      on office PCs. A slightly whiter fill looks the same. */
   body.glass table.parts, body.glass table.xl, body.glass .empty { backdrop-filter: none; background: rgba(255,255,255,.7) !important; }
