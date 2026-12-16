@@ -100,7 +100,9 @@ public static class ScheduleReader
         if (first is null) throw new InvalidOperationException("The schedule file has no worksheets.");
         var sheet = match ?? first;
 
-        int headerRow = Math.Max(1, settings.HeaderRow);
+        // Row 1 is the default. Many shop sheets put a title and a color key above the real headings, so when the
+        // setting is left at 1, Foreman looks for the row that reads most like headings.
+        int headerRow = settings.HeaderRow > 1 ? settings.HeaderRow : DetectHeaderRow(sheet);
         var table = Shape(sheet, headerRow, out var rowNumbers);
         var looks = CellLooks.Read(bytes, path, sheet.TableName);
         var footer = SplitFooter(table, rowNumbers, looks);
@@ -183,6 +185,23 @@ public static class ScheduleReader
         return CellText(value);
     }
 
+    /// <summary>The headings row: among the first 10 rows, the one with the most text labels (not numbers), with data under it.</summary>
+    internal static int DetectHeaderRow(DataTable sheet)
+    {
+        int best = 1, bestCount = -1;
+        for (int r = 0; r < Math.Min(10, sheet.Rows.Count - 1); r++)
+        {
+            int labels = 0;
+            for (int c = 0; c < sheet.Columns.Count; c++)
+            {
+                var t = CellText(sheet.Rows[r][c]);
+                if (t.Length > 0 && !double.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out _)) labels++;
+            }
+            if (labels > bestCount + 1) { best = r + 1; bestCount = labels; } // needs clearly more labels to move down
+        }
+        return best;
+    }
+
     /// <summary>
     /// Colored cells with text above the heading row: the title ("NEW JOBS SCHEDULE - FOR REFERENCE ONLY") and what the
     /// colors mean ("HOT JOB! (1ST PRIORITY)"), with the column each one sits over, so they can be drawn like in Excel.
@@ -203,14 +222,14 @@ public static class ScheduleReader
     }
 
     /// <summary>
-    /// Rows at the bottom that don't belong to a machine (no number in the first column, and nothing below them does
-    /// either) are the sheet's notes. They come off the table and are returned as footer lines.
+    /// Rows at the bottom that don't belong to a machine (no machine number in the first column, and nothing below them
+    /// has one either) are the sheet's notes. They come off the table and are returned as footer lines.
     /// </summary>
     private static IReadOnlyList<FooterLine> SplitFooter(DataTable table, List<int> rowNumbers, CellLooks? looks)
     {
         if (table.Columns.Count == 0) return Array.Empty<FooterLine>();
         int first = table.Rows.Count;
-        while (first > 0 && string.IsNullOrWhiteSpace(table.Rows[first - 1][0] as string)) first--;
+        while (first > 0 && !LooksLikeMachine(table.Rows[first - 1][0] as string)) first--;
         if (first == table.Rows.Count || first == 0) return Array.Empty<FooterLine>();
         var lines = new List<FooterLine>();
         for (int i = first; i < table.Rows.Count; i++)
@@ -227,6 +246,10 @@ public static class ScheduleReader
         for (int i = table.Rows.Count - 1; i >= first; i--) { table.Rows.RemoveAt(i); rowNumbers.RemoveAt(i); }
         return lines;
     }
+
+    /// <summary>A machine number in the first column: 13, (14), -32, 21a.</summary>
+    private static bool LooksLikeMachine(string? text) =>
+        Regex.IsMatch((text ?? "").Trim(), @"^[(\-]?\s*\d{1,4}\s*[a-zA-Z]?\s*\)?$");
 
     /// <summary>Turns a raw sheet into a table of text, using the given row as headings.</summary>
     internal static DataTable Shape(DataTable sheet, int headerRow) => Shape(sheet, headerRow, out _);
