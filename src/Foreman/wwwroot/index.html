@@ -1235,12 +1235,14 @@ function renderCharts() {
   const body = () => tab === "tap" ? tapChartsHtml((S.chartQuery || "").trim(), false) : tab === "drill" ? drillChartHtml((S.chartQuery || "").trim(), false) : speedsHtml(false);
   $("content").innerHTML = (tab === "speeds" ? "" : `<div class="chart-top">
       ${tab === "tap" ? `<div class="seg">${[["all", "All"], ["inch", "Inch"], ["metric", "Metric"], ["pipe", "Pipe"]].map(([k, t]) => `<button data-cfam="${k}" class="${(S.chartFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
+      ${tab === "drill" ? `<div class="seg">${[["all", "All"], ["Fraction", "Fraction"], ["Number", "Number"], ["Letter", "Letter"], ["Metric", "Metric"]].map(([k, t]) => `<button data-dfam="${k}" class="${(S.drillFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
       <span class="muted chart-note">${tab === "tap" ? "Cut taps at about 75% thread. Form taps at about 65%; when the closest drill is off, Form ideal is the size to aim for." : "Type a decimal to jump to the closest drills."}</span></div>`) +
     `<div id="chartBody">${body()}</div>`;
   if (tab === "speeds") bindSpeeds();
   else bindSearch("chartSearch", "chartQuery", () => { $("chartBody").innerHTML = body(); chartCols($("chartBody")); scrollToHit(); });
   $("chartBack").onclick = () => { S.chartTab = ""; renderCharts(); animateIn(); };
   $("content").querySelectorAll("[data-cfam]").forEach(b => b.onclick = () => { S.chartFam = b.dataset.cfam; renderCharts(); });
+  $("content").querySelectorAll("[data-dfam]").forEach(b => b.onclick = () => { S.drillFam = b.dataset.dfam; renderCharts(); });
   $("chartPrint").onclick = printChart;
   chartCols($("chartBody"));
   scrollToHit();
@@ -1321,17 +1323,19 @@ function drillQuery(q) {
   return null;
 }
 function drillChartHtml(q, print) {
-  const target = drillQuery(q);
-  let list = DRILLS;
+  const target = drillQuery(q), fam = S.drillFam || "all";
+  // The buttons above the chart show one kind of drill (fraction, number, letter or metric) or all of them.
+  const base = fam === "all" ? DRILLS : DRILLS.filter(d => d.kind === fam);
+  let list = base;
   // Near a searched size, show the drills on each side of it.
   let near = new Set();
-  if (target != null) {
-    const sorted = DRILLS.map((d, i) => [Math.abs(d.in - target), i]).sort((a, b) => a[0] - b[0]);
-    sorted.slice(0, 1).forEach(([, i]) => near.add(i));
-    if (print) { const lo = Math.max(0, sorted[0][1] - 12); list = DRILLS.slice(lo, lo + 25); }
+  if (target != null && base.length) {
+    const sorted = base.map((d, i) => [Math.abs(d.in - target), i]).sort((a, b) => a[0] - b[0]);
+    near.add(base[sorted[0][1]]);
+    if (print) { const lo = Math.max(0, sorted[0][1] - 12); list = base.slice(lo, lo + 25); }
   }
   return `<table class="sched chart"><thead><tr><th>Drill</th><th>Kind</th><th>Inch</th><th>mm</th>${target != null ? "<th>Difference</th>" : ""}</tr></thead><tbody>
-    ${list.map(d => { const i = DRILLS.indexOf(d); return `<tr class="${near.has(i) ? "hit" : ""} k-${d.kind.toLowerCase()}"><td class="strong">${esc(d.name)}</td><td>${d.kind}</td><td>${in4(d.in)}</td><td>${d.mm.toFixed(3)}</td>
+    ${list.map(d => { return `<tr class="${near.has(d) ? "hit" : ""} k-${d.kind.toLowerCase()}"><td class="strong">${esc(d.name)}</td><td>${d.kind}</td><td>${in4(d.in)}</td><td>${d.mm.toFixed(3)}</td>
       ${target != null ? `<td class="muted">${d.in - target >= 0 ? "+" : "−"}${in4(Math.abs(d.in - target))}</td>` : ""}</tr>`; }).join("")}</tbody></table>`;
 }
 // Charts opens to big tiles, like Tooling. Each tile is one chart.
