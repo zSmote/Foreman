@@ -112,6 +112,8 @@ public sealed class CycleOptions
 {
     /// <summary>The feed gear chart from the shop's machines: each gear set and the seconds per piece it gives.</summary>
     public List<FeedGear> Gears { get; set; } = new();
+    /// <summary>The spindle gear chart: each gear set and the spindle RPM it gives.</summary>
+    public List<SpindleGear> SpindleGears { get; set; } = new();
     /// <summary>Percent of the gross rate the shop expects to make, for Net Production per Hour. 100 means no allowance.</summary>
     public int Efficiency { get; set; } = 100;
 }
@@ -121,6 +123,13 @@ public sealed class FeedGear
 {
     public string Label { get; set; } = "";
     public double Seconds { get; set; }
+}
+
+/// <summary>One line of the spindle gear chart.</summary>
+public sealed class SpindleGear
+{
+    public string Label { get; set; } = "";
+    public double Rpm { get; set; }
 }
 
 /// <summary>One tile on the Tooling page.</summary>
