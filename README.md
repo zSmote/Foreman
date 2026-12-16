@@ -27,6 +27,11 @@ Needs Windows 10 or 11 (64-bit). It uses the Edge WebView2 runtime that ships wi
   someone has the workbook open in Excel, does all its work on the copy, and only holds the file for the moment it
   writes. If someone saved in the meantime it starts over from their version. It watches the folder, so their saves
   show up in Foreman within a couple of seconds.
+- **Layouts:** "New layout" (in a job's folder, or on a search result) fills in the shop's Tool Set Up Sheet inside
+  Foreman and saves it as a Word file in that job's folder. Clicking a saved layout opens it in the same editor. Pick
+  the blank under Configuration > Folders > Blank layout. A .doc blank is turned into .docx once by Word in the
+  background (kept in `%APPDATA%\Foreman\layout-template.docx`); the blank itself is never changed. Before a layout is
+  saved over, a copy goes to `%APPDATA%\Foreman\Layout backups`.
 - **Recent changes on Home:** when someone else saves the schedule, Foreman compares it with the last copy it saw
   and lists what changed and who saved it (from the workbook's "last saved by"). Kept in
   `%APPDATA%\Foreman\activity.json` and `schedule-snapshot.json`.

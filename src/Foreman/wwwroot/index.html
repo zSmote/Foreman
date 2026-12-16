@@ -427,6 +427,9 @@
   #printArea { display: none; }
   @media print {
     @page { size: landscape; margin: 0.3in; }
+    @page portrait { size: portrait; margin: 0.35in; }
+    #printArea.portrait { page: portrait; }
+    #printArea .lf-paper { font-size: 10.5px; }
     html, body { background: white !important; height: auto !important; overflow: visible !important; }
     body > *:not(#printArea) { display: none !important; }
     #printArea { display: block; color: black; font-size: 9pt; }
@@ -447,6 +450,36 @@
     #printArea .xl-foot { margin-top: 6px; gap: 2px; }
     #printArea .xl-foot .xf { padding: 3px 6px; font-size: 8.5pt; border-radius: 0; color: black; }
   }
+  /* Layout editor: the set-up sheet as paper */
+  .layout-ed { background: #e9e7e2; }
+  .lf-body { cursor: default; padding: 28px 24px 60px; }
+  .lf-name { font: inherit; font-weight: 700; font-size: 14px; border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 2px 6px; margin-left: -7px; max-width: 520px; }
+  .lf-name:hover { border-color: rgba(0,0,0,.12); } .lf-name:focus { border-color: var(--accent); background: white; outline: none; }
+  .lf-paper { width: 8.5in; max-width: 100%; flex: none; background: white; color: #111; padding: .45in .5in .5in; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: Arial, Helvetica, sans-serif; font-size: 12px; }
+  .lf-top { border: 2px solid #111; box-shadow: 4px 4px 0 #111; padding: 6px 12px; margin-bottom: 18px; text-align: center; }
+  .lf-top b { font-size: 17px; letter-spacing: .01em; } .lf-top div { display: flex; justify-content: center; gap: 40px; font-weight: 700; font-size: 14px; margin-top: 2px; }
+  table.lf { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; }
+  table.lf + table.lf { border-top: 0; }
+  .lf-paper table.lf td, .lf-paper table.lf th { border: 1px solid #222 !important; padding: 2px 4px; vertical-align: top; height: 22px; max-width: none; white-space: normal; overflow: visible; background: transparent !important; }
+  .lf-l { font-weight: 700; font-size: 11.5px; white-space: nowrap; margin-right: 4px; } .lf-center { display: block; text-align: center; }
+  .lf input, .lf textarea { font: inherit; font-size: 12.5px; color: #0b3d91; border: 0; background: transparent; width: 100%; padding: 2px 3px; border-radius: 3px; outline: none; }
+  .lf input:hover, .lf textarea:hover { background: #f3f6fb; } .lf input:focus, .lf textarea:focus { background: #e8f0fe; }
+  .lf textarea { resize: vertical; min-height: 44px; display: block; }
+  .lf-row { display: flex; align-items: center; min-width: 0; } .lf-row input { flex: 1; min-width: 0; } .lf-row .lf-v { flex: 1; }
+  .lf-stack .lf-row { display: block; }
+  .lf-sketch { height: auto; } .lf-sk { min-height: 150px; display: flex; align-items: center; justify-content: center; }
+  .lf-sk img { max-width: 100%; max-height: 190px; display: block; }
+  .lf-sk-empty { color: #999; font-size: 12px; text-align: center; padding: 10px; border: 1.5px dashed #ccc; border-radius: 8px; }
+  .lf-sk-btns { display: flex; gap: 6px; justify-content: center; margin: 4px 0 2px; } .lf-sk-btns .btn { font-size: 12px; padding: 3px 10px; }
+  .lf-oph th { font-size: 11px; text-align: center; vertical-align: middle; height: 30px; }
+  .lf-letter { font-size: 18px; text-align: center; vertical-align: middle !important; }
+  .lf-op td { height: 30px; vertical-align: middle; } .lf-op input { text-align: center; } .lf-op td:nth-child(2) input, .lf-op td:nth-child(3) input { text-align: left; }
+  .lf-op + .lf-op td:first-child input { text-align: left; }
+  .lf-gap td { height: 9px; padding: 0; }
+  .lf-notes td { height: 24px; }
+  .lf-v { color: #000; font-size: 11.5px; }
+  .lf-paper.print { width: auto; box-shadow: none; padding: 0; }
+  .lf-paper.print .lf-op td { text-align: center; } .lf-paper.print .lf-sk { min-height: 150px; }
   .ex-head { gap: 8px; align-items: center; }
   .crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 15px; min-width: 0; }
   .crumbs a { color: var(--accent); cursor: pointer; } .crumbs a:hover { text-decoration: underline; }
@@ -502,7 +535,7 @@
   .chip.active { background: var(--accent); color: white; }
 
   /* Sheet (modal) */
-  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.25); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.25); display: none; align-items: center; justify-content: center; z-index: 60; }
   .scrim.open { display: flex; }
   .sheet { background: #f5f5f7; border-radius: 14px; width: 560px; max-height: 86vh; display: flex; flex-direction: column;
     box-shadow: 0 24px 70px rgba(0,0,0,.28); overflow: hidden; }
@@ -512,7 +545,7 @@
   .sheet-foot .grow { flex: 1; }
 
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0;
-    background: rgba(29,29,31,.92); color: white; padding: 9px 16px; border-radius: 10px; transition: .25s; pointer-events: none; }
+    background: rgba(29,29,31,.92); color: white; padding: 9px 16px; border-radius: 10px; transition: .25s; pointer-events: none; z-index: 70; }
   .toast.show { opacity: 1; transform: translateX(-50%); }
   ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: #d1d1d6; border-radius: 10px; border: 2px solid white; }
 
@@ -668,6 +701,12 @@ function receive(m) {
     openSheet("Didn't save", `<div style="margin-top:12px;line-height:1.55">${esc(m.message)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`);
     $("cancel").onclick = closeSheet;
     } else if (m.type === "viewerOpen") openViewer(m);
+    else if (m.type === "layoutOpen") openLayout(m);
+    else if (m.type === "layoutSaved") { const L = S.layout; if (L) { L.path = m.path; L.name = m.name; L.saving = false; L.dirty = false; const st = $("lfState"); if (st) st.textContent = "Saved"; const n = $("lfName"); if (n) n.value = m.name; } }
+    else if (m.type === "layoutProblem") { if (S.layout) { S.layout.saving = false; const st = $("lfState"); if (st) st.textContent = "Not saved"; }
+      openSheet("Layout", `<div style="margin-top:12px;line-height:1.5">${esc(m.text)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`); $("cancel").onclick = closeSheet; }
+    else if (m.type === "sketchPicked") { if (S.layout) { S.layout.sketch = m.sketch; layoutDirty(); drawLayout(); } }
+    else if (m.type === "layoutTemplatePicked") { S.settings.layoutTemplate = m.path; if ($("cfgTpl")) $("cfgTpl").value = m.path; const a = S.afterTemplate; S.afterTemplate = null; if (a) newLayoutIn(a.folder, a.job); }
   else if (m.type === "toast") toast(m.text);
   else if (m.type === "updateStatus") onUpdateStatus(m);
   else if (m.type === "siteLogo") onSiteLogo(m);
@@ -1514,11 +1553,12 @@ function renderExplorer() {
     : d.error ? `<div class="row"><span class="v muted">${esc(d.error)}</span></div>`
     : !d.entries.length ? `<div class="row"><span class="v muted">This folder is empty.</span></div>`
     : d.entries.map((e, i) => `<div class="row file-row ex-row" data-i="${i}"><span class="file-ic">${e.isFolder ? FOLDER_ICON : FILE_ICON}</span><span class="v">${esc(e.name)}</span><span class="muted ex-when">${esc(e.modified || "")}</span><span class="muted ex-size">${e.isFolder ? "" : sizeText(e.size)}</span><span class="ex-acts"><button class="icon-btn" data-ren="${i}" title="Rename">${PEN_ICON}</button><button class="icon-btn danger" data-del="${i}" title="Delete">${TRASH_ICON}</button></span></div>`).join("");
-  box.innerHTML = `<div class="card-head ex-head">${up}<div class="crumbs">${crumbs || "&nbsp;"}</div><span style="flex:1"></span>${d.entries ? `<span class="muted">${d.entries.length}${d.truncated ? "+" : ""} items</span>` : ""}<button class="btn" id="dirRefresh">Refresh</button></div>
+  box.innerHTML = `<div class="card-head ex-head">${up}<div class="crumbs">${crumbs || "&nbsp;"}</div><span style="flex:1"></span>${d.entries ? `<span class="muted">${d.entries.length}${d.truncated ? "+" : ""} items</span>` : ""}${d.crumbs && d.crumbs.length > 1 && !d.error ? `<button class="btn" id="dirNewLayout" title="Fill in a new set-up sheet for this job and save it in this folder">${PLUS_ICON}New layout</button>` : ""}<button class="btn" id="dirRefresh">Refresh</button></div>
     <div class="group explorer">${list}</div>${d.truncated ? `<div class="muted" style="margin:6px 4px">Showing the first ${d.entries.length} items. Search above to find the rest.</div>` : ""}`;
   box.querySelectorAll("[data-crumb]").forEach(a => a.onclick = () => listDir(d.crumbs[+a.dataset.crumb].path));
   if ($("dirUp")) $("dirUp").onclick = () => listDir(d.crumbs[d.crumbs.length - 2].path);
   $("dirRefresh").onclick = () => listDir(S.dirPath);
+  if ($("dirNewLayout")) $("dirNewLayout").onclick = () => { const here = d.crumbs[d.crumbs.length - 1]; newLayoutIn(here.path, jobFromName(here.name)); };
   box.querySelectorAll(".ex-row").forEach(row => row.onclick = ev => {
     const e = d.entries[+row.dataset.i]; if (!e) return;
     const ren = ev.target.closest("[data-ren]"), del = ev.target.closest("[data-del]");
@@ -1570,7 +1610,9 @@ function renderJobFiles() {
     : f.error ? `<div class="row"><span class="v muted">${esc(f.error)}</span></div>`
     : !f.items.length ? `<div class="row"><span class="v muted">No files or folders named with “${esc(f.query)}”.</span></div>`
     : f.items.map((it, i) => `<div class="row file-row ex-row" data-i="${i}"><span class="file-ic">${it.isFolder ? FOLDER_ICON : FILE_ICON}</span><span class="v">${esc(it.name)}<div class="muted" style="font-size:12px">${esc(it.where)}</div></span><span class="muted ex-when">${esc(it.modified || "")}</span><span class="ex-acts">${it.path ? `<button class="icon-btn" data-ren="${i}" title="Rename">${PEN_ICON}</button><button class="icon-btn danger" data-del="${i}" title="Delete">${TRASH_ICON}</button>` : ""}</span></div>`).join("");
-  box.innerHTML = `<div class="card-head"><h2>Results</h2>${f && f.items.length ? `<span class="muted">${f.items.length} found</span>` : ""}</div><div class="group explorer">${body}</div>`;
+  const jobDir = f && f.items ? f.items.find(it => it.isFolder && it.path) : null;
+  box.innerHTML = `<div class="card-head"><h2>Results</h2>${f && f.items.length ? `<span class="muted">${f.items.length} found</span>` : ""}<span style="flex:1"></span>${jobDir ? `<button class="btn" id="resNewLayout" title="Saves in ${esc(jobDir.where + "\\" + jobDir.name)}">${PLUS_ICON}New layout for ${esc(jobDir.name)}</button>` : ""}</div><div class="group explorer">${body}</div>`;
+  if ($("resNewLayout")) $("resNewLayout").onclick = () => newLayoutIn(jobDir.path, jobFromName(jobDir.name) || S.jobFilesFor);
   if (!f || !f.items) return;
   box.querySelectorAll(".ex-row").forEach(row => row.onclick = ev => {
     const it = f.items[+row.dataset.i]; if (!it) return;
@@ -1579,6 +1621,120 @@ function renderJobFiles() {
     openJobItem(it);
   });
 }
+/* ---------- Layouts: the shop's Tool Set Up Sheet, filled in inside Foreman and saved as a Word file in the job's folder ---------- */
+const LF_OPS = ["Operations", "Tools Used", "Cams Used", "Feed of Tool", "Feed Per Rev.", "Effective Rev’s", "Location of Block"];
+function layoutFormHtml(L, print) {
+  const f = L.fields || {};
+  const fld = (k, ph, multi) => print ? `<span class="lf-v">${esc(f[k] || "").replace(/\n/g, "<br>")}</span>`
+    : multi ? `<textarea data-lf="${k}" placeholder="${esc(ph || "")}" spellcheck="false">${esc(f[k] || "")}</textarea>`
+    : `<input data-lf="${k}" value="${esc(f[k] || "")}" placeholder="${esc(ph || "")}" spellcheck="false">`;
+  const lab = (t, k, ph) => `<div class="lf-row"><span class="lf-l">${t}</span>${fld(k, ph)}</div>`;
+  const sketch = L.sketch ? `<img src="${L.sketch}" alt="Sketch">` : print ? "" : `<div class="lf-sk-empty">Click <b>Add picture</b>, or copy a sketch and press Ctrl+V</div>`;
+  const ops = [..."ABCDE"].map(x => [1, 2].map(line => `<tr class="lf-op">${line === 1 ? `<th rowspan="2" class="lf-letter">${x}</th>` : ""}${LF_OPS.map((_, c) => `<td>${fld(`op.${x}${line}.${c}`)}</td>`).join("")}</tr>`).join("") + `<tr class="lf-gap"><td colspan="8"></td></tr>`).join("");
+  return `<div class="lf-paper${print ? " print" : ""}">
+    <div class="lf-top"><b>THE WATERBURY SCREW MACHINE PRODUCTS COMPANY</b><div><span>Tool Set Up Sheet For Davenport</span><span>Form QF 7.5-1</span></div></div>
+    <table class="lf lf-head"><colgroup><col style="width:27%"><col style="width:9%"><col style="width:14%"><col style="width:25%"><col style="width:25%"></colgroup>
+      <tr><td colspan="3"><span class="lf-l">Layout of Operations, Tools and Feeds for</span></td><td rowspan="2" class="lf-stack">${lab("Seconds per Piece:", "secPerPiece")}</td><td rowspan="2" class="lf-stack">${lab("Net Production per Hour:", "perHour")}</td></tr>
+      <tr><td>${fld("part", "Part number and name")}</td><td class="lf-stack">${lab("Rev:", "rev")}</td><td class="lf-stack">${lab("Job", "job")}</td></tr>
+      <tr><td colspan="3" rowspan="7" class="lf-sketch"><span class="lf-l lf-center">Sketch of Piece</span><div class="lf-sk" id="lfSketch">${sketch}</div>
+        ${print ? "" : `<div class="lf-sk-btns"><button class="btn" id="lfSkPick">Add picture</button>${L.sketch ? `<button class="btn" id="lfSkDel">Remove</button>` : ""}</div>`}</td>
+        <td>${lab("Spindle :", "spindle")}</td><td>${lab("Gears:", "gears")}</td></tr>
+      <tr><td colspan="2">${lab("Feed Gears:", "feedGears")}</td></tr>
+      <tr><td colspan="2">${lab("Threading Gears:", "threadGears")}</td></tr>
+      <tr><td colspan="2">${lab("Approved By:", "approvedBy")}</td></tr>
+      <tr><td colspan="2">${lab("Attachments:", "attach1")}</td></tr>
+      <tr><td colspan="2">${fld("attach2")}</td></tr>
+      <tr><td colspan="2">${fld("attach3")}</td></tr>
+      <tr><td colspan="3">${lab("Material", "material")}</td><td colspan="2">${lab("Date:", "date")}</td></tr>
+    </table>
+    <table class="lf lf-ops"><colgroup><col style="width:5%"><col style="width:20%"><col style="width:25%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup>
+      <tr class="lf-oph"><th></th>${LF_OPS.map(h => `<th>${h}</th>`).join("")}</tr>${ops}
+    </table>
+    <table class="lf lf-notes"><colgroup><col style="width:12%"><col></colgroup>
+      <tr><td class="lf-l">NOTES:</td><td>${fld("notes", "", true)}</td></tr>
+      ${[2, 3, 4].map(n => `<tr><td colspan="2">${fld("notes" + n)}</td></tr>`).join("")}
+    </table></div>`;
+}
+function openLayout(m) {
+  closeLayout(true);
+  S.layout = { path: m.path || null, folder: m.folder, name: m.name, fields: Object.assign({}, m.fields || {}), sketch: m.sketch || "", dirty: !m.path, saving: false };
+  const el = document.createElement("div");
+  el.className = "viewer layout-ed"; el.id = "layoutEd";
+  document.body.appendChild(el);
+  drawLayout();
+  const first = el.querySelector(m.path ? "[data-lf]" : '[data-lf="part"]'); if (first && !m.path) first.focus();
+}
+function drawLayout() {
+  const L = S.layout, el = $("layoutEd"); if (!L || !el) return;
+  const keep = el.querySelector(".vw-body") ? el.querySelector(".vw-body").scrollTop : 0;
+  el.innerHTML = `<div class="vw-bar">
+      <div class="vw-title"><input id="lfName" class="lf-name" value="${esc(L.name)}" spellcheck="false" title="File name"><span class="muted">${esc(L.folder || "")}</span></div>
+      <span class="muted" id="lfState">${L.saving ? "Saving…" : L.dirty ? "Not saved yet" : "Saved"}</span>
+      <button class="btn" id="lfPrint">${PRINT_ICON}Print</button>
+      <button class="btn primary" id="lfSave">Save</button>
+      <button class="vw-btn vw-close" id="lfClose" title="Close (Esc)">${VIEW_ICONS.close}</button>
+    </div>
+    <div class="vw-body lf-body">${layoutFormHtml(L, false)}</div>`;
+  el.querySelector(".vw-body").scrollTop = keep;
+  el.querySelectorAll("[data-lf]").forEach(inp => inp.oninput = () => { L.fields[inp.dataset.lf] = inp.value; layoutDirty(); });
+  $("lfName").oninput = () => { L.name = $("lfName").value; layoutDirty(); };
+  $("lfSave").onclick = saveLayout;
+  $("lfPrint").onclick = printLayout;
+  $("lfClose").onclick = () => closeLayout();
+  $("lfSkPick").onclick = () => send({ type: "chooseSketch" });
+  if ($("lfSkDel")) $("lfSkDel").onclick = () => { L.sketch = ""; layoutDirty(); drawLayout(); };
+}
+function layoutDirty() { const L = S.layout; if (!L) return; L.dirty = true; const st = $("lfState"); if (st) st.textContent = "Not saved yet"; }
+function saveLayout() {
+  const L = S.layout; if (!L || L.saving) return;
+  if (!L.name.trim()) { toast("Give the layout a file name first."); $("lfName").focus(); return; }
+  L.saving = true; $("lfState").textContent = "Saving…";
+  send({ type: "saveLayout", path: L.path, folder: L.folder, name: L.name.trim(), fields: L.fields, sketch: L.sketch });
+}
+function printLayout() {
+  const L = S.layout; if (!L) return;
+  let area = $("printArea"); if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
+  area.innerHTML = layoutFormHtml(L, true);
+  area.classList.add("portrait");
+  const done = () => { area.innerHTML = ""; area.classList.remove("portrait"); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 30);
+}
+function closeLayout(force) {
+  const L = S.layout;
+  if (!force && L && L.dirty) {
+    openSheet("Close without saving?", `<div style="margin-top:12px">${esc(L.name)} has changes that aren't saved.</div>`,
+      `<span class="grow"></span><button class="btn" id="lfKeep">Keep editing</button><button class="btn danger" id="lfDrop">Close without saving</button>`);
+    $("lfKeep").onclick = closeSheet; $("lfDrop").onclick = () => { closeSheet(); closeLayout(true); };
+    return;
+  }
+  S.layout = null; const el = $("layoutEd"); if (el) el.remove();
+}
+document.addEventListener("paste", e => {
+  if (!S.layout || !$("layoutEd")) return;
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.type.startsWith("image/"));
+  if (!item) return;
+  e.preventDefault();
+  const r = new FileReader(); r.onload = () => { S.layout.sketch = r.result; layoutDirty(); drawLayout(); }; r.readAsDataURL(item.getAsFile());
+});
+document.addEventListener("keydown", e => {
+  if (!S.layout || !$("layoutEd") || $("scrim").classList.contains("open")) return;
+  if (e.key === "Escape") { e.preventDefault(); closeLayout(); }
+  if (e.ctrlKey && e.key.toLowerCase() === "s") { e.preventDefault(); saveLayout(); }
+  if (e.ctrlKey && e.key.toLowerCase() === "p") { e.preventDefault(); printLayout(); }
+}, true);
+function newLayoutIn(folder, job) {
+  if (!S.settings.layoutTemplate) {
+    openSheet("Pick the blank layout", `<div style="margin-top:12px;line-height:1.5">Foreman starts new layouts from the shop's blank set-up sheet. Pick that Word file once and Foreman remembers it.</div>`,
+      `<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="pickTpl">Choose the blank…</button>`);
+    $("cancel").onclick = closeSheet;
+    $("pickTpl").onclick = () => { closeSheet(); S.afterTemplate = { folder, job }; send({ type: "chooseLayoutTemplate" }); };
+    return;
+  }
+  toast("Getting the blank layout ready…");
+  send({ type: "newLayout", folder, job });
+}
+function jobFromName(name) { const m = /\b(\d{3,5}[a-z]?|\d{2}-\d{3,5})\b/i.exec(name || ""); return m ? m[1] : ""; }
 /* ---------- Configuration ---------- */
 // Configuration is split into four tabs so each page stays short. All the fields stay on the page
 // (just hidden), so Save and Test always see the whole set of settings.
@@ -1599,6 +1755,8 @@ function renderConfig() {
         <div class="cfg-sub"><label>Schedule file</label><div class="field"><select id="cfgFile"></select></div></div>
       </div>
       <div class="group cfg-card">${folderRow("cfgJobFolder", "pickJobFolder", NAV.lookup.icon, "Job prints and layouts", "Foreman shows files and folders here whose names contain the job number. It only opens them.", s.jobFolder, "\\\\server\\share\\Jobs  or  J:\\Jobs")}</div>
+      <div class="group cfg-card"><div class="cfg-folder"><div class="cfg-icon">${FILE_ICON}</div><div class="cfg-main"><b>Blank layout</b><span class="muted">The shop's blank set-up sheet (Word .doc or .docx). New layouts start from it. Foreman fills it in itself; the blank is never changed.</span>
+        <div class="field"><input id="cfgTpl" value="${esc(s.layoutTemplate || "")}" placeholder="Not picked yet" readonly><button class="btn" id="pickTpl">Choose…</button></div></div></div></div>
       <div class="group cfg-card">${folderRow("cfgData", "pickData", NAV.parts.icon, "Foreman's own lists", "Where your Davenport parts and tooling are saved. Leave blank to keep them on this PC.", s.dataFolder, esc(S.defaultDataFolder || "Default (this PC only)"))}</div>
     </section>
 
@@ -1679,6 +1837,7 @@ function renderConfig() {
   $("pickFolder").onclick = () => send({ type: "browseFolder", current: $("cfgFolder").value });
   $("pickData").onclick = () => send({ type: "browseDataFolder", current: $("cfgData").value });
   $("pickJobFolder").onclick = () => send({ type: "browseJobFolder", current: $("cfgJobFolder").value });
+  $("pickTpl").onclick = () => send({ type: "chooseLayoutTemplate" });
   $("cfgFolder").onchange = () => { S.files = []; S.sheets = []; S.columns = []; renderConfigLists(); send({ type: "listFiles", folder: $("cfgFolder").value }); };
   $("cfgFile").onchange = () => { S.sheets = []; S.columns = []; test(); };
   $("cfgSheet").onchange = $("cfgHeader").onchange = () => test();
@@ -2064,6 +2223,10 @@ function demoHost(m) {
     { name: m.query + " Print Rev F.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/10/2026 1:22 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Print Rev F.pdf", network: true },
     { name: m.query + " Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/14/2026 3:40 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Layout.pdf", network: true },
     { name: m.query + " Tool Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/15/2026 7:05 AM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Tool Layout.pdf", network: true } ] });
+  else if (m.type === "newLayout") setTimeout(() => receive({ type: "layoutOpen", path: null, folder: m.folder, name: (m.job ? m.job + " " : "") + "Layout.docx", fields: { job: m.job, date: new Date().toLocaleDateString(), material: "5/8 rd 12l14 crs" }, sketch: "" }), 300);
+  else if (m.type === "saveLayout") setTimeout(() => { receive({ type: "layoutSaved", path: m.folder + "\\" + m.name, name: m.name }); toast("Saved " + m.name); }, 400);
+  else if (m.type === "chooseSketch") receive({ type: "sketchPicked", sketch: window.DEMO_SKETCH || "" });
+  else if (m.type === "chooseLayoutTemplate") receive({ type: "layoutTemplatePicked", path: "J:\\Forms\\blank layout.doc" });
   else if (m.type === "listDir") { const p = m.path || ""; setTimeout(() => receive(demoDir(p)), 120); }
   else if (m.type === "renameEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].map(e => e.path === m.path ? Object.assign({}, e, { name: m.name }) : e); receive({ type: "entryChanged", toast: "Renamed to " + m.name }); }
   else if (m.type === "deleteEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].filter(e => e.path !== m.path); receive({ type: "entryChanged", toast: "Deleted " + m.path.split("\\").pop() }); }

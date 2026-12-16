@@ -352,6 +352,108 @@ public sealed class MainForm : Form
                     Post(new { type = "toast", text = "That file isn't there anymore." });
                 break;
 
+            case "newLayout":
+            {
+                var folderPath = (string?)m["folder"] ?? "";
+                if (!JobFiles.IsInside(_settings.JobFolder, folderPath) || !Directory.Exists(folderPath))
+                { Post(new { type = "toast", text = "Open the job's folder first, then press New layout." }); break; }
+                try
+                {
+                    await WordConvert.TemplateBytesAsync(_settings.LayoutTemplate); // makes sure the blank can be read before anyone types
+                    var job = (string?)m["job"] ?? "";
+                    var fields = new Dictionary<string, string> { ["job"] = job, ["date"] = DateTime.Now.ToString("M/d/yyyy") };
+                    var row = ScheduleRowFor(job);
+                    if (row.TryGetValue("rod", out var rod)) fields["material"] = rod;
+                    Post(new { type = "layoutOpen", path = (string?)null, folder = folderPath, name = (job.Length > 0 ? job + " " : "") + "Layout.docx", fields, sketch = "" });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Layouts: couldn't get the blank layout ready", ex);
+                    Post(new { type = "layoutProblem", text = Friendly(ex) });
+                }
+                break;
+            }
+
+            case "saveLayout":
+            {
+                var existing = (string?)m["path"];
+                var folderPath = (string?)m["folder"] ?? "";
+                var name = ((string?)m["name"] ?? "").Trim();
+                try
+                {
+                    if (!JobFiles.IsInside(_settings.JobFolder, folderPath)) throw new InvalidOperationException("Layouts can only be saved inside the prints and layouts folder.");
+                    if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new InvalidOperationException("That file name can't be used. Leave out \\ / : * ? \" < > |");
+                    if (!name.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) name += ".docx";
+                    var layoutPath = Path.Combine(folderPath, name);
+                    var layoutData = new Core.LayoutSheet.Data
+                    {
+                        Fields = m["fields"].Deserialize<Dictionary<string, string>>(Web) ?? new(),
+                        Sketch = (string?)m["sketch"] ?? "",
+                    };
+                    byte[] start;
+                    bool sameFile = existing is not null && string.Equals(Path.GetFullPath(existing), Path.GetFullPath(layoutPath), StringComparison.OrdinalIgnoreCase);
+                    if (existing is not null && File.Exists(existing) && JobFiles.IsInside(_settings.JobFolder, existing))
+                        start = await Task.Run(() => WordConvert.ReadShared(existing)); // keeps anything typed in Word too
+                    else
+                        start = await WordConvert.TemplateBytesAsync(_settings.LayoutTemplate);
+                    if (!sameFile && File.Exists(layoutPath))
+                        throw new InvalidOperationException($"There's already a file called {name} in that folder. Pick another name.");
+                    var bytes = await Task.Run(() => Core.LayoutSheet.Fill(start, layoutData));
+                    await Task.Run(() =>
+                    {
+                        if (File.Exists(layoutPath))
+                        {
+                            var backups = Path.Combine(Core.SettingsStore.DefaultFolder, "Layout backups");
+                            Directory.CreateDirectory(backups);
+                            File.Copy(layoutPath, Path.Combine(backups, $"{Path.GetFileNameWithoutExtension(name)} {DateTime.Now:yyyy-MM-dd HHmmss}.docx"), true);
+                        }
+                        var temp = layoutPath + ".foreman-tmp";
+                        File.WriteAllBytes(temp, bytes);
+                        File.Move(temp, layoutPath, overwrite: true);
+                    });
+                    if (existing is not null && !sameFile && File.Exists(existing) && JobFiles.IsInside(_settings.JobFolder, existing))
+                        Log.Info($"Layouts: saved {existing} under a new name, {layoutPath}");
+                    Log.Info($"Layouts: saved {layoutPath}");
+                    RecentFiles.Add(new RecentFile(name, Path.GetFileName(folderPath), false, layoutPath, DateTime.Now));
+                    Post(new { type = "recent", recent = RecentForPage() });
+                    Post(new { type = "layoutSaved", path = layoutPath, name });
+                    Post(new { type = "entryChanged", toast = "Saved " + name });
+                }
+                catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+                {
+                    Post(new { type = "layoutProblem", text = "Someone has that layout open in Word, so Foreman didn't save. Your typing is still here. Save again once it's closed." });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"Layouts: couldn't save {name}", ex);
+                    Post(new { type = "layoutProblem", text = "Couldn't save the layout: " + Friendly(ex) });
+                }
+                break;
+            }
+
+            case "chooseLayoutTemplate":
+            {
+                using var dlg = new OpenFileDialog { Title = "Choose the blank layout (set-up sheet)", Filter = "Word files|*.doc;*.docx|All files|*.*" };
+                if (dlg.ShowDialog(this) != DialogResult.OK) break;
+                _settings.LayoutTemplate = dlg.FileName;
+                SettingsStore.Save(_settings);
+                try { File.Delete(WordConvert.CachedTemplate); } catch { }
+                Post(new { type = "layoutTemplatePicked", path = dlg.FileName });
+                break;
+            }
+
+            case "chooseSketch":
+            {
+                using var dlg = new OpenFileDialog { Title = "Choose a sketch or picture of the part", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp|All files|*.*" };
+                if (dlg.ShowDialog(this) != DialogResult.OK) break;
+                var ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
+                var mime = ext switch { ".png" => "png", ".gif" => "gif", ".bmp" => "bmp", ".jpg" or ".jpeg" => "jpeg", _ => "" };
+                if (mime.Length == 0) { Post(new { type = "toast", text = "Pick a PNG, JPG, GIF or BMP picture." }); break; }
+                if (new FileInfo(dlg.FileName).Length > 15_000_000) { Post(new { type = "toast", text = "That picture is too big (over 15 MB)." }); break; }
+                Post(new { type = "sketchPicked", sketch = $"data:image/{mime};base64,{Convert.ToBase64String(File.ReadAllBytes(dlg.FileName))}" });
+                break;
+            }
+
             case "viewFile":
             {
                 // Show a print or picture in Foreman's own viewer. Other file types, and folders, open the usual way.
@@ -364,6 +466,17 @@ public sealed class MainForm : Form
                 RecentFiles.Add(new RecentFile((string?)m["name"] ?? Path.GetFileName(path), (string?)m["where"] ?? "", false, path, DateTime.Now));
                 Post(new { type = "recent", recent = RecentForPage() });
                 var kind = FileServer.KindOf(path);
+                if (Path.GetExtension(path).Equals(".docx", StringComparison.OrdinalIgnoreCase))
+                {
+                    // A set-up sheet saved by Foreman (or typed in Word from the blank) opens in Foreman's layout editor.
+                    var bytes = await Task.Run(() => WordConvert.ReadShared(path));
+                    if (Core.LayoutSheet.IsLayout(bytes))
+                    {
+                        var sheet = Core.LayoutSheet.Read(bytes);
+                        Post(new { type = "layoutOpen", path, folder = Path.GetDirectoryName(path), name = Path.GetFileName(path), fields = sheet.Fields, sketch = sheet.Sketch });
+                        break;
+                    }
+                }
                 if (kind.Length == 0)
                 {
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
@@ -1054,6 +1167,27 @@ public sealed class MainForm : Form
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
+    }
+
+    /// <summary>The schedule row for a job number, for filling in a new layout: what rod it runs on.</summary>
+    private Dictionary<string, string> ScheduleRowFor(string job)
+    {
+        var found = new Dictionary<string, string>();
+        var sc = _schedule;
+        if (sc is null || job.Length == 0) return found;
+        var cols = sc.Table.Columns.Cast<System.Data.DataColumn>().Select(c => c.ColumnName).ToList();
+        foreach (System.Data.DataRow r in sc.Table.Rows)
+        {
+            var cells = r.ItemArray.Select(v => v as string ?? "").ToList();
+            int at = cells.FindIndex(v => string.Equals(v.Trim(), job, StringComparison.OrdinalIgnoreCase));
+            if (at < 0) continue;
+            // The material column sits next to the job (RUNNING, then the rod in the unnamed column after DOWN REASON).
+            var rodCol = cols.FindIndex(c => c.Contains("rod", StringComparison.OrdinalIgnoreCase) && !c.Contains("next", StringComparison.OrdinalIgnoreCase));
+            if (rodCol < 0) rodCol = cols.FindIndex(c => c.StartsWith("Column ", StringComparison.Ordinal) && cells[cols.IndexOf(c)].Contains('/'));
+            if (rodCol >= 0 && cells[rodCol].Length > 0) found["rod"] = cells[rodCol];
+            break;
+        }
+        return found;
     }
 
     private void OpenScheduleCopy()

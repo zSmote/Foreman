@@ -29,6 +29,9 @@ public sealed class AppSettings
     /// <summary>Folder Job Prints and Layouts searches for files and folders named with the job number.</summary>
     public string JobFolder { get; set; } = "";
 
+    /// <summary>The shop's blank set-up sheet (.doc or .docx) that new layouts start from.</summary>
+    public string LayoutTemplate { get; set; } = "";
+
     /// <summary>Where this app keeps its own data (the parts list). Blank means the default folder.</summary>
     public string DataFolder { get; set; } = "";
 
@@ -71,6 +74,7 @@ public sealed class AppSettings
         Sites = from.Sites;
         NavLabels = from.NavLabels;
         Home = from.Home;
+        LayoutTemplate = from.LayoutTemplate;
     }
 
     public string ScheduleFilePath =>
