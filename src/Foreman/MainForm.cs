@@ -24,6 +24,7 @@ public sealed class MainForm : Form
 
     private AppSettings _settings = SettingsStore.Load();
     private List<Part> _parts = new();
+    private List<Supply> _supplies = new();
     private ScheduleData? _schedule;
     private string? _scheduleError;
     private bool _loadingSchedule;
@@ -208,6 +209,13 @@ public sealed class MainForm : Form
             case "copyText":
                 Clipboard.SetText((string?)m["text"] is { Length: > 0 } copyText ? copyText : " ");
                 Post(new { type = "toast", text = (string?)m["toast"] ?? "Copied" });
+                break;
+
+            case "saveSupplies":
+                _supplies = m["supplies"].Deserialize<List<Supply>>(Web) ?? new();
+                new SuppliesStore(_settings.EffectiveDataFolder).Save(_supplies);
+                PostState();
+                if ((string?)m["toast"] is { Length: > 0 } supText) Post(new { type = "toast", text = supText });
                 break;
 
             case "saveParts":
@@ -867,6 +875,8 @@ public sealed class MainForm : Form
     {
         try { _parts = new PartsStore(_settings.EffectiveDataFolder).Load(); }
         catch (Exception ex) { _parts = new(); Post(new { type = "toast", text = "Couldn't read parts: " + ex.Message }); }
+        try { _supplies = new SuppliesStore(_settings.EffectiveDataFolder).Load(); }
+        catch (Exception ex) { _supplies = new(); Log.Error("Couldn't read the shop supplies list", ex); Post(new { type = "toast", text = "Couldn't read shop supplies: " + ex.Message }); }
         PostState();
     }
 
@@ -1110,6 +1120,7 @@ public sealed class MainForm : Form
             firstRun,
             settings = _settings,
             parts = _parts,
+            supplies = _supplies,
             schedule,
             scheduleError = _scheduleError,
             vacation = VacationForPage(),
