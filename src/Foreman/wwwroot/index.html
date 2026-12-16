@@ -372,6 +372,43 @@
     background: rgba(29,29,31,.92); color: white; padding: 9px 16px; border-radius: 10px; transition: .25s; pointer-events: none; }
   .toast.show { opacity: 1; transform: translateX(-50%); }
   ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: #d1d1d6; border-radius: 10px; border: 2px solid white; }
+
+  /* ---------- Glass look (Apple-style frosted panels) ---------- */
+  body.glass {
+    --separator: rgba(255,255,255,.55); --fill: rgba(255,255,255,.5); --row-hover: rgba(255,255,255,.45);
+    background:
+      radial-gradient(900px 600px at 8% 12%, rgba(214,170,72,.55), transparent 60%),
+      radial-gradient(800px 700px at 92% 18%, rgba(120,170,200,.45), transparent 62%),
+      radial-gradient(900px 700px at 70% 95%, rgba(235,160,120,.40), transparent 60%),
+      radial-gradient(700px 600px at 20% 90%, rgba(160,190,150,.35), transparent 60%),
+      #efe9df;
+  }
+  body.glass nav, body.glass.gold nav {
+    background: rgba(255,255,255,.38); backdrop-filter: blur(30px) saturate(1.6);
+    border-right: 1px solid rgba(255,255,255,.6); box-shadow: inset -1px 0 0 rgba(0,0,0,.04);
+  }
+  body.glass .nav-item.active { background: rgba(var(--accent-rgb), .88); box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
+  body.glass .nav-item:hover:not(.active) { background: rgba(255,255,255,.5); }
+  body.glass .home-card, body.glass .tile, body.glass .group, body.glass .filters, body.glass table.parts,
+  body.glass .order-card, body.glass .low-banner, body.glass .empty, body.glass table.xl {
+    background: rgba(255,255,255,.52) !important; backdrop-filter: blur(24px) saturate(1.5);
+    border: 1px solid rgba(255,255,255,.7) !important;
+    box-shadow: 0 8px 30px rgba(60,40,10,.08), inset 0 1px 0 rgba(255,255,255,.8);
+  }
+  body.glass table.parts, body.glass table.xl { border-radius: 14px; overflow: hidden; }
+  body.glass thead th { background: rgba(255,255,255,.45); backdrop-filter: blur(20px); }
+  body.glass tbody td { border-bottom-color: rgba(255,255,255,.6); }
+  body.glass tbody tr:hover td { background: rgba(255,255,255,.5); }
+  body.glass .order-card { background: rgba(255,248,230,.55) !important; }
+  body.glass .search, body.glass .btn:not(.primary), body.glass .seg, body.glass .addbtn {
+    background: rgba(255,255,255,.5); backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7), 0 1px 3px rgba(0,0,0,.05);
+  }
+  body.glass .seg button.on { background: rgba(255,255,255,.9); }
+  body.glass .btn.primary { box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
+  body.glass .hero { box-shadow: 0 12px 34px rgba(30,20,0,.18); }
+  body.glass .scrim { background: rgba(40,30,10,.18); backdrop-filter: blur(4px); }
+  body.glass .sheet { background: rgba(250,248,244,.72); backdrop-filter: blur(36px) saturate(1.6); border: 1px solid rgba(255,255,255,.7); box-shadow: 0 30px 80px rgba(0,0,0,.22); }
+  body.glass .toast { background: rgba(30,30,32,.7); backdrop-filter: blur(20px); }
 </style>
 </head>
 <body>
@@ -553,6 +590,7 @@ function render() {
   renderNav();
   document.body.classList.toggle("home", S.view === "home");
   document.body.classList.toggle("gold", S.settings.theme !== "blue");
+  document.body.classList.toggle("glass", !!S.settings.glass);
   document.querySelectorAll(".nav-item").forEach(n => n.classList.toggle("active", n.dataset.view === S.view));
   const sc = S.schedule;
   $("navFoot").innerHTML = sc
@@ -1600,6 +1638,7 @@ function demoHost(m) {
       { name: "WS-2275-B Print Rev D.pdf", where: "Jobs\\2026\\24-1188", isFolder: false, openedAt: "Yesterday 2:05 PM" },
       { name: "24-1176 Tool Layout.pdf", where: "Jobs\\2026\\24-1176", isFolder: false, openedAt: "12/11/2026 9:30 AM" },
     ];
+    if (new URLSearchParams(location.search).get("glass")) S.settings.glass = true;
     if (new URLSearchParams(location.search).get("theme")) S.settings.theme = new URLSearchParams(location.search).get("theme");
     render();
     const v = new URLSearchParams(location.search).get("view"); if (v) { S.view = v; S.lookupQuery = S.partsQuery = new URLSearchParams(location.search).get("q") || ""; render(); const ed = new URLSearchParams(location.search).get("edit"); if (ed !== null) editPart(+ed); const wq = new URLSearchParams(location.search).get("web"); if (wq) { openWeb(wq); S.web.loading = false; S.web.title = wq + " - Search"; S.web.url = "https://www.google.com/search"; S.web.canBack = true; updateWebBar(); } const dav = new URLSearchParams(location.search).get("dav"); if (dav) { S.demoDav = dav; S.parts.push({ partNumber: "2102", description: "Oversize work spindle", inStock: "1", price: "177.28", picture: "", timesOrdered: 0, lastOrdered: "" }); editPart(S.parts.length - 1); } }
