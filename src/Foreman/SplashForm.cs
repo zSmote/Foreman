@@ -10,7 +10,6 @@ namespace Foreman;
 public sealed class SplashForm : Form
 {
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 30 };
-    private readonly Image? _logo;
     private readonly string _version;
     private float _phase;
     private string _status = "Starting up…";
@@ -28,7 +27,6 @@ public sealed class SplashForm : Form
         var scale = DeviceDpi / 96f;
         ClientSize = new Size((int)(460 * scale), (int)(280 * scale));
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-        try { _logo = new Icon(Icon ?? SystemIcons.Application, 256, 256).ToBitmap(); } catch { _logo = null; }
         _tick.Tick += (_, _) => { _phase = (_phase + 0.018f) % 1f; Invalidate(); };
         _tick.Start();
     }
@@ -112,17 +110,7 @@ public sealed class SplashForm : Form
             using var hb = new PathGradientBrush(halo) { CenterColor = Color.FromArgb(90, Ink), SurroundColors = new[] { Color.FromArgb(0, Ink) } };
             g.FillPath(hb, halo);
         }
-        if (_logo is not null)
-        {
-            using var clip = new GraphicsPath();
-            clip.AddEllipse(cx - r, cy - r, r * 2, r * 2);
-            var saved = g.Clip;
-            g.SetClip(clip);
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(_logo, cx - r, cy - r, r * 2, r * 2);
-            g.Clip = saved;
-        }
-        using (var rim = new Pen(Ink, 1.5f)) g.DrawEllipse(rim, cx - r, cy - r, r * 2, r * 2);
+        DrawLogoLines(g, cx, cy, r);
         using (var dim = new Pen(Color.FromArgb(190, InkLight), 1f))
         {
             g.DrawLine(dim, 314, 200, 406, 200); g.DrawLine(dim, 314, 194, 314, 206); g.DrawLine(dim, 406, 194, 406, 206);
@@ -166,6 +154,39 @@ public sealed class SplashForm : Form
         }
     }
 
+    /// <summary>
+    /// The Waterbury Screw logo (a W made of four links with a pin at each joint) drawn in gold outline, like a part on a print.
+    /// The outline is made by drawing the links in gold, then the same links a little thinner in black on top.
+    /// </summary>
+    private static void DrawLogoLines(Graphics g, float cx, float cy, float r)
+    {
+        var bg = Color.FromArgb(0x0D, 0x0C, 0x09);
+        using (var face = new SolidBrush(bg)) g.FillEllipse(face, cx - r, cy - r, r * 2, r * 2);
+        using (var rim = new Pen(Ink, 1.5f)) g.DrawEllipse(rim, cx - r, cy - r, r * 2, r * 2);
+        using (var inner = new Pen(Color.FromArgb(180, Ink), 0.6f) { DashPattern = new[] { 5f, 5f } })
+            g.DrawEllipse(inner, cx - r + 5, cy - r + 5, (r - 5) * 2, (r - 5) * 2);
+
+        var k = r / 46f;
+        PointF P(float x, float y) => new(cx + x * k, cy + y * k);
+        var joints = new[] { P(-31.7f, -10), P(-18, 22.3f), P(0, -31.7f), P(18, 22.3f), P(31.7f, -10) }; // left, bottom left, top, bottom right, right
+
+        void Links(Color c, float bar, float pin)
+        {
+            using var pen = new Pen(c, bar * k) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(pen, joints);
+            using var fill = new SolidBrush(c);
+            foreach (var j in joints) g.FillEllipse(fill, j.X - pin * k, j.Y - pin * k, pin * 2 * k, pin * 2 * k);
+        }
+        Links(InkLight, 13.6f, 9.6f);
+        Links(bg, 10.8f, 8.2f);
+
+        using var line = new Pen(InkLight, 1.2f);
+        foreach (var j in joints) g.DrawEllipse(line, j.X - 4.4f * k, j.Y - 4.4f * k, 8.8f * k, 8.8f * k);
+        using var mark = new Pen(InkLight, 1f);
+        g.DrawLine(mark, cx - 3, cy, cx + 3, cy);
+        g.DrawLine(mark, cx, cy - 3, cx, cy + 3);
+    }
+
     private static string? _mono;
     private static string MonoFamily() => _mono ??= FontFamily.Families.Any(f => f.Name == "Cascadia Mono") ? "Cascadia Mono" : "Consolas";
 
@@ -197,7 +218,7 @@ public sealed class SplashForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _tick.Dispose(); _logo?.Dispose(); }
+        if (disposing) { _tick.Dispose(); }
         base.Dispose(disposing);
     }
 }
