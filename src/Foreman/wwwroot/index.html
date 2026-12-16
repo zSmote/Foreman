@@ -1237,19 +1237,21 @@ function renderCharts() {
   }
   const tile = CHART_TILES.find(t => t.key === tab);
   const back = `<button class="btn" id="chartBack" title="Back to all charts">${BACK_ICON}All charts</button>`;
-  const sub = { tap: "Tap drill sizes for inch, metric and pipe threads", drill: "Every drill size: fraction, number, letter and metric", speeds: "Where to start for SFM, RPM and feed per rev" }[tab];
+  const sub = { tap: "Tap drill sizes for cut and form taps: inch, metric and pipe threads", drill: "Every drill size: fraction, number, letter and metric", speeds: "Where to start for SFM, RPM and feed per rev" }[tab];
   head(tile.name, sub, `${back}${tab === "speeds" ? "" : searchBox("chartSearch", tab === "tap" ? "Find a thread: 1/4-20, #10, M6, 1/8 NPT" : "Find a size: .201, #7, F, 5.5 mm, 17/32", S.chartQuery || "")}
      <button class="btn" id="chartPrint" title="Print this chart">${PRINT_ICON}Print</button>`);
   const body = () => tab === "tap" ? tapChartsHtml((S.chartQuery || "").trim(), false) : tab === "drill" ? drillChartHtml((S.chartQuery || "").trim(), false) : speedsHtml(false);
   $("content").innerHTML = (tab === "speeds" ? "" : `<div class="chart-top">
-      ${tab === "tap" ? `<div class="seg">${[["all", "All"], ["inch", "Inch"], ["metric", "Metric"], ["pipe", "Pipe"]].map(([k, t]) => `<button data-cfam="${k}" class="${(S.chartFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
+      ${tab === "tap" ? `<div class="seg" title="Which taps">${[["both", "Cut and form"], ["cut", "Cut"], ["form", "Form"]].map(([k, t]) => `<button data-tstyle="${k}" class="${(S.tapStyle || "both") === k ? "on" : ""}">${t}</button>`).join("")}</div>
+        <div class="seg">${[["all", "All"], ["inch", "Inch"], ["metric", "Metric"], ["pipe", "Pipe"]].map(([k, t]) => `<button data-cfam="${k}" class="${(S.chartFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
       ${tab === "drill" ? `<div class="seg">${[["all", "All"], ["Fraction", "Fraction"], ["Number", "Number"], ["Letter", "Letter"], ["Metric", "Metric"]].map(([k, t]) => `<button data-dfam="${k}" class="${(S.drillFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
-      <span class="muted chart-note">${tab === "tap" ? "Cut taps at about 75% thread. Form taps at about 65%; when the closest drill is off, Form ideal is the size to aim for." : "Type a decimal to jump to the closest drills."}</span></div>`) +
+      <span class="muted chart-note">${tab === "tap" ? ({ cut: "Cut taps at about 75% thread.", form: "Form taps at about 65% thread. When the closest drill is off, Form ideal is the size to aim for." }[S.tapStyle] || "Cut taps at about 75% thread. Form taps at about 65%; when the closest drill is off, Form ideal is the size to aim for.") : "Type a decimal to jump to the closest drills."}</span></div>`) +
     `<div id="chartBody">${body()}</div>`;
   if (tab === "speeds") bindSpeeds();
   else bindSearch("chartSearch", "chartQuery", () => { $("chartBody").innerHTML = body(); chartCols($("chartBody")); scrollToHit(); });
   $("chartBack").onclick = () => { S.chartTab = ""; renderCharts(); animateIn(); };
   $("content").querySelectorAll("[data-cfam]").forEach(b => b.onclick = () => { S.chartFam = b.dataset.cfam; renderCharts(); });
+  $("content").querySelectorAll("[data-tstyle]").forEach(b => b.onclick = () => { S.tapStyle = b.dataset.tstyle; renderCharts(); });
   $("content").querySelectorAll("[data-dfam]").forEach(b => b.onclick = () => { S.drillFam = b.dataset.dfam; renderCharts(); });
   $("chartPrint").onclick = printChart;
   chartCols($("chartBody"));
@@ -1262,7 +1264,8 @@ function chartKey(table, i) {
   if (table.dataset.ckey) return table.dataset.ckey;
   let h = table.previousElementSibling; while (h && h.classList.contains("col-bar")) h = h.previousElementSibling;
   const name = h && h.matches("h3") ? h.textContent : "table " + i;
-  return table.dataset.ckey = chartsTab() + ":" + name.replace(/\s*\(.*?\)\s*$/, "").trim();
+  const style = chartsTab() === "tap" && (S.tapStyle || "both") !== "both" ? "/" + S.tapStyle : "";
+  return table.dataset.ckey = chartsTab() + style + ":" + name.replace(/\s*\(.*?\)\s*$/, "").trim();
 }
 function chartCols(root, print) {
   if (!root) return;
@@ -1307,17 +1310,19 @@ function tapChartsHtml(q, print) {
   const hitPipe = t => q && t.size === m.s;
   const filt = (list, hit) => print && q ? list.filter(hit) : list;
   const parts = [];
+  // Cut, Form, or both: which tap drill columns to show.
+  const st = S.tapStyle || "both", cut = st !== "form", form = st !== "cut";
   if (fam === "all" || fam === "inch") parts.push(`<h3 class="chart-h">Inch threads (UNC, UNF, UNEF, UN)</h3>
-    <table class="sched chart"><thead><tr><th>Thread</th><th>Series</th><th>Tap drill</th><th>Decimal</th><th>% thread</th><th>Form tap drill</th><th>Decimal</th><th>% thread</th><th>Form ideal</th><th>Major dia.</th></tr></thead><tbody>
-    ${filt(INCH_THREADS, hitInch).map(t => `<tr class="${hitInch(t) ? "hit" : ""}"><td class="strong">${esc(t.size)}-${t.tpi}</td><td>${t.series}</td><td class="strong">${esc(t.drill.name)}</td><td>${in4(t.drill.in)}</td><td>${Math.round(t.pct)}%</td>
-      <td>${esc(t.form.name)}</td><td>${in4(t.form.in)}</td><td>${Math.round(t.formPct)}%</td><td class="muted">${in4(t.formIdeal)}</td><td>${in4(t.D)}</td></tr>`).join("")}</tbody></table>`);
+    <table class="sched chart"><thead><tr><th>Thread</th><th>Series</th>${cut ? "<th>Cut tap drill</th><th>Decimal</th><th>% thread</th>" : ""}${form ? "<th>Form tap drill</th><th>Decimal</th><th>% thread</th><th>Form ideal</th>" : ""}<th>Major dia.</th></tr></thead><tbody>
+    ${filt(INCH_THREADS, hitInch).map(t => `<tr class="${hitInch(t) ? "hit" : ""}"><td class="strong">${esc(t.size)}-${t.tpi}</td><td>${t.series}</td>${cut ? `<td class="strong">${esc(t.drill.name)}</td><td>${in4(t.drill.in)}</td><td>${Math.round(t.pct)}%</td>` : ""}
+      ${form ? `<td class="${cut ? "" : "strong"}">${esc(t.form.name)}</td><td>${in4(t.form.in)}</td><td>${Math.round(t.formPct)}%</td><td class="muted">${in4(t.formIdeal)}</td>` : ""}<td>${in4(t.D)}</td></tr>`).join("")}</tbody></table>`);
   if (fam === "all" || fam === "metric") parts.push(`<h3 class="chart-h">Metric threads</h3>
-    <table class="sched chart"><thead><tr><th>Thread</th><th>Series</th><th>Tap drill</th><th>Decimal</th><th>Closest inch drill</th><th>Form tap drill</th></tr></thead><tbody>
-    ${filt(METRIC_THREADS, hitMetric).map(t => `<tr class="${hitMetric(t) ? "hit" : ""}"><td class="strong">M${t.D} × ${t.pitch}</td><td>${t.series}</td><td class="strong">${mm2(t.cut)} mm</td><td>${in4(t.cut / 25.4)}</td>
-      <td>${esc(t.inch.name)} <span class="muted">${in4(t.inch.in)}</span></td><td>${mm2(t.form)} mm</td></tr>`).join("")}</tbody></table>`);
-  if (fam === "all" || fam === "pipe") parts.push(`<h3 class="chart-h">Taper pipe threads (NPT, NPTF)</h3>
-    <table class="sched chart"><thead><tr><th>Pipe size</th><th>Threads per inch</th><th>Tap drill</th><th>Decimal</th><th>Drill if you ream</th><th>Decimal</th></tr></thead><tbody>
-    ${filt(PIPE_THREADS, hitPipe).map(t => `<tr class="${hitPipe(t) ? "hit" : ""}"><td class="strong">${esc(t.size)} NPT</td><td>${t.tpi}</td><td class="strong">${esc(t.plain.name)}</td><td>${in4(t.plain.in)}</td><td>${esc(t.reamed.name)}</td><td>${in4(t.reamed.in)}</td></tr>`).join("")}</tbody></table>`);
+    <table class="sched chart"><thead><tr><th>Thread</th><th>Series</th>${cut ? "<th>Cut tap drill</th><th>Decimal</th><th>Closest inch drill</th>" : ""}${form ? "<th>Form tap drill</th><th>Decimal</th>" : ""}</tr></thead><tbody>
+    ${filt(METRIC_THREADS, hitMetric).map(t => `<tr class="${hitMetric(t) ? "hit" : ""}"><td class="strong">M${t.D} × ${t.pitch}</td><td>${t.series}</td>${cut ? `<td class="strong">${mm2(t.cut)} mm</td><td>${in4(t.cut / 25.4)}</td>
+      <td>${esc(t.inch.name)} <span class="muted">${in4(t.inch.in)}</span></td>` : ""}${form ? `<td class="${cut ? "" : "strong"}">${mm2(t.form)} mm</td><td>${in4(t.form / 25.4)}</td>` : ""}</tr>`).join("")}</tbody></table>`);
+  if (fam === "all" || fam === "pipe") parts.push(`<h3 class="chart-h">Taper pipe threads (NPT, NPTF)</h3>` + (!cut ? `<div class="muted chart-foot" style="margin-bottom:10px">Pipe threads are cut with cut taps. Press Cut or Cut and form to see them.</div>` :
+    `<table class="sched chart"><thead><tr><th>Pipe size</th><th>Threads per inch</th><th>Tap drill</th><th>Decimal</th><th>Drill if you ream</th><th>Decimal</th></tr></thead><tbody>
+    ${filt(PIPE_THREADS, hitPipe).map(t => `<tr class="${hitPipe(t) ? "hit" : ""}"><td class="strong">${esc(t.size)} NPT</td><td>${t.tpi}</td><td class="strong">${esc(t.plain.name)}</td><td>${in4(t.plain.in)}</td><td>${esc(t.reamed.name)}</td><td>${in4(t.reamed.in)}</td></tr>`).join("")}</tbody></table>`));
   return parts.join("");
 }
 function drillQuery(q) {
@@ -1348,7 +1353,7 @@ function drillChartHtml(q, print) {
 }
 // Charts opens to big tiles, like Tooling. Each tile is one chart.
 const CHART_TILES = [
-  { key: "tap", name: "Tap Drills", note: "Inch, metric and pipe threads", color: "gold",
+  { key: "tap", name: "Taps", note: "Cut and form tap drills: inch, metric and pipe", color: "gold",
     art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4h12v8H18z"/><path d="M20 12h8v28l-4 5-4-5z"/><path d="M20 18l8 3M20 24l8 3M20 30l8 3M20 36l8 3"/></svg>' },
   { key: "drill", name: "Drill Sizes", note: "Fraction, number, letter and metric", color: "blue",
     art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 30h20l3 3-3 3H7z"/><path d="M30 33h11"/><path d="M12 30l3 6M17 30l3 6M22 30l3 6"/><circle cx="12" cy="14" r="2.5"/><circle cx="21" cy="14" r="3.5"/><circle cx="33" cy="14" r="5"/></svg>' },
@@ -1432,7 +1437,7 @@ function bindSpeeds() {
 function printChart() {
   const tab = chartsTab(), q = (S.chartQuery || "").trim();
   let area = $("printArea"); if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
-  area.innerHTML = `<div class="pr-head"><b>${tab === "tap" ? "Tap drill chart" : tab === "drill" ? "Drill sizes" : "Speeds and feeds"}</b><span>Foreman · printed ${new Date().toLocaleDateString()}</span></div>` +
+  area.innerHTML = `<div class="pr-head"><b>${tab === "tap" ? "Taps" + ({ cut: " (cut taps)", form: " (form taps)" }[S.tapStyle] || "") : tab === "drill" ? "Drill sizes" : "Speeds and feeds"}</b><span>Foreman · printed ${new Date().toLocaleDateString()}</span></div>` +
     (tab === "tap" ? tapChartsHtml(q, true) : tab === "drill" ? drillChartHtml(q, true) : speedsHtml(true));
   chartCols(area, true);
   area.classList.add("portrait");
