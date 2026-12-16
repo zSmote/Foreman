@@ -191,7 +191,7 @@
   .nav-config { margin-bottom: 10px; }
   .nav-foot { font-size: 11.5px; color: var(--secondary); padding: 0 10px; line-height: 1.5; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--tertiary); }
-  .dot.ok { background: var(--green); } .dot.err { background: var(--red); } .dot.new { background: var(--accent); }
+  .dot.ok { background: var(--green); } .dot.err { background: var(--red); } .dot.warn { background: var(--orange); } .dot.new { background: var(--accent); }
 
   /* Main */
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -731,7 +731,7 @@ if (host) host.addEventListener("message", e => receive(e.data));
 
 function receive(m) {
   if (m.type === "state") {
-    Object.assign(S, { settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, vacation: m.vacation || null, vacationError: m.vacationError || null, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
+    Object.assign(S, { settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, vacation: m.vacation || null, vacationError: m.vacationError || null, links: m.links || [], defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
@@ -866,15 +866,23 @@ function render() {
   document.body.classList.toggle("gold", S.settings.theme !== "blue");
   document.body.classList.toggle("glass", S.settings.glass !== false);
   document.querySelectorAll(".nav-item").forEach(n => n.classList.toggle("active", n.dataset.view === S.view));
-  const sc = S.schedule;
-  $("navFoot").innerHTML = sc
-    ? `<span class="dot ${S.scheduleError ? "err" : "ok"}"></span>Shop connected`
-    : `<span class="dot ${S.scheduleError ? "err" : ""}"></span>${S.scheduleError ? "Schedule not found" : "Schedule not set"}`;
+  renderShopDot();
   $("content").className = "content";
   if (S.webShown && (!S.web || S.view !== S.web.from)) { S.webShown = false; send({ type: "webHide" }); }
   timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, vacation: renderVacation, lookup: renderLookup, charts: renderCharts, config: renderConfig })[S.view]);
 }
 
+/* The dot at the bottom of the sidebar covers every shared file and folder in Configuration:
+   green when all are connected, orange when one has a problem, red for two or more. Click it to open Configuration. */
+function renderShopDot() {
+  const links = S.links || [], bad = links.filter(l => !l.ok), f = $("navFoot");
+  const cls = !links.length ? "" : !bad.length ? "ok" : bad.length === 1 ? "warn" : "err";
+  const text = !links.length ? "Checking the shop…" : !bad.length ? "Shop connected" : bad.length === 1 ? `${bad[0].name} ${bad[0].problem}` : `${bad.length} shared files not connected`;
+  f.innerHTML = `<span class="dot ${cls}"></span>${esc(text)}`;
+  f.title = links.map(l => `${l.ok ? "✓" : "✗"} ${l.name}${l.ok ? "" : ": " + l.problem}`).join("\n") + (bad.length ? "\n\nClick to open Configuration." : "");
+  f.style.cursor = bad.length ? "pointer" : "";
+  f.onclick = bad.length ? () => { S.cfgTab = "folders"; go("config"); } : null;
+}
 function head(title, subtitle, toolbarHtml) {
   $("title").textContent = title; $("subtitle").innerHTML = subtitle; $("toolbar").innerHTML = toolbarHtml || "";
 }
@@ -2892,7 +2900,8 @@ function demoHost(m) {
       ],
       schedule: { columns: cols, rows, looks, headerLooks, colorKey, footer, sheetNames: ["Schedule"], sheetName: "Schedule", fileName: "Shop Schedule.xlsx",
                   fileLastWrite: "06/24/2026 2:04 PM", loadedAt: "2:11 PM", jobColumn: "RUNNING", partColumn: null, editable: true, rowNumbers: rows.map((_, i) => i + 3) },
-      scheduleError: null, vacation: demoVacation() });
+      scheduleError: null, vacation: demoVacation(), links: [{ name: "Shop schedule", ok: true }, { name: "Vacation calendar", ok: true }, { name: "Job prints and layouts", ok: true },
+        { name: "Blank layout", ok: !new URLSearchParams(location.search).get("links"), problem: "not set" }, ...(new URLSearchParams(location.search).get("links") === "2" ? [{ name: "Foreman's own lists", ok: false, problem: "folder not found" }] : [])] });
     S.settings.vacationFile = "\\\\SHOPSERVER\\Shared\\Office\\Vacation Calendar.xlsx";
     S.activity = [
       { when: "Today 9:24 AM", who: "ZASA", file: "Shop Schedule.xlsx", changes: ["(29) · RUNNING: 2143 → 2393", "(29) · NOTES: 2393 is done when rod is done", "(15) · Column I: 5/16 hex brass → 3/8 hex 303 ss", "(18) · RUNNING 2541 is now COLD JOB (3RD PRIORITY)"] },

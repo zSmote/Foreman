@@ -52,7 +52,7 @@ public sealed class MainForm : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(_web);
 
-        _autoRefresh.Tick += async (_, _) => { await ReloadScheduleAsync(onlyIfChanged: true); await ReloadVacationAsync(onlyIfChanged: true); };
+        _autoRefresh.Tick += async (_, _) => { await ReloadScheduleAsync(onlyIfChanged: true); await ReloadVacationAsync(onlyIfChanged: true); await CheckLinksAsync(); };
         _watchDebounce.Tick += async (_, _) => { _watchDebounce.Stop(); await ReloadScheduleAsync(onlyIfChanged: true); };
         _updateTimer.Tick += async (_, _) => await CheckForUpdateAsync(quiet: true);
     }
@@ -181,6 +181,7 @@ public sealed class MainForm : Form
                     await Task.WhenAny(ReloadScheduleAsync(), Task.Delay(6000));
                 }
                 _ = ReloadVacationAsync();
+                _ = CheckLinksAsync();
                 RaiseReady();
                 if (_settings.AutoUpdate) _ = Task.Delay(4000).ContinueWith(_ => BeginInvoke(async () => await CheckForUpdateAsync(quiet: true)));
                 break;
@@ -226,6 +227,7 @@ public sealed class MainForm : Form
                 ConfigureTimer();
                 await ReloadScheduleAsync();
                 await ReloadVacationAsync();
+                await CheckLinksAsync();
                 break;
 
             case "testSchedule":
@@ -525,6 +527,7 @@ public sealed class MainForm : Form
                 SettingsStore.Save(_settings);
                 try { File.Delete(WordConvert.CachedTemplate); } catch { }
                 Post(new { type = "layoutTemplatePicked", path = dlg.FileName });
+                _ = CheckLinksAsync();
                 break;
             }
 
@@ -817,6 +820,7 @@ public sealed class MainForm : Form
         }
         finally { _loadingVacation = false; }
         PostState();
+        _ = CheckLinksAsync();
     }
 
     private object? VacationForPage()
@@ -984,6 +988,7 @@ public sealed class MainForm : Form
             _loadingSchedule = false;
         }
         PostState();
+        _ = CheckLinksAsync();
     }
 
     private static string Friendly(Exception ex) => ex switch
@@ -1033,6 +1038,52 @@ public sealed class MainForm : Form
 
     // ---------- Talking to the page ----------
 
+    // ---------- Shop connection (the dot at the bottom of the sidebar) ----------
+
+    private sealed record Link(string Name, bool Ok, string Problem);
+    private List<Link> _links = new();
+    private bool _checkingLinks;
+
+    /// <summary>
+    /// Checks every shared file and folder set in Configuration. Runs off the UI thread because a network share
+    /// that's down can take several seconds to answer. The sidebar dot is green when all are fine, orange for one
+    /// problem and red for two or more.
+    /// </summary>
+    private async Task CheckLinksAsync()
+    {
+        if (_checkingLinks) return;
+        _checkingLinks = true;
+        try
+        {
+            var s = _settings;
+            string? scheduleError = _scheduleError, vacationError = _vacationError;
+            var links = await Task.Run(() =>
+            {
+                bool FileOk(string p) { try { return File.Exists(p); } catch { return false; } }
+                bool DirOk(string p) { try { return Directory.Exists(p); } catch { return false; } }
+                var list = new List<Link>
+                {
+                    string.IsNullOrWhiteSpace(s.ScheduleFilePath) ? new("Shop schedule", false, "not set")
+                        : scheduleError is not null || !FileOk(s.ScheduleFilePath) ? new("Shop schedule", false, "can't be read") : new("Shop schedule", true, ""),
+                    string.IsNullOrWhiteSpace(s.VacationFile) ? new("Vacation calendar", false, "not set")
+                        : vacationError is not null || !FileOk(s.VacationFile.Trim()) ? new("Vacation calendar", false, "can't be read") : new("Vacation calendar", true, ""),
+                    string.IsNullOrWhiteSpace(s.JobFolder) ? new("Job prints and layouts", false, "not set")
+                        : !DirOk(s.JobFolder.Trim()) ? new("Job prints and layouts", false, "folder not found") : new("Job prints and layouts", true, ""),
+                    string.IsNullOrWhiteSpace(s.LayoutTemplate) ? new("Blank layout", false, "not set")
+                        : !FileOk(s.LayoutTemplate.Trim()) ? new("Blank layout", false, "file not found") : new("Blank layout", true, ""),
+                };
+                // Foreman's own lists are optional: blank means this PC. Only a folder that's set and missing is a problem.
+                if (!string.IsNullOrWhiteSpace(s.DataFolder))
+                    list.Add(DirOk(s.DataFolder.Trim()) ? new("Foreman's own lists", true, "") : new("Foreman's own lists", false, "folder not found"));
+                return list;
+            });
+            var changed = !links.SequenceEqual(_links);
+            _links = links;
+            if (changed) PostState();
+        }
+        finally { _checkingLinks = false; }
+    }
+
     private void PostState(bool firstRun = false)
     {
         object? schedule = _schedule is null ? null : new
@@ -1062,6 +1113,7 @@ public sealed class MainForm : Form
             schedule,
             scheduleError = _scheduleError,
             vacation = VacationForPage(),
+            links = _links.Select(l => new { name = l.Name, ok = l.Ok, problem = l.Problem }),
             vacationError = _vacationError,
             defaultDataFolder = SettingsStore.DefaultFolder,
             recent = RecentForPage(),
