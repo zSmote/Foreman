@@ -516,7 +516,7 @@
   table.sup td { vertical-align: middle; } table.sup tr { cursor: default; }
   .jt-card { background: white; border: 1px solid var(--separator); border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; }
   .jt-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
-  .jt-head .btn svg { width: 15px; height: 15px; }
+  .jt-head .btn svg { width: 15px; height: 15px; } .jt-head .grow { flex: 1; }
   .jt-desc { display: flex; flex-direction: column; gap: 3px; } .jt-desc b { font-size: 15px; }
   .jt-job { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 700; font-size: 14px; background: var(--fill); padding: 3px 9px; border-radius: 7px; }
   .jt-job.big { font-size: 22px; padding: 6px 14px; border-radius: 10px; color: var(--accent); }
@@ -531,6 +531,7 @@
   .row-tools-h .btn svg { width: 15px; height: 15px; }
   .rt-row { gap: 12px; align-items: center; } .rt-row .thumb { width: 36px; height: 36px; flex: none; } .rt-row .v { flex: 1; } .rt-qty { width: 60px; text-align: right; font-size: 13px; }
   .jt-none { color: var(--secondary); padding: 8px 2px; }
+  .jt-tabs button { font-size: 14px; padding: 0 14px; } .jt-n { color: var(--secondary); font-weight: 400; margin-left: 4px; }
   .jt-list tbody tr { cursor: pointer; }
   .sup-note { font-size: 12px; font-weight: 400; margin-top: 2px; }
   .sup-pn { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; background: var(--fill); padding: 2px 7px; border-radius: 6px; user-select: text; }
@@ -1134,8 +1135,8 @@ const HOME_CARDS = {
       : `<div class="home-empty">Add the things the shop orders, with their part numbers.</div>`);
   },
   jobtools() {
-    const list = (S.jobTooling || []).slice().sort((a, b) => b.job.localeCompare(a.job, undefined, { numeric: true }));
-    return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>job${list.length === 1 ? "" : "s"} with tooling saved</div>` + (list.length
+    const list = (S.jobTooling || []).filter(j => !jtIsGeneral(j)).sort((a, b) => b.job.localeCompare(a.job, undefined, { numeric: true })), g = jtGeneralTools().length;
+    return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>job${list.length === 1 ? "" : "s"} with tooling saved${g ? ` · ${g} general tool${g === 1 ? "" : "s"}` : ""}</div>` + (list.length
       ? `<div class="home-list">${list.slice(0, 4).map(j => `<div class="home-line"><span class="t">${esc(j.job)}</span><span class="d">${esc(j.description)}</span><span class="r">${(j.tools || []).length} tools</span></div>`).join("")}</div>`
       : `<div class="home-empty">Save the tools each job uses, then look them up by job number.</div>`);
   },
@@ -1957,31 +1958,58 @@ function jtScheduleJobs() {
   sc.rows.forEach(r => { const j = String(r[ji] || "").trim(); if (j && /\d/.test(j) && !out.has(jtKey(j))) out.set(jtKey(j), { job: j, machine: "machine " + String(r[0] || "").replace(/[()\-\s]/g, "") }); });
   return out;
 }
-function jtJobOptions() {
-  const all = [...(S.jobTooling || []).map(j => j.job), ...[...jtScheduleJobs().values()].map(x => x.job)];
-  return [...new Set(all)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(j => `<option>${esc(j)}</option>`).join("");
+function jtJobOptions(withGeneral) {
+  const all = [...(S.jobTooling || []).filter(j => !jtIsGeneral(j)).map(j => j.job), ...[...jtScheduleJobs().values()].map(x => x.job)];
+  return (withGeneral ? `<option>${esc(JT_GENERAL)}</option>` : "") +
+    [...new Set(all)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(j => `<option>${esc(j)}</option>`).join("");
 }
 function jtCount(list) { return list.reduce((n, j) => n + (j.tools || []).length, 0); }
+// General tooling: tools the whole shop uses, not just one job. It's kept in the same jobtooling.json as one entry
+// under this reserved name, so older copies of Foreman on other PCs still read and save it (they show it as a job).
+const JT_GENERAL = "General tooling";
+const jtIsGeneral = j => !!j && jtKey(j.job) === jtKey(JT_GENERAL);
+function jtGeneralIndex() { return (S.jobTooling || []).findIndex(jtIsGeneral); }
+function jtGeneralTools() { const g = (S.jobTooling || []).find(jtIsGeneral); return g ? g.tools || [] : []; }
+// Makes the General tooling entry if there isn't one yet (it's only saved once a tool is added), and returns where it is.
+function jtEnsureGeneral() {
+  let gi = jtGeneralIndex();
+  if (gi < 0) { S.jobTooling = [...(S.jobTooling || []), { job: JT_GENERAL, description: "", tools: [] }]; gi = S.jobTooling.length - 1; }
+  return gi;
+}
 function renderJobTooling() {
   $("content").className = "content";
   if (S.web && S.web.from === "jobtools") return renderWeb();
-  const list = S.jobTooling || [], n = jtCount(list);
-  head(navLabel("jobtools"), `${list.length.toLocaleString()} job${list.length === 1 ? "" : "s"} · ${n.toLocaleString()} tool${n === 1 ? "" : "s"}`,
-    searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
-  $("newJob").onclick = () => editJob(null, S.jtQuery);
-  bindSearch("jtSearch", "jtQuery", renderJobToolingList);
+  const general = S.jtTab === "general", jobs = (S.jobTooling || []).filter(j => !jtIsGeneral(j)), n = jtCount(jobs), g = jtGeneralTools().length;
+  head(navLabel("jobtools"), `${jobs.length.toLocaleString()} job${jobs.length === 1 ? "" : "s"} · ${n.toLocaleString()} job tool${n === 1 ? "" : "s"} · ${g.toLocaleString()} general tool${g === 1 ? "" : "s"}`,
+    general ? searchBox("jtSearch", "Tool, part number or notes", S.jtGenQuery || "") + `<button class="btn primary" id="newGenTool">${PLUS_ICON}Add tool</button>`
+      : searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
+  if (general) $("newGenTool").onclick = () => editTool(jtEnsureGeneral(), null);
+  else $("newJob").onclick = () => editJob(null, S.jtQuery);
+  bindSearch("jtSearch", general ? "jtGenQuery" : "jtQuery", renderJobToolingList);
   renderJobToolingList();
-  if (!S.jtQuery) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
+  if (!(general ? S.jtGenQuery : S.jtQuery)) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
 }
+// The two kinds of tooling, as tabs above the list.
 function renderJobToolingList() {
+  if (S.jtTab === "general") renderGeneralTooling(); else renderJobToolingJobs();
+  const jobs = (S.jobTooling || []).filter(j => !jtIsGeneral(j)).length, g = jtGeneralTools().length;
+  $("content").insertAdjacentHTML("afterbegin", `<div class="chart-top"><div class="seg jt-tabs">
+    <button data-jttab="jobs" class="${S.jtTab !== "general" ? "on" : ""}">Job tooling <span class="jt-n">${jobs}</span></button>
+    <button data-jttab="general" class="${S.jtTab === "general" ? "on" : ""}">General tooling <span class="jt-n">${g}</span></button></div></div>`);
+  $("content").querySelectorAll("[data-jttab]").forEach(b => b.onclick = () => {
+    if ((S.jtTab || "jobs") === b.dataset.jttab) return;
+    S.jtTab = b.dataset.jttab; renderJobTooling(); animateIn();
+  });
+}
+function renderJobToolingJobs() {
   const all = S.jobTooling || [], q = (S.jtQuery || "").trim(), k = jtKey(q), sched = jtScheduleJobs();
-  if (!all.length && !q) {
+  const idx = all.map((j, i) => ({ j, i })).filter(({ j }) => !jtIsGeneral(j));
+  if (!idx.length && !q) {
     $("content").innerHTML = `<div class="empty">${WRENCH_ICON}<b>No job tooling yet</b>Save the tools each job uses, with their MSC numbers. Then type the job number here to see everything it needs.
       <div style="margin-top:14px"><button class="btn primary" id="firstJob">${PLUS_ICON}Add the first job</button></div></div>`;
     $("firstJob").onclick = () => editJob(null, "");
     return;
   }
-  const idx = all.map((j, i) => ({ j, i }));
   if (!q) {
     // Every job, newest job numbers first. Click one to see its tools.
     const rows = idx.sort((a, b) => b.j.job.localeCompare(a.j.job, undefined, { numeric: true }));
@@ -2005,31 +2033,53 @@ function renderJobToolingList() {
   }
   $("content").innerHTML = hits.slice(0, 20).map(({ j, i }) => jtCard(j, i, sched.get(jtKey(j.job)))).join("") +
     (hits.length > 20 ? `<div class="hint">${hits.length - 20} more jobs match. Type more of the job number.</div>` : "");
-  const c = $("content");
+  bindJtCards();
+}
+function renderGeneralTooling() {
+  const all = S.jobTooling || [], gi = jtGeneralIndex(), q = (S.jtGenQuery || "").trim();
+  if (gi < 0 || !(all[gi].tools || []).length) {
+    $("content").innerHTML = `<div class="empty">${WRENCH_ICON}<b>No general tooling yet</b>Save the tools the whole shop uses, not just one job, like the everyday drills, taps and inserts. Anyone can then find the part number and reorder.
+      <div style="margin-top:14px"><button class="btn primary" id="firstGen">${PLUS_ICON}Add the first tool</button></div></div>`;
+    $("firstGen").onclick = () => editTool(jtEnsureGeneral(), null);
+    return;
+  }
+  $("content").innerHTML = jtCard(all[gi], gi, null, q);
+  bindJtCards();
+}
+// Buttons and rows on the tool cards, for jobs and for General tooling alike.
+function bindJtCards() {
+  const all = S.jobTooling || [], c = $("content");
   c.querySelectorAll("[data-jedit]").forEach(b => b.onclick = () => editJob(+b.dataset.jedit));
   c.querySelectorAll("[data-jadd]").forEach(b => b.onclick = () => editTool(+b.dataset.jadd, null));
   c.querySelectorAll("[data-jcopyall]").forEach(b => b.onclick = () => {
     const j = all[+b.dataset.jcopyall], lines = (j.tools || []).filter(t => t.partNumber).map(t => t.qty ? `${t.partNumber}\t${t.qty}` : t.partNumber);
-    if (!lines.length) { toast("No part numbers on this job yet"); return; }
-    send({ type: "copyText", text: lines.join("\r\n"), toast: `Copied ${lines.length} part number${lines.length === 1 ? "" : "s"} for job ${j.job}` });
-    if (!host) toast(`Copied ${lines.length} part numbers for job ${j.job}`);
+    const where = jtIsGeneral(j) ? "in General tooling" : `for job ${j.job}`;
+    if (!lines.length) { toast(jtIsGeneral(j) ? "No part numbers in General tooling yet" : "No part numbers on this job yet"); return; }
+    send({ type: "copyText", text: lines.join("\r\n"), toast: `Copied ${lines.length} part number${lines.length === 1 ? "" : "s"} ${where}` });
+    if (!host) toast(`Copied ${lines.length} part numbers ${where}`);
   });
   c.querySelectorAll("tr[data-jt]").forEach(tr => tr.onclick = () => { const [ji, ti] = tr.dataset.jt.split(":").map(Number); editTool(ji, ti); });
   c.querySelectorAll("[data-jtcopy]").forEach(b => b.onclick = e => { e.stopPropagation(); const [ji, ti] = b.dataset.jtcopy.split(":").map(Number), t = all[ji].tools[ti];
     send({ type: "copyText", text: t.partNumber, toast: `Copied ${t.partNumber}` }); if (!host) toast(`Copied ${t.partNumber}`); });
   c.querySelectorAll("[data-jtopen]").forEach(b => b.onclick = e => { e.stopPropagation(); const [ji, ti] = b.dataset.jtopen.split(":").map(Number); openJobTool(all[ji], all[ji].tools[ti]); });
 }
-function jtCard(j, i, s) {
-  const tools = j.tools || [];
-  return `<div class="jt-card"><div class="jt-head"><span class="jt-job big">${esc(j.job)}</span>
-      <div class="jt-desc"><b>${esc(j.description || "Job " + j.job)}</b>${s ? `<span class="jt-on">Running on ${esc(s.machine)}</span>` : ""}</div><span class="grow"></span>
+// One job's (or General tooling's) tools. A filter, when given, shows only the tools that match it.
+function jtCard(j, i, s, filter) {
+  const general = jtIsGeneral(j), tools = (j.tools || []).map((t, ti) => ({ t, ti }))
+    .filter(({ t }) => !filter || [t.name, t.partNumber, t.mfrNumber, t.notes, supplyWebsite(t)].some(v => has(v, filter)));
+  const headHtml = general
+    ? `<div class="jt-desc"><b>General tooling</b><span class="muted">Tools the whole shop uses, not just one job</span></div><span class="grow"></span>`
+    : `<span class="jt-job big">${esc(j.job)}</span>
+      <div class="jt-desc"><b>${esc(j.description || "Job " + j.job)}</b>${s ? `<span class="jt-on">Running on ${esc(s.machine)}</span>` : ""}</div><span class="grow"></span>`;
+  return `<div class="jt-card"><div class="jt-head">${headHtml}
       <button class="btn" data-jcopyall="${i}" title="Copies every part number with its qty, one per line">${COPY_ICON}Copy all part #s</button>
-      <button class="btn" data-jedit="${i}">Edit job</button><button class="btn primary" data-jadd="${i}">${PLUS_ICON}Add tool</button></div>
+      ${general ? "" : `<button class="btn" data-jedit="${i}">Edit job</button>`}<button class="btn primary" data-jadd="${i}">${PLUS_ICON}Add tool</button></div>
     ${tools.length ? `<table class="parts sup"><thead><tr><th style="width:58px"></th><th>Tool</th><th style="width:150px">MSC # / Part #</th><th style="width:150px">Mfr #</th><th style="width:70px">Qty</th><th style="width:150px">Website</th><th style="width:96px"></th></tr></thead><tbody>
-      ${tools.map((t, ti) => `<tr data-jt="${i}:${ti}"><td class="jt-pic">${thumb(t, "thumb")}</td><td class="strong">${esc(t.name)}${t.notes ? `<div class="muted sup-note">${esc(t.notes)}</div>` : ""}</td>
+      ${tools.map(({ t, ti }) => `<tr data-jt="${i}:${ti}"><td class="jt-pic">${thumb(t, "thumb")}</td><td class="strong">${esc(t.name)}${t.notes ? `<div class="muted sup-note">${esc(t.notes)}</div>` : ""}</td>
         <td>${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}</td><td>${t.mfrNumber ? `<span class="muted">${esc(t.mfrNumber)}</span>` : ""}</td><td>${esc(t.qty)}</td><td>${supplyChip(t)}</td>
         <td class="sup-acts">${t.partNumber ? `<button class="btn icon" data-jtcopy="${i}:${ti}" title="Copy part number">${COPY_ICON}</button>` : ""}${t.url ? `<button class="btn icon" data-jtopen="${i}:${ti}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
-      : `<div class="jt-none">No tools on this job yet. Press Add tool, or open MSC in Tooling and use Add to Foreman on a product page.</div>`}</div>`;
+      : filter ? `<div class="jt-none">No tools match “${esc(filter)}”.</div>`
+      : `<div class="jt-none">No tools ${general ? "here" : "on this job"} yet. Press Add tool, or open MSC in Tooling and use Add to Foreman on a product page.</div>`}</div>`;
 }
 function openJobTool(j, t) {
   const url = normalizeUrl(t.url); if (!url) { toast("That link doesn't look like a web address."); return; }
@@ -2055,6 +2105,7 @@ function editJob(index, startJob) {
   $("saveJob").onclick = () => {
     const job = $("jNum").value.trim();
     if (!job) { toast("Type the job number"); $("jNum").focus(); return; }
+    if (jtKey(job) === jtKey(JT_GENERAL)) { toast("That name is for the General tooling tab. Type a job number."); $("jNum").focus(); return; }
     const other = jtFind(job);
     if (other >= 0 && other !== index) { toast(`Job ${all[other].job} is already saved`); $("jNum").focus(); return; }
     const list = all.slice(), n = { ...j, job, description: $("jDesc").value.trim(), tools: j.tools || [] };
@@ -2074,7 +2125,7 @@ function editTool(ji, ti) {
   const siteNames = sites().map(s => s.name), cur = ti === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(t);
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   S.sheetPicture = t.picture || ""; S.fetchingFor = "";
-  openSheet(ti === null ? `Add a tool to job ${esc(j.job)}` : esc(t.name),
+  openSheet(ti === null ? (jtIsGeneral(j) ? "Add a general tool" : `Add a tool to job ${esc(j.job)}`) : esc(t.name),
     `<div class="part-sheet"><div class="photo-col"><div class="photo" id="photo" title="Click to choose a picture, or paste one with Ctrl+V"></div></div>
     <div class="group">
       ${field("tName", "Tool", t.name, 'placeholder="e.g. #7 drill, 1/4-20 form tap, cutoff blade"')}
@@ -2098,7 +2149,7 @@ function editTool(ji, ti) {
       website: $("tSite").value, url: $("tUrl").value.trim(), notes: $("tNotes").value.trim(), picture: S.sheetPicture || "" };
     if (!n.name && !n.partNumber) { toast("Type the tool or its part number"); $("tName").focus(); return; }
     if (!n.name) n.name = n.partNumber;
-    saveJobTooling(update(tools => ti === null ? tools.push(n) : (tools[ti] = n)), ti === null ? `Added to job ${j.job}` : "Saved"); closeSheet();
+    saveJobTooling(update(tools => ti === null ? tools.push(n) : (tools[ti] = n)), ti === null ? (jtIsGeneral(j) ? "Added to General tooling" : `Added to job ${j.job}`) : "Saved"); closeSheet();
   };
   if ($("delTool")) $("delTool").onclick = () => {
     if (!confirmInline($("delTool"))) return;
@@ -2125,7 +2176,7 @@ function onProductGrabbed(m) {
   const cats = [...new Set((S.supplies || []).map(x => x.category).filter(Boolean))].sort();
   const from = S.web && S.web.from;
   S.addTo = from === "parts" || from === "jobtools" ? from : from === "supplies" ? "supplies" : S.addTo || "supplies";
-  const jobGuess = (S.web && S.web.job) || S.jtLastJob || "";
+  const jobGuess = (S.web && S.web.job) || (S.jtTab === "general" ? JT_GENERAL : S.jtLastJob) || "";
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   const pnHint = [pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.mpn)}" title="Use the maker's part number instead">Mfr # ${esc(pr.mpn)}</button>` : "",
     pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.sku)}" title="Use the website's item number">${esc(st ? st.name : "Site")} # ${esc(pr.sku)}</button>` : ""].join("");
@@ -2143,7 +2194,7 @@ function onProductGrabbed(m) {
         ${pnHint ? `<div class="row add-pn"><label></label><div class="field" style="flex-wrap:wrap;gap:6px">${pnHint}</div></div>` : ""}
         <div id="aPriceRow">${field("aPrice", "Price", pr.price, 'placeholder="$0.00"')}</div>
         <div data-only="jobtools">
-          ${field("aJob", "Job #", jobGuess, 'list="aJobs" placeholder="Which job uses it"')}<datalist id="aJobs">${jtJobOptions()}</datalist>
+          ${field("aJob", "Job #", jobGuess, 'list="aJobs" placeholder="Which job uses it, or General tooling"')}<datalist id="aJobs">${jtJobOptions(true)}</datalist>
           ${field("aQty", "Qty", "", 'inputmode="numeric" placeholder="How many to order"')}
           ${field("aJNotes", "Notes", "", 'placeholder="Which operation, coating…"')}
         </div>
@@ -2168,9 +2219,9 @@ function onProductGrabbed(m) {
     const dup = S.addTo === "parts" ? pn && S.parts.find(p => p.partNumber.trim().toLowerCase() === pn)
       : S.addTo === "jobtools" ? jRec && pn && (jRec.tools || []).find(t => t.partNumber.trim().toLowerCase() === pn)
       : (S.supplies || []).find(x => (pn && x.partNumber.trim().toLowerCase() === pn) || (!pn && name && x.name.trim().toLowerCase() === name));
-    $("aDup").innerHTML = dup ? `<span style="color:#b45309">Already in ${S.addTo === "jobtools" ? `job ${esc(jRec.job)}` : esc(navLabel(S.addTo))}${S.addTo === "parts" ? ` as ${esc(dup.partNumber)}` : ` as “${esc(dup.name)}”`}. Add will update it${S.addTo === "parts" ? " (blanks and the price)" : ""}.</span>`
-      : S.addTo === "jobtools" && $("aJob").value.trim() && !jRec ? `<span class="muted">Job ${esc($("aJob").value.trim())} isn't in ${esc(navLabel("jobtools"))} yet. Adding starts it.</span>` : "";
-    $("aAdd").textContent = dup ? "Update" : S.addTo === "jobtools" ? ($("aJob").value.trim() ? `Add to job ${$("aJob").value.trim()}` : "Add to a job") : `Add to ${navLabel(S.addTo)}`;
+    $("aDup").innerHTML = dup ? `<span style="color:#b45309">Already in ${S.addTo === "jobtools" ? (jtIsGeneral(jRec) ? "General tooling" : `job ${esc(jRec.job)}`) : esc(navLabel(S.addTo))}${S.addTo === "parts" ? ` as ${esc(dup.partNumber)}` : ` as “${esc(dup.name)}”`}. Add will update it${S.addTo === "parts" ? " (blanks and the price)" : ""}.</span>`
+      : S.addTo === "jobtools" && $("aJob").value.trim() && !jRec && jtKey($("aJob").value) !== jtKey(JT_GENERAL) ? `<span class="muted">Job ${esc($("aJob").value.trim())} isn't in ${esc(navLabel("jobtools"))} yet. Adding starts it.</span>` : "";
+    $("aAdd").textContent = dup ? "Update" : S.addTo === "jobtools" ? (jtKey($("aJob").value) === jtKey(JT_GENERAL) ? "Add to General tooling" : $("aJob").value.trim() ? `Add to job ${$("aJob").value.trim()}` : "Add to a job") : `Add to ${navLabel(S.addTo)}`;
   };
   document.querySelectorAll("[data-addto]").forEach(b => b.onclick = () => { S.addTo = b.dataset.addto; sync(); });
   document.querySelectorAll("[data-usepn]").forEach(b => b.onclick = () => { $("aPn").value = b.dataset.usepn; sync(); });
@@ -2188,14 +2239,14 @@ function onProductGrabbed(m) {
       if (!job) { toast("Type the job number"); $("aJob").focus(); return; }
       if (!name && !pn) { toast("Type the tool or its part number"); $("aName").focus(); return; }
       const list = (S.jobTooling || []).slice(); let ji = jtFind(job);
-      if (ji < 0) { list.push({ job, description: "", tools: [] }); ji = list.length - 1; }
+      if (ji < 0) { list.push({ job: jtKey(job) === jtKey(JT_GENERAL) ? JT_GENERAL : job, description: "", tools: [] }); ji = list.length - 1; }
       const jj = list[ji] = { ...list[ji], tools: (list[ji].tools || []).slice() };
       const mfr = pr.mpn && pr.mpn !== pn ? pr.mpn : (pr.sku && pr.sku !== pn ? pr.sku : "");
       const tool = { name: name || pn, partNumber: pn, mfrNumber: mfr, website: st ? st.name : "", url: pr.url, qty: $("aQty").value.trim(), notes: $("aJNotes").value.trim(), picture: host ? "" : pr.image || "" };
       const ti = jj.tools.findIndex(t => pn && t.partNumber.trim().toLowerCase() === pn.toLowerCase());
       if (ti >= 0) jj.tools[ti] = { ...jj.tools[ti], ...tool, qty: tool.qty || jj.tools[ti].qty, notes: tool.notes || jj.tools[ti].notes, picture: jj.tools[ti].picture || tool.picture }; else jj.tools.push(tool);
       S.jtLastJob = jj.job;
-      saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} on job ${jj.job}`, pr.image && pn ? { job: jj.job, partNumber: pn, imageUrl: pr.image } : null);
+      saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} ${jtIsGeneral(jj) ? "in General tooling" : `on job ${jj.job}`}`, pr.image && pn ? { job: jj.job, partNumber: pn, imageUrl: pr.image } : null);
     } else {
       if (!name) { toast("Type what the item is"); $("aName").focus(); return; }
       const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim() };
