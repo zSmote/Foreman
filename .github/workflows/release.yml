@@ -1,0 +1,55 @@
+# Builds Foreman and publishes it as a GitHub release when a version tag (like v1.0.0-beta.1) is pushed.
+# Foreman's updater looks for the Foreman.zip attached to these releases.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag to release, e.g. v1.0.0-beta.1"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Work out the version
+        id: v
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Foreman.exe
+        run: dotnet publish src/Foreman -c Release -r win-x64 -o out -p:Version=${{ steps.v.outputs.version }}
+
+      - name: Make Foreman.zip
+        run: |
+          mkdir -p stage/Data
+          cp out/Foreman.exe README.md stage/
+          cp src/Foreman/Data/davenport-catalog.csv src/Foreman/Data/msc-catalog.csv stage/Data/
+          (cd stage && zip -qr9 ../Foreman.zip .)
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.v.outputs.tag }}"
+          PRE=""; case "$TAG" in *-*) PRE="--prerelease";; esac
+          NOTES="release-notes/$TAG.md"; [ -f "$NOTES" ] || NOTES=/dev/null
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Foreman.zip --clobber
+          else
+            gh release create "$TAG" Foreman.zip $PRE --title "Foreman ${{ steps.v.outputs.version }}" --notes-file "$NOTES" --target "${{ github.sha }}"
+          fi

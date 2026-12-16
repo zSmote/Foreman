@@ -10,7 +10,8 @@
     <AssemblyName>Foreman</AssemblyName>
     <RootNamespace>Foreman</RootNamespace>
     <Product>Foreman</Product>
-    <Version>0.1.0</Version>
+    <Version>1.0.0-beta.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>foreman.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
@@ -30,6 +31,7 @@
     <PackageReference Include="ExcelDataReader" Version="3.7.0" />
     <PackageReference Include="ExcelDataReader.DataSet" Version="3.7.0" />
     <PackageReference Include="ExcelNumberFormat" Version="1.2.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58" />
   </ItemGroup>
 
@@ -37,6 +39,9 @@
     <EmbeddedResource Include="wwwroot\index.html" LogicalName="Foreman.index.html" />
     <!-- PDF.js (Mozilla, Apache-2.0) for the built-in print viewer, served to the page from memory. -->
     <EmbeddedResource Include="wwwroot\pdfjs\*" LogicalName="Foreman.pdfjs.%(Filename)%(Extension)" />
+    <!-- The catalogs also go next to Foreman.exe (Data folder) so they can be read or swapped without a new build. -->
+    <None Include="Data\davenport-catalog.csv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="Data\msc-catalog.csv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <EmbeddedResource Include="Data\davenport-catalog.csv" LogicalName="Foreman.davenport-catalog.csv" />
     <EmbeddedResource Include="Data\msc-catalog.tsv.gz" LogicalName="Foreman.msc-catalog.tsv.gz" />
   </ItemGroup>

@@ -4,7 +4,9 @@ A small Windows app for Waterbury Screw Machine: Home, Davenport Parts, Schedule
 
 ## Running it
 
-1. Copy `Foreman.exe` anywhere (Desktop, `C:\Tools`, a USB stick). Nothing to install.
+1. Unzip `Foreman.zip` anywhere (Desktop, `C:\Tools`, a USB stick). Nothing to install. Keep the `Data`
+   folder next to `Foreman.exe`: it holds the Davenport and MSC catalogs, and the Davenport catalog is loaded into
+   Davenport Parts by itself the first time Foreman starts.
 2. Double-click it. Windows may say "Windows protected your PC" because the file isn't signed yet:
    click **More info**, then **Run anyway**.
 3. On first start Foreman opens **Configuration**. Put in the folder that holds the shop schedule
@@ -27,6 +29,18 @@ Needs Windows 10 or 11 (64-bit). It uses the Edge WebView2 runtime that ships wi
 - **Part pictures from Davenport:** fetched from Davenport's parts portal (portal.brinkmanig.com) by part number.
 - **Prints and layouts folder:** read only. Foreman opens files there but never changes them.
   Recently opened files are listed in `%APPDATA%\Foreman\recent.json`.
+
+## Updates
+
+Configuration > Updates shows the version you have and checks GitHub (the `zSmote/Foreman` releases) when
+Foreman starts and every 4 hours. **Install and restart** downloads the new `Foreman.zip`, swaps in the new
+`Foreman.exe` and `Data` folder, and reopens Foreman. Settings, parts, tooling and pictures aren't touched.
+
+The repository is private, so paste a read-only GitHub token there once (steps are on that screen). It's stored
+encrypted for your Windows account in `%APPDATA%\Foreman\update-token.dat` and only sent to api.github.com.
+
+New versions are published by pushing a tag like `v1.0.0-beta.2`: the Release workflow builds Foreman.zip and
+attaches it to a GitHub release. Release notes go in `release-notes/<tag>.md`.
 
 ## Shortcuts
 

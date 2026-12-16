@@ -32,8 +32,17 @@ public sealed class MainForm : Form
     private string? _scheduleError;
     private bool _loadingSchedule;
 
-    public MainForm()
+    private readonly SplashForm? _splash;
+    private bool _readyRaised;
+    private readonly Updater _updater = new();
+    private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 4 * 60 * 60_000 };
+
+    /// <summary>Raised once, when the first screen has been drawn and Foreman can be shown.</summary>
+    public event Action? Ready;
+
+    public MainForm(SplashForm? splash = null)
     {
+        _splash = splash;
         Text = "Foreman";
         Width = 1280;
         Height = 800;
@@ -44,25 +53,45 @@ public sealed class MainForm : Form
         Controls.Add(_web);
 
         _autoRefresh.Tick += async (_, _) => await ReloadScheduleAsync(onlyIfChanged: true);
-        Load += async (_, _) => await StartAsync();
+        _updateTimer.Tick += async (_, _) => await CheckForUpdateAsync(quiet: true);
+    }
+
+    /// <summary>Starts loading while the window is still hidden behind the boot screen.</summary>
+    public void Begin()
+    {
+        _ = Handle;
+        _ = _web.Handle; // WebView2 can start before the window is shown
+        _ = StartAsync();
+    }
+
+    private void Status(string text) => _splash?.SetStatus(text);
+
+    private async void RaiseReady()
+    {
+        if (_readyRaised) return;
+        _readyRaised = true;
+        await Task.Delay(150); // let the page draw
+        Ready?.Invoke();
     }
 
     private async Task StartAsync()
     {
         try
         {
+            Status("Starting up…");
             var dataDir = Path.Combine(SettingsStore.MoveOldFolder(Environment.SpecialFolder.LocalApplicationData), "WebView2");
             var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
             await _web.EnsureCoreWebView2Async(env);
             _browserFetcher = new BrowserFetcher(this, env);
             _preview = new ProductPreview(this, env);
             _webSearch = new WebSearchPanel(this, env, Post);
-            Log.Info($"Foreman {Application.ProductVersion} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString}");
+            Log.Info($"Foreman {AppVersion.Current} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString}");
         }
         catch (Exception ex)
         {
             Log.Error("WebView2 failed to start", ex);
-            MessageBox.Show(this,
+            _splash?.Hide();
+            MessageBox.Show(
                 "Foreman needs the Microsoft Edge WebView2 Runtime, which comes with Windows 10 and 11.\n\n" +
                 "If it's missing, install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703\n\n" + ex.Message,
                 "Foreman", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -94,9 +123,12 @@ public sealed class MainForm : Form
         using var reader = new StreamReader(stream);
         core.NavigateToString(await reader.ReadToEndAsync());
 
+        Status("Loading your parts and tooling…");
         MapDataFolder();
         LoadParts();
+        await LoadDavenportCatalogAsync();
         ConfigureTimer();
+        if (_settings.AutoUpdate) _updateTimer.Start();
     }
 
     // ---------- Messages from the page ----------
@@ -107,7 +139,14 @@ public sealed class MainForm : Form
         {
             case "ready":
                 PostState(firstRun: !_settings.SetupDone && (string.IsNullOrEmpty(_settings.ScheduleFilePath) || string.IsNullOrWhiteSpace(_settings.JobFolder)));
-                if (!string.IsNullOrEmpty(_settings.ScheduleFilePath)) await ReloadScheduleAsync();
+                if (!string.IsNullOrEmpty(_settings.ScheduleFilePath))
+                {
+                    Status("Reading the schedule…");
+                    // Show the window once the schedule is in, or after a few seconds if the share is slow.
+                    await Task.WhenAny(ReloadScheduleAsync(), Task.Delay(6000));
+                }
+                RaiseReady();
+                if (_settings.AutoUpdate) _ = Task.Delay(4000).ContinueWith(_ => BeginInvoke(async () => await CheckForUpdateAsync(quiet: true)));
                 break;
 
             case "reloadSchedule":
@@ -135,6 +174,7 @@ public sealed class MainForm : Form
 
             case "saveSettings":
                 var newSettings = m["settings"].Deserialize<AppSettings>(Web) ?? new();
+                newSettings.KeepInternal(_settings);
                 var dataMoved = !string.Equals(newSettings.EffectiveDataFolder, _settings.EffectiveDataFolder, StringComparison.OrdinalIgnoreCase);
                 SettingsStore.Save(newSettings);
                 _settings = newSettings;
@@ -335,6 +375,37 @@ public sealed class MainForm : Form
                 SettingsStore.Save(_settings);
                 break;
 
+            case "saveScheduleZoom":
+                _settings.ScheduleZoom = Math.Clamp((double?)m["zoom"] ?? 1, 0, 2);
+                SettingsStore.Save(_settings);
+                break;
+
+            case "checkUpdate":
+                await CheckForUpdateAsync(quiet: false);
+                break;
+
+            case "installUpdate":
+                await InstallUpdateAsync();
+                break;
+
+            case "saveUpdateToken":
+                Updater.SaveToken((string?)m["token"] ?? "");
+                PostState();
+                await CheckForUpdateAsync(quiet: false);
+                break;
+
+            case "saveAutoUpdate":
+                _settings.AutoUpdate = (bool?)m["on"] ?? true;
+                SettingsStore.Save(_settings);
+                if (_settings.AutoUpdate) _updateTimer.Start(); else _updateTimer.Stop();
+                break;
+
+            case "openUrl":
+                // Only GitHub pages for Foreman (release notes, the token page) open in the browser.
+                if ((string?)m["url"] is { } openUrl && openUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(openUrl) { UseShellExecute = true });
+                break;
+
             case "saveGlass":
                 _settings.Glass = (bool?)m["glass"] ?? true;
                 SettingsStore.Save(_settings);
@@ -458,6 +529,88 @@ public sealed class MainForm : Form
         PostState();
     }
 
+    /// <summary>
+    /// Loads the Davenport catalog that comes with Foreman into the parts list, so nobody has to import it by hand.
+    /// It uses Data\davenport-catalog.csv next to Foreman.exe when it's there, otherwise the copy built into the program.
+    /// It only adds missing parts and fills blanks, and only runs again when the catalog file changes.
+    /// </summary>
+    private async Task LoadDavenportCatalogAsync()
+    {
+        try
+        {
+            var file = Path.Combine(AppContext.BaseDirectory, "Data", "davenport-catalog.csv");
+            string text;
+            if (File.Exists(file)) text = await File.ReadAllTextAsync(file);
+            else
+            {
+                using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.davenport-catalog.csv")!;
+                using var r = new StreamReader(stream);
+                text = await r.ReadToEndAsync();
+            }
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
+            if (hash == _settings.DavenportCatalogHash) return;
+
+            var result = PartsImport.Merge(_parts, new StringReader(text));
+            if (result.Added + result.Updated > 0) new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
+            _settings.DavenportCatalogHash = hash;
+            SettingsStore.Save(_settings);
+            Log.Info($"Davenport catalog loaded: {result.Added} added, {result.Updated} filled in");
+            PostState();
+            if (result.Added > 0) Post(new { type = "toast", text = $"Added {result.Added:N0} Davenport parts from the built-in catalog." });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Couldn't load the Davenport catalog", ex);
+        }
+    }
+
+    // ---------- Updates ----------
+
+    private Updater.Release? _available;
+    private bool _installing;
+
+    private async Task CheckForUpdateAsync(bool quiet)
+    {
+        if (_installing) return;
+        if (!quiet) Post(new { type = "updateStatus", state = "checking", message = "Checking GitHub…" });
+        var r = await _updater.CheckAsync();
+        _available = r.Newer ? r.Latest : null;
+        if (!r.Ok) Log.Info("Update check: " + r.Message);
+        Post(new
+        {
+            type = "updateStatus",
+            state = !r.Ok ? (r.NeedsToken ? "needsToken" : "error") : r.Newer ? "available" : "current",
+            message = r.Message,
+            quiet,
+            latest = r.Latest is null ? null : new
+            {
+                version = AppVersion.Friendly(r.Latest.Version), name = r.Latest.Name, notes = r.Latest.Notes, date = r.Latest.PublishedAt,
+                beta = r.Latest.Prerelease, sizeMb = Math.Round(r.Latest.AssetSize / 1048576.0, 1), url = r.Latest.PageUrl,
+            },
+            checkedAt = DateTime.Now.ToString("t"),
+        });
+    }
+
+    private async Task InstallUpdateAsync()
+    {
+        if (_available is null || _installing) return;
+        _installing = true;
+        try
+        {
+            var progress = new Progress<int>(p => Post(new { type = "updateStatus", state = "installing", percent = p, message = $"Downloading… {p}%" }));
+            await _updater.InstallAsync(_available, progress);
+            Post(new { type = "updateStatus", state = "restarting", message = "Installed. Restarting Foreman…" });
+            await Task.Delay(600);
+            Application.Exit();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Update failed", ex);
+            Post(new { type = "updateStatus", state = "error", message = "The update didn't install: " + ex.Message + ". Foreman is unchanged." });
+        }
+        finally { _installing = false; }
+    }
+
     private async Task ReloadScheduleAsync(bool onlyIfChanged = false)
     {
         if (_loadingSchedule) return;
@@ -539,6 +692,8 @@ public sealed class MainForm : Form
             defaultDataFolder = SettingsStore.DefaultFolder,
             recent = RecentForPage(),
             imageBase = $"https://{ImageHost}/",
+            version = AppVersion.Display,
+            hasUpdateToken = Updater.HasToken,
         });
     }
 

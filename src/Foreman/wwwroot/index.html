@@ -188,7 +188,7 @@
   .nav-config { margin-bottom: 10px; }
   .nav-foot { font-size: 11.5px; color: var(--secondary); padding: 0 10px; line-height: 1.5; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--tertiary); }
-  .dot.ok { background: var(--green); } .dot.err { background: var(--red); }
+  .dot.ok { background: var(--green); } .dot.err { background: var(--red); } .dot.new { background: var(--accent); }
 
   /* Main */
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -259,6 +259,27 @@
   table.xl.editing td.changed { box-shadow: inset 0 0 0 3px white, inset 0 0 0 5px #f5b400; }
   table.xl.editing td[contenteditable]:focus { box-shadow: inset 0 0 0 3px white, inset 0 0 0 5px var(--accent); }
   .key { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  /* Schedule: zebra rows, light column lines and a firmer heading so rows and columns are easy to follow. */
+  table.sched { border: 1px solid rgba(0,0,0,.1); border-radius: 12px; overflow: hidden; }
+  table.sched thead th { border-bottom: 2px solid rgba(var(--accent-rgb), .55); color: var(--text); }
+  table.sched th + th, table.sched td + td { border-left: 1px solid rgba(0,0,0,.09); }
+  table.sched tbody td { border-bottom: 1px solid rgba(0,0,0,.085); }
+  table.sched tbody tr:nth-child(even) td { background-color: rgba(var(--accent-rgb), .11); }
+  table.sched tbody tr:last-child td { border-bottom: 0; }
+  table.sched:not(.editing) tbody tr:hover td { background-color: rgba(var(--accent-rgb), .16); }
+  body.glass table.sched tbody td { border-bottom-color: rgba(0,0,0,.085); }
+  body.glass table.sched:not(.editing) tbody tr:hover td { background-color: rgba(var(--accent-rgb), .16); }
+  .sched-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; flex-wrap: wrap; }
+  .sched-bar .key { margin: 0; }
+  .zoomctl { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 10px; padding: 4px 6px 4px 4px; font-size: 12.5px; }
+  body.glass .zoomctl { background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7); }
+  .zoomctl button { border: 0; background: transparent; border-radius: 7px; padding: 4px 9px; font: inherit; font-weight: 600; color: var(--text); display: inline-flex; gap: 5px; align-items: center; }
+  .zoomctl button svg { width: 14px; height: 14px; }
+  .zoomctl button:hover { background: rgba(0,0,0,.06); }
+  .zoomctl button.on { background: var(--accent); color: white; }
+  .zoomctl input[type=range] { width: 130px; accent-color: var(--accent); }
+  .zoomctl .pct { min-width: 38px; text-align: right; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .sched-zoom { transform-origin: 0 0; }
   .key span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary); background: var(--fill); border-radius: 20px; padding: 3px 10px 3px 6px; }
   .key i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid rgba(0,0,0,.08); }
   .swatches { display: inline-flex; gap: 5px; align-items: center; }
@@ -299,6 +320,22 @@
   .narrow { max-width: 760px; }
   .cfg section[hidden], .status-line[hidden] { display: none; }
   .cfg-card { margin-bottom: 14px; }
+  /* Updates */
+  .nav-config { position: relative; }
+  body.update-ready .nav-config::after { content: ""; position: absolute; right: 12px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 2px rgba(255,255,255,.8); }
+  .upd-head { display: flex; align-items: center; gap: 14px; padding: 16px; }
+  .upd-head .cfg-icon { width: 46px; height: 46px; border-radius: 12px; }
+  .upd-head .cfg-icon svg { width: 24px; height: 24px; }
+  .upd-head b { font-size: 16px; display: block; }
+  .upd-head .muted { font-size: 13px; display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+  .upd-new { border-top: 1px solid var(--separator); padding: 14px 16px 16px; }
+  .upd-new h3 { margin: 0 0 2px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .upd-new .beta { font-size: 11px; font-weight: 600; background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 2px 7px; }
+  .upd-notes { font-size: 13px; color: var(--secondary); white-space: pre-wrap; margin: 8px 0 12px; max-height: 180px; overflow: auto; line-height: 1.5; }
+  .upd-bar { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; margin-top: 10px; }
+  .upd-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .2s; }
+  .steps { margin: 6px 4px 0 22px; padding: 0; font-size: 12.5px; color: var(--secondary); line-height: 1.6; }
+  .steps a { color: var(--accent); cursor: pointer; }
   .cfg-folder { display: flex; gap: 14px; padding: 16px; }
   .cfg-icon { width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }
   .cfg-icon svg { width: 18px; height: 18px; }
@@ -506,7 +543,7 @@ if (host) host.addEventListener("message", e => receive(e.data));
 
 function receive(m) {
   if (m.type === "state") {
-    Object.assign(S, { tools: m.tools || [], settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "" });
+    Object.assign(S, { tools: m.tools || [], settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
@@ -567,6 +604,7 @@ function receive(m) {
   } else if (m.type === "viewerOpen") openViewer(m);
   else if (m.type === "mscPreview") showPreview(m);
   else if (m.type === "toast") toast(m.text);
+  else if (m.type === "updateStatus") onUpdateStatus(m);
 }
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1318,13 +1356,51 @@ function renderScheduleTable() {
   $("subtitle").innerHTML = `${esc(sc.fileName)} &middot; ${esc(sc.sheetName)} &middot; ${q ? `${rows.length} of ` : ""}${sc.rows.length} rows &middot; File saved ${esc(sc.fileLastWrite)}`;
   const jc = sc.columns.indexOf(sc.jobColumn), sc2 = sc.looks ? -1 : statusCol(sc);
   if (S.schedEdit) return renderScheduleEditor(sc, rows, jc);
-  $("content").innerHTML = colorKeyHtml(sc) + `<table class="${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
+  $("content").innerHTML = schedBar(sc) + `<div class="sched-zoom" id="schedZoom"><table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
     ${rows.map(({ r, i }) => `<tr data-i="${i}">${r.map((v, ci) => sc.looks
       ? `<td class="${ci === jc ? "strong" : ""}">${xlCell(sc, v, sc.looks[i][ci], ci)}</td>`
       : `<td class="${ci === jc ? "strong" : ""}">${ci === sc2 ? statusPill(v) : esc(v)}</td>`).join("")}</tr>`).join("")}
-    </tbody></table>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
+    </tbody></table></div>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
   $("content").querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => showRow(sc.rows[+tr.dataset.i]));
+  bindSchedZoom();
 }
+/* Schedule zoom: a slider from 50% to 150%, and Fit, which sizes the schedule to the window's width. */
+const FIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+function schedZoomSetting() { const z = S.settings.scheduleZoom; return z === 0 ? 0 : (z > 0 ? z : 1); }
+function schedBar(sc) {
+  const z = schedZoomSetting();
+  return `<div class="sched-bar">${colorKeyHtml(sc)}<div class="zoomctl">
+    <button id="zFit" class="${z === 0 ? "on" : ""}" title="Fit the schedule to the window">${FIT_ICON}Fit</button>
+    <input type="range" id="zRange" min="50" max="150" step="5" value="${Math.round((z || 1) * 100)}" title="Zoom">
+    <span class="pct" id="zPct"></span></div></div>`;
+}
+function fitSchedZoom() {
+  const box = $("schedZoom"), table = box && box.querySelector("table"); if (!table) return 1;
+  box.style.zoom = 1;
+  const natural = table.scrollWidth, room = $("content").clientWidth - 64;
+  return Math.max(.4, Math.min(1.5, natural > 0 ? room / natural : 1));
+}
+function applySchedZoom() {
+  const box = $("schedZoom"); if (!box) return;
+  const want = schedZoomSetting(), z = want === 0 ? fitSchedZoom() : want;
+  box.style.zoom = z;
+  if ($("zPct")) $("zPct").textContent = Math.round(z * 100) + "%";
+  if ($("zRange") && want === 0) $("zRange").value = Math.round(z * 100);
+}
+let schedZoomSave;
+function setSchedZoom(z) {
+  S.settings.scheduleZoom = z;
+  if ($("zFit")) $("zFit").classList.toggle("on", z === 0);
+  applySchedZoom();
+  clearTimeout(schedZoomSave); schedZoomSave = setTimeout(() => send({ type: "saveScheduleZoom", zoom: z }), 400);
+}
+function bindSchedZoom() {
+  if (!$("zRange")) return;
+  $("zRange").oninput = () => setSchedZoom(+$("zRange").value / 100);
+  $("zFit").onclick = () => setSchedZoom(schedZoomSetting() === 0 ? 1 : 0);
+  applySchedZoom();
+}
+window.addEventListener("resize", () => { if (S.view === "schedule" && schedZoomSetting() === 0) applySchedZoom(); });
 /* Editing: changes are kept here until Save, then written into the shop's file by Foreman (backup first, never over someone else's change). */
 function schedChangeCount() {
   return Object.values(S.schedEdits).filter(e => e.new !== e.old || e.fill !== undefined).length + S.schedNew.filter(r => r.some(v => v.trim())).length;
@@ -1355,11 +1431,12 @@ function renderScheduleEditor(sc, rows, jc) {
       <span class="swatch" style="background:white;box-shadow:inset 0 0 0 2px #f5b400"></span>changed<span class="swatch" style="background:var(--accent-soft)"></span>new job</span><span class="grow"></span>
       ${colors.length ? `<span class="muted" style="white-space:nowrap">Cell color</span><span class="swatches">${colors.map(c => `<button data-fill="${esc(c.fill)}" title="${esc(c.text || c.fill)}" style="background:${esc(c.fill)}"></button>`).join("")}<button class="none" data-fill="" title="No color"></button></span>` : ""}
       <a id="backups">Backups</a></div>
-    ${colorKeyHtml(sc)}
-    <table class="editing ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
+    ${schedBar(sc)}
+    <div class="sched-zoom" id="schedZoom"><table class="sched editing ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
     ${rows.map(({ r, i }) => `<tr>${r.map((v, ci) => cell(i, ci, v)).join("")}</tr>`).join("")}
     ${S.schedNew.map((r, n) => `<tr class="newrow">${r.map((v, ci) => `<td contenteditable="plaintext-only" spellcheck="false" data-n="${n}" data-c="${ci}" class="${ci === jc ? "strong" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("")}
-    </tbody></table>`;
+    </tbody></table></div>`;
+  bindSchedZoom();
   $("backups").onclick = () => send({ type: "openBackups" });
   $("content").querySelectorAll(".swatches button").forEach(b => {
     b.onmousedown = e => e.preventDefault(); // keep the cell selected
@@ -1523,7 +1600,7 @@ function renderJobFiles() {
 /* ---------- Configuration ---------- */
 // Configuration is split into four tabs so each page stays short. All the fields stay on the page
 // (just hidden), so Save and Test always see the whole set of settings.
-const CFG_TABS = [["folders", "Folders"], ["schedule", "Schedule"], ["look", "Look"], ["log", "Log"]];
+const CFG_TABS = [["folders", "Folders"], ["schedule", "Schedule"], ["look", "Look"], ["updates", "Updates"], ["log", "Log"]];
 function renderConfig() {
   const s = S.settings;
   S.cfgTab = S.cfgTab || "folders";
@@ -1570,6 +1647,25 @@ function renderConfig() {
       <div class="hint">You can also drag the categories in the sidebar. Changes here save right away.</div>
     </section>
 
+    <section data-panel="updates">
+      <div class="group cfg-card" id="updCard"></div>
+      <div class="group">
+        <div class="row"><label>Check automatically</label><div class="field"><label class="switch"><input type="checkbox" id="updAuto" ${s.autoUpdate !== false ? "checked" : ""}><span></span></label><span class="muted">When Foreman starts and every 4 hours</span></div></div>
+      </div>
+      <div class="group-title">GitHub access</div>
+      <div class="group">
+        <div class="row"><label>Read-only token</label><div class="field"><input id="updToken" type="password" spellcheck="false" autocomplete="off" placeholder="${S.hasUpdateToken ? "Saved on this PC. Paste a new one to replace it." : "Paste the token here (starts with github_pat_)"}"><button class="btn" id="updTokenSave">Save</button>${S.hasUpdateToken ? `<button class="btn danger" id="updTokenClear">Remove</button>` : ""}</div></div>
+      </div>
+      <div class="hint">Foreman's GitHub repository is private, so Foreman needs a read-only key to see new versions. It's kept encrypted on this PC and only sent to GitHub. To make one:</div>
+      <ol class="steps">
+        <li>Open <a id="updTokenLink">GitHub's new token page</a> and sign in.</li>
+        <li>Name it "Foreman updates" and pick how long it lasts.</li>
+        <li>Under Repository access, choose Only select repositories, then Foreman.</li>
+        <li>Under Permissions, set Contents to Read-only.</li>
+        <li>Press Generate token, copy it, paste it above and press Save.</li>
+      </ol>
+    </section>
+
     <section data-panel="log">
       <div class="group">
         <div class="row" style="gap:8px"><span class="v muted">Errors and what Foreman did, newest first.</span>
@@ -1584,9 +1680,14 @@ function renderConfig() {
     document.querySelectorAll("[data-cfgtab]").forEach(b => b.classList.toggle("on", b.dataset.cfgtab === S.cfgTab));
     $("cfgSaveBar").hidden = !(S.cfgTab === "folders" || S.cfgTab === "schedule");
     if (S.cfgTab === "log") send({ type: "getLog" });
+    if (S.cfgTab === "updates") { renderUpdateCard(); if (!S.update || S.update.state === "error" || S.update.state === "needsToken") send({ type: "checkUpdate" }); }
   };
   document.querySelectorAll("[data-cfgtab]").forEach(b => b.onclick = () => { S.cfgTab = b.dataset.cfgtab; showTab(); animateIn(); });
   showTab();
+  $("updAuto").onchange = () => { S.settings.autoUpdate = $("updAuto").checked; send({ type: "saveAutoUpdate", on: S.settings.autoUpdate }); };
+  $("updTokenSave").onclick = () => { const t = $("updToken").value.trim(); if (!t) { toast("Paste the token first."); return; } $("updToken").value = ""; send({ type: "saveUpdateToken", token: t }); toast("Token saved on this PC"); };
+  if ($("updTokenClear")) $("updTokenClear").onclick = () => { send({ type: "saveUpdateToken", token: "" }); toast("Token removed"); };
+  $("updTokenLink").onclick = () => send({ type: "openUrl", url: "https://github.com/settings/personal-access-tokens/new" });
   $("logRefresh").onclick = () => send({ type: "getLog" });
   $("logCopy").onclick = () => send({ type: "copyLog" });
   $("logOpen").onclick = () => send({ type: "openLogFile" });
@@ -1607,6 +1708,33 @@ function renderConfig() {
     S.settings.theme = b.dataset.theme === "blue" ? "blue" : ""; send({ type: "saveTheme", theme: b.dataset.theme }); render();
   });
   $("cfgGlass").onchange = () => { S.settings.glass = $("cfgGlass").checked; send({ type: "saveGlass", glass: S.settings.glass }); document.body.classList.toggle("glass", S.settings.glass); };
+}
+const UPD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>';
+function renderUpdateCard() {
+  const box = $("updCard"); if (!box) return;
+  const u = S.update || { state: "checking", message: "Checking GitHub…" };
+  const dot = u.state === "current" ? "ok" : u.state === "available" ? "new" : u.state === "error" || u.state === "needsToken" ? "err" : "";
+  const busy = u.state === "checking" || u.state === "installing" || u.state === "restarting";
+  const L = u.latest;
+  box.innerHTML = `<div class="upd-head"><div class="cfg-icon">${UPD_ICON}</div>
+      <div style="flex:1"><b>Foreman ${esc(S.version || "")}</b><span class="muted">${busy ? '<span class="spin"></span>' : `<span class="dot ${dot}"></span>`}${esc(u.message || "")}${u.checkedAt && !busy ? ` · checked ${esc(u.checkedAt)}` : ""}</span></div>
+      <button class="btn" id="updCheck" ${busy ? "disabled" : ""}>Check now</button></div>
+    ${L && (u.state === "available" || u.state === "installing" || u.state === "restarting") ? `<div class="upd-new">
+      <h3>${esc(L.name || "Foreman " + L.version)}${L.beta ? '<span class="beta">Beta</span>' : ""}</h3>
+      <div class="muted" style="font-size:12.5px">Version ${esc(L.version)}${L.date ? " · " + esc(L.date) : ""}${L.sizeMb ? " · " + L.sizeMb + " MB" : ""}</div>
+      ${L.notes ? `<div class="upd-notes">${esc(L.notes)}</div>` : '<div style="height:10px"></div>'}
+      ${u.state === "available" ? `<button class="btn primary" id="updInstall">${UPD_ICON}Install and restart</button><span class="muted" style="font-size:12px;margin-left:10px">Your settings, parts and tooling stay as they are.</span>`
+        : `<div class="upd-bar"><i style="width:${u.percent || (u.state === "restarting" ? 100 : 0)}%"></i></div>`}
+    </div>` : ""}`;
+  $("updCheck").onclick = () => send({ type: "checkUpdate" });
+  if ($("updInstall")) $("updInstall").onclick = () => send({ type: "installUpdate" });
+}
+function onUpdateStatus(m) {
+  const prev = S.update || {};
+  S.update = Object.assign({}, m.state === "installing" || m.state === "restarting" ? prev : {}, m);
+  document.body.classList.toggle("update-ready", m.state === "available" || (m.state === "installing"));
+  if (m.quiet && m.state === "available" && prev.state !== "available") toast(`Foreman ${m.latest.version} is ready. Install it from Configuration > Updates.`);
+  renderUpdateCard();
 }
 function renderOrderGroup() {
   const order = navOrder(), up = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
@@ -1890,7 +2018,7 @@ function demoHost(m) {
     const looks = [[null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, null, null, {"f": "#F0605D"}, null, null], [null, null, null, {"f": "#FFF34F"}, {"f": "#F0605D"}, null, null, null, {"f": "#F0605D"}, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, {"f": "#F0605D"}, null, null], [null, null, {"f": "#FFF34F"}, null, null, {"f": "#F0605D"}, {"f": "#6BBF6B"}, null, {"f": "#F0605D"}, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, {"f": "#F0605D"}, null, null], [null, null, null, {"f": "#FFF34F"}, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, {"f": "#FFF34F"}, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F4A04A"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F4A04A"}, null, null, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, {"f": "#F0605D"}, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, {"f": "#F0605D"}, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, {"f": "#F0605D"}, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null]];
     const headerLooks = [null, null, {"f": "#FFF34F"}, {"f": "#FFF34F"}, null, null, null, null, null, null, null];
     const colorKey = [{"text": "COLD JOB (3RD PRIORITY)", "fill": "#5B9BD5"}, {"text": "WARM JOB (2ND PRIORITY)", "fill": "#F4A04A"}, {"text": "FINISHING SOON", "fill": "#6BBF6B"}, {"text": "HOT JOB! (1ST PRIORITY)", "fill": "#F0605D"}];
-    receive({ type: "state", settings: { scheduleFolder: "\\\\SHOPSERVER\\Shared\\Schedule", scheduleFileName: "Shop Schedule.xlsx", scheduleSheet: "", jobFolder: "\\\\SHOPSERVER\\Shared\\Jobs", headerRow: 2, jobColumn: "", partColumn: "", autoRefreshMinutes: 5, dataFolder: "" },
+    receive({ type: "state", settings: { scheduleFolder: "\\\\SHOPSERVER\\Shared\\Schedule", scheduleFileName: "Shop Schedule.xlsx", scheduleSheet: "", jobFolder: "\\\\SHOPSERVER\\Shared\\Jobs", headerRow: 2, jobColumn: "", partColumn: "", autoRefreshMinutes: 5, dataFolder: "" }, version: "1.0 beta 1", hasUpdateToken: !!(window.DEMO_TOKEN),
       tools: [
         { kind: "Drill", size: "#7", description: "HSS jobber, 135° split point, bright", mscNumber: "01250326", brand: "Precision Twist", price: "3.12", inStock: "4", reorderAt: "6", onOrderList: 0, timesOrdered: 11, lastOrdered: "12/02/2026" },
         { kind: "Drill", size: "#29", description: "Cobalt screw machine length", mscNumber: "06301389", brand: "Cleveland", price: "4.85", inStock: "12", reorderAt: "6", onOrderList: 0, timesOrdered: 7, lastOrdered: "11/18/2026" },
@@ -1932,6 +2060,7 @@ function demoHost(m) {
   else if (m.type === "pageLog") console.log(m.level, m.text);
   else if (m.type === "catSearch") setTimeout(() => receive(demoCatSearch(m)), 30);
   else if (m.type === "copyText") toast(m.toast);
+  else if (m.type === "checkUpdate") { receive({ type: "updateStatus", state: "checking", message: "Checking GitHub…" }); setTimeout(() => receive(window.DEMO_UPDATE || { type: "updateStatus", state: "current", message: "You have the latest version.", checkedAt: "8:02 AM" }), 700); }
   else if (m.type === "saveSchedule") setTimeout(() => receive({ type: "scheduleSaved", cells: m.edits.length, rows: m.newRows.length }), 500);
   else if (m.type === "testSchedule") receive({ type: "testResult", ok: true, message: "Found 28 rows on Schedule. Job numbers are in \"RUNNING\".", sheets: S.schedule.sheetNames, columns: S.schedule.columns });
   else if (m.type === "getLog") receive({ type: "log", lines: [

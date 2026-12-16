@@ -44,6 +44,23 @@ public sealed class AppSettings
     /// <summary>True once the Get Started screen has been finished or skipped, so it isn't shown again.</summary>
     public bool SetupDone { get; set; }
 
+    /// <summary>Schedule zoom, 0.5 to 1.5. 0 means fit the schedule to the window.</summary>
+    public double ScheduleZoom { get; set; } = 1;
+
+    /// <summary>Look for a new version on GitHub when Foreman starts and every few hours.</summary>
+    public bool AutoUpdate { get; set; } = true;
+
+    /// <summary>Fingerprint of the Davenport catalog last loaded into the parts list, so it's only loaded again when it changes.</summary>
+    public string DavenportCatalogHash { get; set; } = "";
+
+    /// <summary>Copies the values that only Foreman itself sets (not the Configuration form) from another settings object.</summary>
+    public void KeepInternal(AppSettings from)
+    {
+        ScheduleZoom = from.ScheduleZoom;
+        AutoUpdate = from.AutoUpdate;
+        DavenportCatalogHash = from.DavenportCatalogHash;
+    }
+
     public string ScheduleFilePath =>
         string.IsNullOrWhiteSpace(ScheduleFolder) || string.IsNullOrWhiteSpace(ScheduleFileName)
             ? ""
