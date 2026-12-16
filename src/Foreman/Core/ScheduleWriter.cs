@@ -43,32 +43,18 @@ public static class ScheduleWriter
         if (changes.Edits.Count == 0 && changes.NewRows.Count == 0)
             return new ScheduleSaveResult(0, 0, "");
 
-        FileStream fs;
-        try
+        // Other people come first. Foreman never saves while someone has the workbook open in Excel, does all its
+        // work on a copy in memory without locking the file, and only holds the file for the moment it takes to write.
+        for (int attempt = 0; ; attempt++)
         {
-            fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException ex) when (IsSharingViolation(ex))
-        {
-            throw new ScheduleSaveException($"{LockOwner(path) ?? "Someone"} has the schedule open in Excel right now, so Foreman can't save. " +
-                                            "Your changes are still here. Save again once it's closed.", ex);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            throw new ScheduleSaveException("Windows says you don't have permission to change the schedule file.", ex);
-        }
-
-        using (fs)
-        {
-            var original = new byte[fs.Length];
-            fs.ReadExactly(original);
+            ThrowIfOpenInExcel(path);
+            var original = ReadShared(path);
 
             // What does the file say right now? Someone may have saved it since Foreman loaded it.
             var sheetSettings = new AppSettings { ScheduleSheet = loaded.SheetName, HeaderRow = loaded.HeaderRow };
             var current = ScheduleReader.Load(sheetSettings, original, path);
             CheckForConflicts(loaded, current, changes);
 
-            var backup = WriteBackup(path, original);
             var updated = Apply(original, loaded.SheetName, current, changes);
 
             // Read the result back before it goes anywhere near the shop's file.
@@ -77,20 +63,69 @@ public static class ScheduleWriter
             if (check.Table.Columns.Count < current.Table.Columns.Count || check.Table.Rows.Count < current.Table.Rows.Count || check.Table.Rows.Count > expectedRows)
                 throw new ScheduleSaveException("Foreman stopped before saving because the result didn't read back correctly. The schedule wasn't changed.");
 
-            try
+            var backup = WriteBackup(path, original);
+
+            // The short part: check nobody opened or saved it in the meantime, then write.
+            ThrowIfOpenInExcel(path);
+            FileStream fs;
+            try { fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when (IsSharingViolation(ex))
             {
-                fs.Position = 0;
-                fs.SetLength(0);
-                fs.Write(updated);
-                fs.Flush(flushToDisk: true);
+                throw new ScheduleSaveException($"{LockOwner(path) ?? "Someone"} has the schedule open right now, so Foreman didn't save. " +
+                                                "Your changes are still here. Save again once they've closed it.", ex);
             }
-            catch (Exception ex)
+            catch (UnauthorizedAccessException ex)
             {
-                try { fs.Position = 0; fs.SetLength(0); fs.Write(original); fs.Flush(true); } catch { /* the backup still has it */ }
-                throw new ScheduleSaveException($"Saving failed partway, so Foreman put the original back. A copy is also in {backup}.", ex);
+                throw new ScheduleSaveException("Windows says you don't have permission to change the schedule file.", ex);
+            }
+
+            using (fs)
+            {
+                var now = new byte[fs.Length];
+                fs.ReadExactly(now);
+                if (!now.AsSpan().SequenceEqual(original))
+                {
+                    // Someone saved while Foreman was getting ready. Start over from their version.
+                    if (attempt < 2) continue;
+                    throw new ScheduleSaveException("The schedule keeps changing while Foreman tries to save, so it backed off. Your changes are still here. Try again in a minute.");
+                }
+                try
+                {
+                    fs.Position = 0;
+                    fs.SetLength(0);
+                    fs.Write(updated);
+                    fs.Flush(flushToDisk: true);
+                }
+                catch (Exception ex)
+                {
+                    try { fs.Position = 0; fs.SetLength(0); fs.Write(original); fs.Flush(true); } catch { /* the backup still has it */ }
+                    throw new ScheduleSaveException($"Saving failed partway, so Foreman put the original back. A copy is also in {backup}.", ex);
+                }
             }
             return new ScheduleSaveResult(changes.Edits.Count, changes.NewRows.Count, backup);
         }
+    }
+
+    private static byte[] ReadShared(string path)
+    {
+        using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var buffer = new MemoryStream();
+        f.CopyTo(buffer);
+        return buffer.ToArray();
+    }
+
+    /// <summary>Excel keeps a "~$name.xlsx" file next to a workbook while someone has it open. If it's there, Foreman waits its turn.</summary>
+    private static void ThrowIfOpenInExcel(string path)
+    {
+        var owner = Path.Combine(Path.GetDirectoryName(path)!, "~$" + Path.GetFileName(path));
+        if (!File.Exists(owner)) return;
+        // A "~$" file can be left behind when Excel crashes. Excel holds the workbook itself while it's really open,
+        // so if the workbook can be opened on its own for a moment, the "~$" file is stale and nobody is in it.
+        try { using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return; }
+        catch (IOException ex) when (IsSharingViolation(ex)) { }
+        catch (UnauthorizedAccessException) { }
+        throw new ScheduleSaveException($"{LockOwner(path) ?? "Someone"} has the schedule open in Excel right now, so Foreman didn't save. " +
+                                        "They come first. Your changes are still here. Save again once they've closed it.");
     }
 
     private static void CheckForConflicts(ScheduleData loaded, ScheduleData current, ScheduleChanges changes)

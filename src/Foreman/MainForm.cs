@@ -50,6 +50,7 @@ public sealed class MainForm : Form
         Controls.Add(_web);
 
         _autoRefresh.Tick += async (_, _) => await ReloadScheduleAsync(onlyIfChanged: true);
+        _watchDebounce.Tick += async (_, _) => { _watchDebounce.Stop(); await ReloadScheduleAsync(onlyIfChanged: true); };
         _updateTimer.Tick += async (_, _) => await CheckForUpdateAsync(quiet: true);
     }
 
@@ -731,8 +732,35 @@ public sealed class MainForm : Form
         _ => ex.Message,
     };
 
+    // Watches the schedule's folder so a save by someone else shows up in Foreman within a couple of seconds.
+    // Watching doesn't open or lock the file.
+    private FileSystemWatcher? _watcher;
+    private readonly System.Windows.Forms.Timer _watchDebounce = new() { Interval = 2000 };
+    private void ConfigureWatcher()
+    {
+        _watcher?.Dispose(); _watcher = null;
+        var path = _settings.ScheduleFilePath;
+        if (string.IsNullOrEmpty(path)) return;
+        try
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+            _watcher = new FileSystemWatcher(dir, Path.GetFileName(path))
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+                SynchronizingObject = this,
+            };
+            FileSystemEventHandler kick = (_, _) => { _watchDebounce.Stop(); _watchDebounce.Start(); };
+            _watcher.Changed += kick; _watcher.Created += kick; _watcher.Renamed += (o, e) => kick(o, e);
+            _watcher.Error += (_, e) => Log.Warn("Schedule: folder watch stopped: " + e.GetException().Message);
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) { Log.Warn("Schedule: can't watch the folder, using the refresh timer only: " + ex.Message); }
+    }
+
     private void ConfigureTimer()
     {
+        ConfigureWatcher();
         _autoRefresh.Stop();
         if (_settings.AutoRefreshMinutes > 0)
         {

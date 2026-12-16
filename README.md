@@ -21,8 +21,12 @@ Needs Windows 10 or 11 (64-bit). It uses the Edge WebView2 runtime that ships wi
   **Edit** on the Schedule page are written into the file (.xlsx / .xlsm only) only when you press Save, and only if
   nobody has it open in Excel and nobody changed the same cells since it was loaded. A backup copy goes to
   `%APPDATA%\Foreman\Schedule backups` first (the newest 50 are kept). Formatting, formulas and other sheets are kept.
-  "Open in Excel" opens a read-only temp copy. **Print** opens that same copy in Excel and shows Excel's own
-  print screen, so the printout uses the sheet's page setup.
+  "Open in Excel" opens a read-only temp copy. **Print** prints straight from Foreman: the whole
+  schedule in color, landscape, fit to the page width, with the notes at the bottom.
+- **Other people come first:** Foreman never holds the schedule open. It reads a copy into memory, won't save while
+  someone has the workbook open in Excel, does all its work on the copy, and only holds the file for the moment it
+  writes. If someone saved in the meantime it starts over from their version. It watches the folder, so their saves
+  show up in Foreman within a couple of seconds.
 - **Recent changes on Home:** when someone else saves the schedule, Foreman compares it with the last copy it saw
   and lists what changed and who saved it (from the workbook's "last saved by"). Kept in
   `%APPDATA%\Foreman\activity.json` and `schedule-snapshot.json`.

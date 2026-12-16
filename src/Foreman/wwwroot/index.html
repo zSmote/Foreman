@@ -424,6 +424,29 @@
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; margin-top: 8px; align-items: start; }
   .card-head { display: flex; align-items: baseline; gap: 10px; margin: 18px 4px 7px; }
   .card-head h2 { font-size: 17px; margin: 0; font-weight: 600; }
+  #printArea { display: none; }
+  @media print {
+    @page { size: landscape; margin: 0.3in; }
+    html, body { background: white !important; height: auto !important; overflow: visible !important; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block; color: black; font-size: 9pt; }
+    #printArea * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-shadow: none !important; backdrop-filter: none !important; }
+    #printArea .pr-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-size: 9pt; color: #444; }
+    #printArea .pr-head b { font-size: 13pt; color: black; }
+    #printArea table.sched { width: 100%; border-collapse: collapse; border: 1px solid #999; border-radius: 0; overflow: visible; background: white; }
+    #printArea table.sched thead { position: static; display: table-header-group; }
+    #printArea table.sched th, #printArea table.sched td { border: 1px solid #aaa !important; padding: 2px 4px; font-size: 8.5pt; line-height: 1.2; background-color: transparent; }
+    #printArea table.sched thead tr:not(.xk-row) th { background-color: #f1f1f1; }
+    #printArea table.sched td { height: auto; max-width: none; padding: 1px 4px; }
+    #printArea table.sched thead th { padding: 2px 4px; font-size: 7.5pt; vertical-align: bottom; }
+    #printArea table.sched tr.xk-row th { white-space: normal; font-size: 7.5pt; padding: 2px 4px; line-height: 1.15; }
+    #printArea .mach { height: auto; min-width: 0; padding: 0; background: none; font-size: 8.5pt; border-radius: 0; }
+    #printArea .note { font-size: 8pt; }
+    #printArea table.sched tr { break-inside: avoid; }
+    #printArea table.sched tbody tr:nth-child(even) td:not(.filled) { background: #fafafa; }
+    #printArea .xl-foot { margin-top: 6px; gap: 2px; }
+    #printArea .xl-foot .xf { padding: 3px 6px; font-size: 8.5pt; border-radius: 0; color: black; }
+  }
   .ex-head { gap: 8px; align-items: center; }
   .crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 15px; min-width: 0; }
   .crumbs a { color: var(--accent); cursor: pointer; } .crumbs a:hover { text-decoration: underline; }
@@ -1190,12 +1213,12 @@ function renderSchedule() {
   head(navLabel("schedule"), sub, searchBox("schedSearch", "Filter the schedule", S.scheduleQuery) + (S.schedEdit
     ? `<button class="btn" id="addJob">${PLUS_ICON}Add job</button><button class="btn" id="cancelEdit">Cancel</button><button class="btn primary" id="saveSched"></button>`
     : `<button class="btn icon" id="refresh" title="Refresh">${REFRESH_ICON}</button>` +
-      (sc ? `<button class="btn" id="printSched" title="Opens Excel's Print screen with a read-only copy, so it prints just like it does from Excel">${PRINT_ICON}Print</button>` : "") +
+      (sc ? `<button class="btn" id="printSched" title="Print the whole schedule, in color, on one page across">${PRINT_ICON}Print</button>` : "") +
       (sc ? `<button class="btn" id="openCopy" title="Opens a read-only copy so the shop's file can't be changed">Open in Excel</button>` : "") +
       (sc && sc.editable ? `<button class="btn primary" id="editSched">${PENCIL}Edit</button>` : "")));
   if ($("refresh")) $("refresh").onclick = () => { send({ type: "reloadSchedule" }); toast("Refreshing schedule…"); };
   if ($("openCopy")) $("openCopy").onclick = () => send({ type: "openScheduleCopy" });
-  if ($("printSched")) $("printSched").onclick = () => send({ type: "printSchedule" });
+  if ($("printSched")) $("printSched").onclick = printSchedule;
   if ($("editSched")) $("editSched").onclick = () => { S.schedEdit = true; renderSchedule(); };
   if ($("addJob")) $("addJob").onclick = () => {
     S.schedNew.push(sc.columns.map(() => "")); S.scheduleQuery = ""; renderSchedule();
@@ -1211,6 +1234,22 @@ function renderSchedule() {
   updateSchedSave();
   bindSearch("schedSearch", "scheduleQuery", renderScheduleTable);
   renderScheduleTable();
+}
+/* Printing straight from Foreman: the whole schedule (not just the filtered rows), with Excel's colors, landscape, fit to the page width. */
+function printSchedule() {
+  const sc = S.schedule; if (!sc) return;
+  const jc = sc.columns.indexOf(sc.jobColumn), sc2 = sc.looks ? -1 : statusCol(sc);
+  const now = new Date();
+  let area = $("printArea"); if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
+  area.innerHTML = `<div class="pr-head"><b>${esc(sc.sheetName || sc.fileName)}</b><span>${esc(sc.fileName)} · file saved ${esc(sc.fileLastWrite)} · printed ${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>
+    <table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
+    ${sc.rows.map((r, i) => `<tr>${r.map((v, ci) => sc.looks
+      ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}</td>`
+      : `<td class="${ci === jc ? "strong" : ""}">${ci === sc2 ? statusPill(v) : esc(v)}</td>`).join("")}</tr>`).join("")}
+    </tbody></table>${footerHtml(sc)}`;
+  const done = () => { area.innerHTML = ""; window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 30);
 }
 function scheduleProblem() {
   return empty(S.scheduleError ? "Can't read the schedule" : "No schedule yet",
@@ -2022,7 +2061,6 @@ function demoHost(m) {
   else if (m.type === "listDir") { const p = m.path || ""; setTimeout(() => receive(demoDir(p)), 120); }
   else if (m.type === "renameEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].map(e => e.path === m.path ? Object.assign({}, e, { name: m.name }) : e); receive({ type: "entryChanged", toast: "Renamed to " + m.name }); }
   else if (m.type === "deleteEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].filter(e => e.path !== m.path); receive({ type: "entryChanged", toast: "Deleted " + m.path.split("\\").pop() }); }
-  else if (m.type === "printSchedule") toast("Opening the schedule in Excel…");
   else if (m.type === "clearActivity") { S.activity = []; render(); }
   else if (m.type === "saveNavLabels" || m.type === "saveHome") { }
   else if (m.type === "listFiles") receive({ type: "files", files: ["Shop Schedule.xlsx", "Shop Schedule - 2025.xlsx"] });
