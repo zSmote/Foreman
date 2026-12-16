@@ -119,12 +119,15 @@ public static class SettingsStore
     public static string DefaultFolder { get; } = MoveOldFolder(Environment.SpecialFolder.ApplicationData);
 
     /// <summary>
+    /// The folder for settings, parts and pictures: %AppData%\Foreman, or %AppData%\Foreman Test for the test build.
     /// The app used to be called "Forman". Its folder is renamed the first time Foreman runs,
     /// so settings, parts, pictures and backups carry over.
     /// </summary>
     internal static string MoveOldFolder(Environment.SpecialFolder root)
     {
         var parent = Environment.GetFolderPath(root);
+        // The test build keeps everything in its own folder, so trying it never touches the everyday Foreman's data.
+        if (AppChannel.IsTest) return Path.Combine(parent, AppChannel.Name);
         var folder = Path.Combine(parent, "Foreman");
         var old = Path.Combine(parent, "Forman");
         try { if (!Directory.Exists(folder) && Directory.Exists(old)) Directory.Move(old, folder); }

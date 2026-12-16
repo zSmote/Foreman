@@ -3047,7 +3047,7 @@ function renderUpdateCard() {
       <div style="flex:1"><b>Foreman ${esc(S.version || "")}</b><span class="muted">${busy ? '<span class="spin"></span>' : `<span class="dot ${dot}"></span>`}${esc(u.message || "")}${u.checkedAt && !busy ? ` · checked ${esc(u.checkedAt)}` : ""}</span></div>
       <button class="btn" id="updCheck" ${busy ? "disabled" : ""}>Check now</button></div>
     ${L && (u.state === "available" || u.state === "installing" || u.state === "restarting") ? `<div class="upd-new">
-      <h3>${esc(L.name || "Foreman " + L.version)}${L.beta ? '<span class="beta">Beta</span>' : ""}</h3>
+      <h3>${esc(L.name || "Foreman " + L.version)}${L.beta ? `<span class="beta">${L.test ? "Test" : "Beta"}</span>` : ""}</h3>
       <div class="muted" style="font-size:12.5px">Version ${esc(L.version)}${L.date ? " · " + esc(L.date) : ""}${L.sizeMb ? " · " + L.sizeMb + " MB" : ""}</div>
       ${L.notes ? `<div class="upd-notes">${esc(L.notes)}</div>` : '<div style="height:10px"></div>'}
       ${u.state === "available" ? `<button class="btn primary" id="updInstall">${UPD_ICON}Install and restart</button><span class="muted" style="font-size:12px;margin-left:10px">Your settings, parts and tooling stay as they are.</span>`
