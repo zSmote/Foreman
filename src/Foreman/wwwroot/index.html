@@ -868,7 +868,7 @@ function render() {
   document.querySelectorAll(".nav-item").forEach(n => n.classList.toggle("active", n.dataset.view === S.view));
   const sc = S.schedule;
   $("navFoot").innerHTML = sc
-    ? `<span class="dot ${S.scheduleError ? "err" : "ok"}"></span>Schedule connected<br><span style="padding-left:13px">Read ${esc(sc.loadedAt)}</span>`
+    ? `<span class="dot ${S.scheduleError ? "err" : "ok"}"></span>Shop connected<br><span style="padding-left:13px">Read ${esc(sc.loadedAt)}</span>`
     : `<span class="dot ${S.scheduleError ? "err" : ""}"></span>${S.scheduleError ? "Schedule not found" : "Schedule not set"}`;
   $("content").className = "content";
   if (S.webShown && (!S.web || S.view !== S.web.from)) { S.webShown = false; send({ type: "webHide" }); }
