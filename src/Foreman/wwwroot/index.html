@@ -452,6 +452,15 @@
     #printArea .xl-foot { margin-top: 6px; gap: 2px; }
     #printArea .xl-foot .xf { padding: 3px 6px; font-size: 8.5pt; border-radius: 0; color: black; }
   }
+  /* Charts */
+  .chart-top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .chart-note { font-size: 12.5px; margin-left: 6px; }
+  .chart-h { font-size: 15px; margin: 22px 0 8px; } .chart-h:first-child { margin-top: 0; }
+  table.chart { margin-bottom: 6px; } table.chart td, table.chart th { text-align: left; white-space: nowrap; }
+  table.chart tbody tr.hit td { background: #f7d36b !important; font-weight: 700; }
+  table.chart tr.k-metric td:first-child { color: var(--muted, #666); }
+  #printArea .chart-h { font-size: 11pt; margin: 10px 0 4px; } #printArea .chart-note { display: none; }
+  #printArea table.chart { break-inside: auto; } #printArea table.chart tr.hit td { background: #fff3c4 !important; }
   /* Layout editor: the set-up sheet as paper */
   .layout-ed { background: #e9e7e2; }
   .lf-body { cursor: default; padding: 28px 24px 60px; }
@@ -650,6 +659,7 @@ const NAV = {
   parts: { label: 'Davenport Parts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>' },
   schedule: { label: 'Schedule', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>' },
   lookup: { label: 'Job Prints and Layouts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>' },
+  charts: { label: 'Charts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M3 14.5h18M9.5 9v11.5"/></svg>' },
   tools: { label: 'Tooling', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v5H9z"/><path d="M10 8h4l-.5 3h-3z"/><path d="M11 11l2 2-2 2 2 2-2 2 1 2"/></svg>' }
 };
 /* Category names can be changed in Customize Home or Configuration > Look; the keys stay the same. */
@@ -807,7 +817,7 @@ function render() {
     : `<span class="dot ${S.scheduleError ? "err" : ""}"></span>${S.scheduleError ? "Schedule not found" : "Schedule not set"}`;
   $("content").className = "content";
   if (S.webShown && (!S.web || S.view !== S.web.from)) { S.webShown = false; send({ type: "webHide" }); }
-  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, lookup: renderLookup, config: renderConfig })[S.view]);
+  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, lookup: renderLookup, charts: renderCharts, config: renderConfig })[S.view]);
 }
 
 function head(title, subtitle, toolbarHtml) {
@@ -944,6 +954,11 @@ function customizeHome() {
   $("hDone").onclick = closeSheet;
 }
 const HOME_CARDS = {
+  charts() {
+    const pick = ["1/4-20", "#10-32", "5/16-18", "3/8-16"].map(k => INCH_THREADS.find(t => `${t.size}-${t.tpi}` === k)).filter(Boolean);
+    return `<div class="home-stat"><strong>${INCH_THREADS.length + METRIC_THREADS.length + PIPE_THREADS.length}</strong>threads · ${DRILLS.length} drill sizes</div>
+      <div class="home-list">${pick.map(t => `<div class="home-line"><span class="t">${esc(t.size)}-${t.tpi}</span><span class="d">tap drill</span><span class="r">${esc(t.drill.name)} · ${in4(t.drill.in)}</span></div>`).join("")}</div>`;
+  },
   tools() {
     const list = sites();
     return `<div class="home-stat"><strong>${list.length}</strong>website${list.length === 1 ? "" : "s"}</div>
@@ -986,6 +1001,169 @@ const HOME_CARDS = {
       ${line(true, "Schedule refreshes " + (+s.autoRefreshMinutes ? "every " + s.autoRefreshMinutes + " min" : "only when you ask"))}</div>`;
   },
 };
+
+/* ---------- Charts: shop reference tables (tap drills, drill sizes). All built in, no files or internet needed. ---------- */
+const DRILLS = (() => {
+  const list = [];
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  const frac = n => { const w = Math.floor(n / 64), r = n % 64, g = gcd(r, 64); return (w ? w + (r ? "-" : "") : "") + (r ? `${r / g}/${64 / g}` : ""); };
+  for (let n = 1; n <= 160; n++) list.push({ name: frac(n) + '"', kind: "Fraction", in: n / 64 });
+  const num = [.2280, .2210, .2130, .2090, .2055, .2040, .2010, .1990, .1960, .1935, .1910, .1890, .1850, .1820, .1800, .1770, .1730, .1695, .1660, .1610,
+    .1590, .1570, .1540, .1520, .1495, .1470, .1440, .1405, .1360, .1285, .1200, .1160, .1130, .1110, .1100, .1065, .1040, .1015, .0995, .0980,
+    .0960, .0935, .0890, .0860, .0820, .0810, .0785, .0760, .0730, .0700, .0670, .0635, .0595, .0550, .0520, .0465, .0430, .0420, .0410, .0400,
+    .0390, .0380, .0370, .0360, .0350, .0330, .0320, .0310, .0292, .0280, .0260, .0250, .0240, .0225, .0210, .0200, .0180, .0160, .0145, .0135];
+  num.forEach((v, i) => list.push({ name: "#" + (i + 1), kind: "Number", in: v }));
+  const let_ = [.234, .238, .242, .246, .250, .257, .261, .266, .272, .277, .281, .290, .295, .302, .316, .323, .332, .339, .348, .358, .368, .377, .386, .397, .404, .413];
+  let_.forEach((v, i) => list.push({ name: String.fromCharCode(65 + i), kind: "Letter", in: v }));
+  const mm = [];
+  for (let x = 0.3; x < 13.001; x += 0.05) mm.push(+x.toFixed(2));
+  for (let x = 13.5; x <= 50.001; x += 0.5) mm.push(+x.toFixed(1));
+  mm.forEach(v => list.push({ name: (Number.isInteger(v * 10) ? v.toFixed(1) : v.toFixed(2)) + " mm", kind: "Metric", in: v / 25.4, mm: v }));
+  list.forEach(d => { if (d.mm == null) d.mm = d.in * 25.4; });
+  return list.sort((a, b) => a.in - b.in);
+})();
+const INCH_DRILLS = DRILLS.filter(d => d.kind !== "Metric");
+const drillNamed = n => DRILLS.find(d => d.name === n);
+// Percent of full thread for a drill in an inch thread (cut taps) and for form (roll) taps.
+const cutPct = (D, tpi, d) => (D - d) * tpi / 0.01299;
+const formPct = (D, tpi, d) => (D - d) * tpi / 0.0068;
+function nearestDrill(target, pool) { return pool.reduce((b, d) => Math.abs(d.in - target) < Math.abs(b.in - target) ? d : b, pool[0]); }
+
+// Inch threads. The drill named is the one on the usual shop charts (about 75% thread); sizes no chart lists get the drill closest to 75%.
+const INCH_THREADS = (() => {
+  const sizes = { "#0": .060, "#1": .073, "#2": .086, "#3": .099, "#4": .112, "#5": .125, "#6": .138, "#8": .164, "#10": .190, "#12": .216 };
+  const fr = s => { const [w, f] = s.includes("-") ? s.split("-") : s.includes("/") ? ["0", s] : [s, "0/1"]; const [a, b] = f.split("/"); return +w + a / b; };
+  const T = [
+    ["UNC", "#1-64 #53|#2-56 #50|#3-48 #47|#4-40 #43|#5-40 #38|#6-32 #36|#8-32 #29|#10-24 #25|#12-24 #16|1/4-20 #7|5/16-18 F|3/8-16 5/16|7/16-14 U|1/2-13 27/64|9/16-12 31/64|5/8-11 17/32|3/4-10 21/32|7/8-9 49/64|1-8 7/8|1-1/8-7 63/64|1-1/4-7 1-7/64|1-3/8-6 1-7/32|1-1/2-6 1-11/32|1-3/4-5 1-9/16|2-4.5 1-25/32"],
+    ["UNF", "#0-80 3/64|#1-72 #53|#2-64 #50|#3-56 #45|#4-48 #42|#5-44 #37|#6-40 #33|#8-36 #29|#10-32 #21|#12-28 #14|1/4-28 #3|5/16-24 I|3/8-24 Q|7/16-20 25/64|1/2-20 29/64|9/16-18 33/64|5/8-18 37/64|3/4-16 11/16|7/8-14 13/16|1-12 59/64|1-1/8-12 1-3/64|1-1/4-12 1-11/64|1-3/8-12 1-19/64|1-1/2-12 1-27/64"],
+    ["UNEF", "#12-32 #13|1/4-32 7/32|5/16-32 9/32|3/8-32 11/32|7/16-28 13/32|1/2-28 15/32|9/16-24 33/64|5/8-24 37/64|11/16-24 41/64|3/4-20 45/64|13/16-20 49/64|7/8-20 53/64|15/16-20 57/64|1-20 61/64|1-1/16-18 1|1-1/8-18 1-5/64|1-1/4-18 1-3/16|1-3/8-18 1-5/16|1-1/2-18 1-7/16|1-5/8-18 1-9/16"],
+    ["UNS", "1-14 15/16"],
+  ];
+  const out = [];
+  for (const [series, txt] of T) for (const item of txt.split("|")) {
+    const [thr, dr] = item.split(" ");
+    const cut = thr.lastIndexOf("-"), sz = thr.slice(0, cut), tpi = +thr.slice(cut + 1);
+    const D = sizes[sz] != null ? sizes[sz] : fr(sz);
+    const d = drillNamed(dr.startsWith("#") || /^[A-Z]$/.test(dr) ? dr : dr + '"');
+    out.push({ size: sz, tpi, series, D, drill: d });
+  }
+  // The 8, 12 and 16 thread series on the bigger sizes, by formula.
+  const big = ["1-1/16", "1-1/8", "1-3/16", "1-1/4", "1-5/16", "1-3/8", "1-7/16", "1-1/2", "1-9/16", "1-5/8", "1-11/16", "1-3/4", "1-13/16", "1-7/8", "1-15/16", "2"];
+  for (const tpi of [8, 12, 16]) for (const sz of big) {
+    const D = fr(sz);
+    if (out.some(t => t.size === sz && t.tpi === tpi)) continue;
+    out.push({ size: sz, tpi, series: tpi + "UN", D, drill: nearestDrill(D - 0.974 / tpi, INCH_DRILLS.filter(x => x.kind === "Fraction")) });
+  }
+  for (const t of out) {
+    t.pct = cutPct(t.D, t.tpi, t.drill.in);
+    t.formIdeal = t.D - 0.0068 * 65 / t.tpi;
+    t.form = nearestDrill(t.formIdeal, INCH_DRILLS);
+    t.formPct = formPct(t.D, t.tpi, t.form.in);
+    // When no inch drill comes close (big fine threads), the closest metric drill usually does.
+    if (t.formPct < 55 || t.formPct > 75) { t.form = nearestDrill(t.formIdeal, DRILLS); t.formPct = formPct(t.D, t.tpi, t.form.in); }
+    // Still no drill close enough: say so and give the size to drill-and-ream or bore to.
+    if (t.formPct < 55 || t.formPct > 75) { t.form = { name: "Ream/bore", in: t.formIdeal }; t.formPct = 65; }
+  }
+  return out.sort((a, b) => a.D - b.D || a.tpi - b.tpi);
+})();
+const METRIC_THREADS = (() => {
+  const coarse = "1:.25 1.2:.25 1.4:.3 1.6:.35 1.8:.35 2:.4 2.2:.45 2.5:.45 3:.5 3.5:.6 4:.7 4.5:.75 5:.8 6:1 7:1 8:1.25 10:1.5 12:1.75 14:2 16:2 18:2.5 20:2.5 22:2.5 24:3 27:3 30:3.5 33:3.5 36:4 39:4 42:4.5 45:4.5 48:5";
+  const fine = "2:.25 2.5:.35 3:.35 3.5:.35 4:.5 5:.5 6:.75 7:.75 8:1 8:.75 10:1.25 10:1 10:.75 12:1.5 12:1.25 12:1 14:1.5 14:1.25 14:1 16:1.5 16:1 18:2 18:1.5 18:1 20:2 20:1.5 20:1 22:2 22:1.5 22:1 24:2 24:1.5 24:1 27:2 27:1.5 30:3 30:2 30:1.5 33:2 36:3 36:2 36:1.5 42:3 42:2 48:3 48:2";
+  const out = [];
+  const add = (txt, series) => txt.split(" ").forEach(p => { const [d, pitch] = p.split(":").map(Number); out.push({ D: d, pitch, series }); });
+  add(coarse, "Coarse"); add(fine, "Fine");
+  const round05 = x => Math.round(x * 20) / 20;
+  for (const t of out) {
+    t.cut = round05(t.D - t.pitch);
+    t.form = Math.ceil((t.D - t.pitch / 2) * 10 - 1e-9) / 10;
+    t.inch = nearestDrill(t.cut / 25.4, INCH_DRILLS);
+  }
+  return out.sort((a, b) => a.D - b.D || b.pitch - a.pitch);
+})();
+// Taper pipe (NPT / NPTF). Drill sizes as the pipe tap makers list them.
+const PIPE_THREADS = [["1/16", 27, 'D', '15/64"'], ["1/8", 27, 'R', '21/64"'], ["1/4", 18, '7/16"', '27/64"'], ["3/8", 18, '37/64"', '9/16"'],
+  ["1/2", 14, '23/32"', '11/16"'], ["3/4", 14, '59/64"', '57/64"'], ["1", 11.5, '1-5/32"', '1-1/8"'], ["1-1/4", 11.5, '1-1/2"', '1-15/32"'],
+  ["1-1/2", 11.5, '1-47/64"', '1-23/32"'], ["2", 11.5, '2-7/32"', '2-3/16"']].map(([size, tpi, a, b]) => ({ size, tpi, plain: drillNamed(a) || { name: a, in: NaN }, reamed: drillNamed(b) || { name: b, in: NaN } }));
+
+const in4 = x => isFinite(x) ? x.toFixed(4).replace(/^0/, "") : "";
+const mm2 = x => x.toFixed(x < 10 ? 2 : 1);
+function chartsTab() { return S.chartTab || "tap"; }
+function renderCharts() {
+  const tab = chartsTab(), q = (S.chartQuery || "").trim();
+  head(navLabel("charts"), tab === "tap" ? "Tap drill sizes for inch, metric and pipe threads" : "Every drill size: fraction, number, letter and metric",
+    `${searchBox("chartSearch", tab === "tap" ? "Find a thread: 1/4-20, #10, M6, 1/8 NPT" : "Find a size: .201, #7, F, 5.5 mm, 17/32", S.chartQuery || "")}
+     <button class="btn" id="chartPrint" title="Print this chart">${PRINT_ICON}Print</button>`);
+  $("content").innerHTML = `<div class="chart-top"><div class="seg">${[["tap", "Tap drills"], ["drill", "Drill sizes"]].map(([k, t]) => `<button data-ctab="${k}" class="${tab === k ? "on" : ""}">${t}</button>`).join("")}</div>
+      ${tab === "tap" ? `<div class="seg">${[["all", "All"], ["inch", "Inch"], ["metric", "Metric"], ["pipe", "Pipe"]].map(([k, t]) => `<button data-cfam="${k}" class="${(S.chartFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
+      <span class="muted chart-note">${tab === "tap" ? "Cut taps at about 75% thread. Form taps at about 65%; when the closest drill is off, Form ideal is the size to aim for." : "Type a decimal to jump to the closest drills."}</span></div>
+    <div id="chartBody">${tab === "tap" ? tapChartsHtml(q, false) : drillChartHtml(q, false)}</div>`;
+  bindSearch("chartSearch", "chartQuery", () => { $("chartBody").innerHTML = chartsTab() === "tap" ? tapChartsHtml(S.chartQuery.trim(), false) : drillChartHtml(S.chartQuery.trim(), false); scrollToHit(); });
+  $("content").querySelectorAll("[data-ctab]").forEach(b => b.onclick = () => { S.chartTab = b.dataset.ctab; S.chartQuery = ""; renderCharts(); });
+  $("content").querySelectorAll("[data-cfam]").forEach(b => b.onclick = () => { S.chartFam = b.dataset.cfam; renderCharts(); });
+  $("chartPrint").onclick = printChart;
+  scrollToHit();
+}
+function scrollToHit() { const h = $("content").querySelector("tr.hit"); if (h) h.scrollIntoView({ block: "center" }); }
+// What the search box asks for, in a form each chart can test.
+function threadMatch(q) {
+  const s = q.toLowerCase().replace(/\s+/g, "").replace(/["”]/g, "").replace(/npt[f]?$/, "").replace(/unc|unf|unef|un$/, "");
+  return { s, pipe: /npt|pipe/i.test(q), metric: /^m\d/i.test(q.trim()) };
+}
+function tapChartsHtml(q, print) {
+  const fam = print ? (S.chartFam || "all") : (S.chartFam || "all");
+  const m = threadMatch(q);
+  const hitInch = t => q && (`${t.size}-${t.tpi}`.toLowerCase().startsWith(m.s) || (!m.s.includes("-") && t.size.toLowerCase() === m.s));
+  const hitMetric = t => q && (`m${t.D}x${t.pitch}`.startsWith(m.s.replace(/×/g, "x")) || `m${t.D}` === m.s);
+  const hitPipe = t => q && t.size === m.s;
+  const filt = (list, hit) => print && q ? list.filter(hit) : list;
+  const parts = [];
+  if (fam === "all" || fam === "inch") parts.push(`<h3 class="chart-h">Inch threads (UNC, UNF, UNEF, UN)</h3>
+    <table class="sched chart"><thead><tr><th>Thread</th><th>Series</th><th>Tap drill</th><th>Decimal</th><th>% thread</th><th>Form tap drill</th><th>Decimal</th><th>% thread</th><th>Form ideal</th><th>Major dia.</th></tr></thead><tbody>
+    ${filt(INCH_THREADS, hitInch).map(t => `<tr class="${hitInch(t) ? "hit" : ""}"><td class="strong">${esc(t.size)}-${t.tpi}</td><td>${t.series}</td><td class="strong">${esc(t.drill.name)}</td><td>${in4(t.drill.in)}</td><td>${Math.round(t.pct)}%</td>
+      <td>${esc(t.form.name)}</td><td>${in4(t.form.in)}</td><td>${Math.round(t.formPct)}%</td><td class="muted">${in4(t.formIdeal)}</td><td>${in4(t.D)}</td></tr>`).join("")}</tbody></table>`);
+  if (fam === "all" || fam === "metric") parts.push(`<h3 class="chart-h">Metric threads</h3>
+    <table class="sched chart"><thead><tr><th>Thread</th><th>Series</th><th>Tap drill</th><th>Decimal</th><th>Closest inch drill</th><th>Form tap drill</th></tr></thead><tbody>
+    ${filt(METRIC_THREADS, hitMetric).map(t => `<tr class="${hitMetric(t) ? "hit" : ""}"><td class="strong">M${t.D} × ${t.pitch}</td><td>${t.series}</td><td class="strong">${mm2(t.cut)} mm</td><td>${in4(t.cut / 25.4)}</td>
+      <td>${esc(t.inch.name)} <span class="muted">${in4(t.inch.in)}</span></td><td>${mm2(t.form)} mm</td></tr>`).join("")}</tbody></table>`);
+  if (fam === "all" || fam === "pipe") parts.push(`<h3 class="chart-h">Taper pipe threads (NPT, NPTF)</h3>
+    <table class="sched chart"><thead><tr><th>Pipe size</th><th>Threads per inch</th><th>Tap drill</th><th>Decimal</th><th>Drill if you ream</th><th>Decimal</th></tr></thead><tbody>
+    ${filt(PIPE_THREADS, hitPipe).map(t => `<tr class="${hitPipe(t) ? "hit" : ""}"><td class="strong">${esc(t.size)} NPT</td><td>${t.tpi}</td><td class="strong">${esc(t.plain.name)}</td><td>${in4(t.plain.in)}</td><td>${esc(t.reamed.name)}</td><td>${in4(t.reamed.in)}</td></tr>`).join("")}</tbody></table>`);
+  return parts.join("");
+}
+function drillQuery(q) {
+  const s = q.trim().toLowerCase().replace(/["”]/g, "");
+  if (!s) return null;
+  const named = DRILLS.find(d => d.name.toLowerCase().replace(/"/g, "") === s || d.name.toLowerCase() === s.replace(/^no\.?\s*/, "#"));
+  if (named) return named.in;
+  const mm = s.match(/^(\d*\.?\d+)\s*mm$/); if (mm) return +mm[1] / 25.4;
+  const fr = s.match(/^(?:(\d+)[- ])?(\d+)\/(\d+)$/); if (fr) return (+(fr[1] || 0)) + fr[2] / fr[3];
+  const dec = s.match(/^\d*\.\d+$|^\d+$/); if (dec) return +s;
+  return null;
+}
+function drillChartHtml(q, print) {
+  const target = drillQuery(q);
+  let list = DRILLS;
+  // Near a searched size, show the drills on each side of it.
+  let near = new Set();
+  if (target != null) {
+    const sorted = DRILLS.map((d, i) => [Math.abs(d.in - target), i]).sort((a, b) => a[0] - b[0]);
+    sorted.slice(0, 1).forEach(([, i]) => near.add(i));
+    if (print) { const lo = Math.max(0, sorted[0][1] - 12); list = DRILLS.slice(lo, lo + 25); }
+  }
+  return `<table class="sched chart"><thead><tr><th>Drill</th><th>Kind</th><th>Inch</th><th>mm</th>${target != null ? "<th>Difference</th>" : ""}</tr></thead><tbody>
+    ${list.map(d => { const i = DRILLS.indexOf(d); return `<tr class="${near.has(i) ? "hit" : ""} k-${d.kind.toLowerCase()}"><td class="strong">${esc(d.name)}</td><td>${d.kind}</td><td>${in4(d.in)}</td><td>${d.mm.toFixed(3)}</td>
+      ${target != null ? `<td class="muted">${d.in - target >= 0 ? "+" : "−"}${in4(Math.abs(d.in - target))}</td>` : ""}</tr>`; }).join("")}</tbody></table>`;
+}
+function printChart() {
+  const tab = chartsTab(), q = (S.chartQuery || "").trim();
+  let area = $("printArea"); if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
+  area.innerHTML = `<div class="pr-head"><b>${tab === "tap" ? "Tap drill chart" : "Drill sizes"}</b><span>Foreman · printed ${new Date().toLocaleDateString()}</span></div>` +
+    (tab === "tap" ? tapChartsHtml(q, true) : drillChartHtml(q, true));
+  area.classList.add("portrait");
+  const done = () => { area.innerHTML = ""; area.classList.remove("portrait"); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 30);
+}
 
 /* ---------- Tooling: the websites the shop uses, as big tiles. Each opens in Foreman's own browser. ---------- */
 const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
