@@ -452,6 +452,45 @@
     #printArea .xl-foot { margin-top: 6px; gap: 2px; }
     #printArea .xl-foot .xf { padding: 3px 6px; font-size: 8.5pt; border-radius: 0; color: black; }
   }
+  /* Vacation calendar: the month like the shop's Excel calendar */
+  .vac-top { display: flex; gap: 14px; align-items: stretch; margin-bottom: 14px; flex-wrap: wrap; }
+  .vac-today { flex: 1; min-width: 320px; background: white; border: 1px solid var(--separator); border-radius: 14px; padding: 12px 16px; }
+  .vac-today h3 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; gap: 8px; } .vac-today h3 .muted { font-weight: 400; font-size: 12.5px; }
+  .vac-today .vac-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .vac-key { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--secondary); padding: 0 4px; }
+  .vac-key span { display: inline-flex; align-items: center; gap: 6px; } .vac-key i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .vac-cal { background: white; border: 1px solid var(--separator); border-radius: 14px; overflow: hidden; }
+  .vac-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .vac-dow { padding: 8px 10px; font-size: 12px; font-weight: 600; color: var(--secondary); text-transform: uppercase; letter-spacing: .04em; background: var(--fill); border-bottom: 1px solid var(--separator); }
+  .vac-day { min-height: 118px; padding: 6px 7px 8px; border-right: 1px solid var(--separator); border-bottom: 1px solid var(--separator); display: flex; flex-direction: column; gap: 3px; min-width: 0; position: relative; }
+  .vac-grid > .vac-day:nth-child(7n) { border-right: 0; }
+  .vac-day.blank { background: #fafafa; }
+  .vac-day.weekend { background: #fbfbfc; }
+  .vac-day.can-edit { cursor: pointer; } .vac-day.can-edit:hover { background: var(--accent-softer); }
+  .vac-day.today { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-softer); }
+  .vac-num { display: flex; align-items: baseline; gap: 6px; font-weight: 700; font-size: 15px; }
+  .vac-day.today .vac-num b { background: var(--accent); color: white; border-radius: 12px; padding: 0 7px; }
+  .vac-hol { font-size: 11px; font-weight: 600; color: #8a1c1c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .vac-line { font-size: 12px; line-height: 1.3; padding: 2px 6px; border-radius: 5px; border-left: 3px solid; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+  .vac-line.hit { outline: 2px solid #f7c948; }
+  .vac-chip { font-size: 13px; padding: 4px 10px; border-radius: 8px; border-left: 3px solid; font-weight: 500; }
+  .k-vac { --sw: #3b82f6; background: #e8f1fd; border-color: #3b82f6; color: #133e7c; }
+  .k-sick { --sw: #e5484d; background: #fdecec; border-color: #e5484d; color: #7a1616; }
+  .k-out { --sw: #f59e0b; background: #fff3e0; border-color: #f59e0b; color: #7a4a00; }
+  .k-closed { --sw: #6e6e73; background: #ececef; border-color: #6e6e73; color: #2b2b2e; font-weight: 600; }
+  .k-other { background: #f3f0e8; border-color: #b8a988; color: #4a4232; }
+  .vac-notes { grid-column: span var(--span, 1); background: #f7f7f9; }
+  .vac-notes .vac-num { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--secondary); }
+  .vac-notes .vac-line { white-space: normal; }
+  .vac-more { font-size: 11.5px; color: var(--secondary); padding-left: 4px; }
+  .vac-edit-rows { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
+  .vac-edit-rows input { height: 32px; border: 1px solid #d2d2d7; border-radius: 7px; padding: 0 10px; background: white; outline: none; user-select: text; }
+  .vac-edit-rows input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb),.2); }
+  .vac-form { display: grid; grid-template-columns: 110px 1fr; gap: 10px 12px; align-items: center; margin-top: 14px; }
+  .vac-form input[type=text], .vac-form input[type=date] { height: 32px; border: 1px solid #d2d2d7; border-radius: 7px; padding: 0 10px; background: white; outline: none; user-select: text; }
+  .vac-form .seg { justify-self: start; } .vac-form .dates { display: flex; gap: 8px; align-items: center; }
+  .vac-preview { margin-top: 12px; font-size: 12.5px; color: var(--secondary); line-height: 1.5; }
+  body.glass .vac-cal, body.glass .vac-today { background: rgba(255,255,255,.72); border-color: rgba(255,255,255,.8); box-shadow: 0 8px 30px rgba(60,40,10,.07); }
   /* Charts */
   .chart-top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
   .chart-note { font-size: 12.5px; margin-left: 6px; }
@@ -671,6 +710,7 @@ const host = window.chrome && window.chrome.webview;
 const NAV = {
   parts: { label: 'Davenport Parts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>' },
   schedule: { label: 'Schedule', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>' },
+  vacation: { label: 'Vacation Calendar', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8.5 15l2.5 2.5 4.5-5"/></svg>' },
   lookup: { label: 'Job Prints and Layouts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>' },
   charts: { label: 'Charts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M3 14.5h18M9.5 9v11.5"/></svg>' },
   tools: { label: 'Tooling', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v5H9z"/><path d="M10 8h4l-.5 3h-3z"/><path d="M11 11l2 2-2 2 2 2-2 2 1 2"/></svg>' }
@@ -691,7 +731,7 @@ if (host) host.addEventListener("message", e => receive(e.data));
 
 function receive(m) {
   if (m.type === "state") {
-    Object.assign(S, { settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
+    Object.assign(S, { settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, vacation: m.vacation || null, vacationError: m.vacationError || null, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
@@ -740,6 +780,15 @@ function receive(m) {
     updateWebBar();
   } else if (m.type === "webLoading") {
     if (S.web) { S.web.loading = m.loading; updateWebBar(); }
+  } else if (m.type === "vacationSaved") {
+    S.vacSaving = false; closeSheet(); render();
+    toast(`Saved to the vacation calendar. A backup copy was kept.`);
+  } else if (m.type === "vacationSaveFailed") {
+    S.vacSaving = false;
+    openSheet("Didn't save", `<div style="margin-top:12px;line-height:1.55">${esc(m.message)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`);
+    $("cancel").onclick = closeSheet;
+  } else if (m.type === "vacationFilePicked") {
+    const el = document.getElementById("cfgVac"); if (el) el.value = m.path;
   } else if (m.type === "scheduleSaved") {
     Object.assign(S, { schedEdit: false, schedEdits: {}, schedNew: [], schedSaving: false });
     render();
@@ -830,7 +879,7 @@ function render() {
     : `<span class="dot ${S.scheduleError ? "err" : ""}"></span>${S.scheduleError ? "Schedule not found" : "Schedule not set"}`;
   $("content").className = "content";
   if (S.webShown && (!S.web || S.view !== S.web.from)) { S.webShown = false; send({ type: "webHide" }); }
-  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, lookup: renderLookup, charts: renderCharts, config: renderConfig })[S.view]);
+  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, vacation: renderVacation, lookup: renderLookup, charts: renderCharts, config: renderConfig })[S.view]);
 }
 
 function head(title, subtitle, toolbarHtml) {
@@ -997,6 +1046,14 @@ const HOME_CARDS = {
     return `<div class="home-stat"><strong>${sc.rows.length.toLocaleString()}</strong>rows on ${esc(sc.sheetName || "the schedule")} · read ${esc(sc.loadedAt)}</div>
       <div class="home-list">${sc.rows.slice(0, 4).map(line).join("")}</div>`;
   },
+  vacation() {
+    const v = S.vacation;
+    if (!v) return `<div class="home-stat"><span class="dot ${S.vacationError ? "err" : ""}"></span>${S.vacationError ? "Can't read the vacation calendar" : "No vacation calendar set yet"}</div><div class="home-empty">${S.vacationError ? "Check the file in Configuration." : "Pick the vacation calendar file in Configuration."}</div>`;
+    const td = vacToday(v), lines = td ? td.lines : [];
+    return `<div class="home-stat"><strong>${lines.length}</strong>out today</div>` + (lines.length
+      ? `<div class="home-list" style="gap:4px;margin:0">${lines.slice(0, 4).map(l => vacLine(l, "vac-chip")).join("")}${lines.length > 4 ? `<span class="vac-more">and ${lines.length - 4} more</span>` : ""}</div>`
+      : `<div class="home-empty">Nobody is written in for today.</div>`);
+  },
   lookup() {
     const r = (S.recent || []).slice(0, 4);
     if (!S.settings.jobFolder) return `<div class="home-empty">Pick the prints and layouts folder in Configuration.</div>`;
@@ -1009,11 +1066,146 @@ const HOME_CARDS = {
     const line = (ok, text) => `<div class="home-line"><span class="dot ${ok ? "ok" : ""}"></span><span class="d" style="color:var(--text)">${text}</span></div>`;
     return `<div class="home-list">
       ${line(!!s.scheduleFileName && !S.scheduleError, s.scheduleFileName ? "Schedule: " + esc(s.scheduleFileName) : "Schedule not set")}
+      ${line(!!s.vacationFile && !S.vacationError, s.vacationFile ? "Vacation: " + esc(s.vacationFile.split("\\").pop()) : "Vacation calendar not set")}
       ${line(!!s.jobFolder, s.jobFolder ? "Prints: " + esc(s.jobFolder) : "Prints folder not set")}
       ${line(true, "Parts saved " + (s.dataFolder ? "in " + esc(s.dataFolder) : "on this PC"))}
       ${line(true, "Schedule refreshes " + (+s.autoRefreshMinutes ? "every " + s.autoRefreshMinutes + " min" : "only when you ask"))}</div>`;
   },
 };
+
+/* ---------- Vacation calendar ----------
+   The shop's vacation workbook has one sheet per month, laid out like a wall calendar, with a few lines under each
+   date where people write who's out ("Tom-vac", "Chris-sick"). Foreman shows this month's sheet and can write lines
+   into it the same careful way as the schedule: backup first, never while someone has it open in Excel. */
+const VAC_KINDS = [
+  ["closed", "Shop closed", /clos(ed|ing)|shut ?down|no work|holiday/i],
+  ["sick", "Sick or medical", /sick|ill\b|surgery|doctor|dr\.? ?app|hospital|medical/i],
+  ["vac", "Vacation", /vac|pto|personal day|day off/i],
+  ["out", "Out, late or leaving early", /\bout\b|leav|early|late|appt|appointment|car|jury|funeral|bereave|half day/i],
+];
+function vacKind(text) { const k = VAC_KINDS.find(([, , re]) => re.test(text)); return k ? k[0] : "other"; }
+function vacIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function vacMonthName(v) { return new Date(v.year, v.month - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" }); }
+function vacLine(l, cls) { return `<div class="${cls || "vac-line"} k-${vacKind(l.text)}" title="${esc(l.text)}">${esc(l.text)}</div>`; }
+function vacToday(v) { return v ? v.days.find(d => d.date === vacIso(new Date())) : null; }
+const VAC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8.5 15l2.5 2.5 4.5-5"/></svg>';
+
+function renderVacation() {
+  const v = S.vacation;
+  const sub = v ? `${esc(v.fileName)} &middot; ${esc(v.sheetName)} &middot; File saved ${esc(v.fileLastWrite)}${v.lastModifiedBy ? " by " + esc(v.lastModifiedBy) : ""}`
+                : S.vacationError ? "Can't read the calendar" : "Not connected";
+  head(navLabel("vacation"), sub, (v ? searchBox("vacSearch", "Find a name", S.vacQuery || "") : "") +
+    `<button class="btn icon" id="vacRefresh" title="Refresh">${REFRESH_ICON}</button>` +
+    (v && v.editable ? `<button class="btn primary" id="vacAdd">${PLUS_ICON}Add time off</button>` : ""));
+  $("vacRefresh").onclick = () => { send({ type: "reloadVacation" }); toast("Refreshing the vacation calendar…"); };
+  if ($("vacAdd")) $("vacAdd").onclick = () => vacAddTimeOff();
+  if (!v) {
+    $("content").innerHTML = empty(S.vacationError ? "Can't read the vacation calendar" : "No vacation calendar yet",
+      esc(S.vacationError || "Pick the shop's vacation calendar file on the Configuration tab.") +
+      `<div style="margin-top:14px"><button class="btn" id="vacCfg">Open Configuration</button></div>`);
+    $("vacCfg").onclick = () => { S.cfgTab = "folders"; go("config"); };
+    return;
+  }
+  bindSearch("vacSearch", "vacQuery", renderVacationMonth);
+  renderVacationMonth();
+}
+function renderVacationMonth() {
+  const v = S.vacation; if (!v) return;
+  const q = (S.vacQuery || "").trim(), today = vacIso(new Date()), td = vacToday(v);
+  const first = new Date(v.year, v.month - 1, 1).getDay();
+  const cells = [];
+  for (let i = 0; i < first; i++) cells.push(`<div class="vac-day blank"></div>`);
+  v.days.forEach((d, i) => {
+    const dt = new Date(d.date + "T00:00"), wk = dt.getDay() === 0 || dt.getDay() === 6;
+    cells.push(`<div class="vac-day${wk ? " weekend" : ""}${d.date === today ? " today" : ""}${v.editable ? " can-edit" : ""}" data-vday="${i}" ${v.editable ? 'title="Click to change this day"' : ""}>
+      <div class="vac-num"><b>${dt.getDate()}</b>${d.holiday ? `<span class="vac-hol" title="${esc(d.holiday)}">${esc(d.holiday)}</span>` : ""}</div>
+      ${d.lines.map(l => vacLine(l, "vac-line" + (q && has(l.text, q) ? " hit" : ""))).join("")}</div>`);
+  });
+  // The boxes after the last day are the sheet's Notes box, shown as one wide box.
+  const rest = (7 - (first + v.days.length) % 7) % 7;
+  if (rest) {
+    const lines = v.notes.flatMap(n => n.lines);
+    cells.push(`<div class="vac-day vac-notes${v.editable && v.notes.length ? " can-edit" : ""}" style="--span:${rest}" data-vnotes="1">
+      <div class="vac-num">Notes</div>${lines.map(l => vacLine(l)).join("")}</div>`);
+  }
+  const hits = q ? v.days.filter(d => d.lines.some(l => has(l.text, q))) : [];
+  $("content").innerHTML = `<div class="vac-top">
+      <div class="vac-today"><h3>${VAC_ICON.replace("<svg", '<svg width="17" height="17" style="color:var(--accent)"')}Out today<span class="muted">${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span></h3>
+        <div class="vac-chips">${td && td.lines.length ? td.lines.map(l => vacLine(l, "vac-chip")).join("") : `<span class="muted">${td ? "Nobody is written in for today." : "Today isn't on this month's sheet."}</span>`}</div></div>
+    </div>
+    <div class="vac-key" style="margin-bottom:10px"><b style="color:var(--text);font-size:15px;margin-right:6px">${esc(vacMonthName(v))}</b>${VAC_KINDS.map(([k, l]) => `<span><i class="k-${k}" style="background:var(--sw)"></i>${l}</span>`).join("")}
+      ${q ? `<span style="margin-left:auto">${hits.length ? `"${esc(q)}" is on ${hits.length} day${hits.length === 1 ? "" : "s"}: ${hits.map(d => new Date(d.date + "T00:00").getDate()).join(", ")}` : `"${esc(q)}" isn't on this month`}</span>` : ""}</div>
+    <div class="vac-cal"><div class="vac-grid">${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(d => `<div class="vac-dow">${d}</div>`).join("")}${cells.join("")}</div></div>
+    ${v.sameMonthSheets && v.sameMonthSheets.length ? `<div class="hint">This file also has ${v.sameMonthSheets.map(n => `"${esc(n)}"`).join(", ")} for the same month. Foreman shows "${esc(v.sheetName)}", the one Excel opens on (or the one with the most written in it).</div>` : ""}
+    <div class="hint">Changes are written into the shop's file. Foreman backs it up first and waits if someone has it open in Excel.</div>`;
+  if (!v.editable) return;
+  $("content").querySelectorAll("[data-vday]").forEach(c => c.onclick = () => vacEditBox(v.days[+c.dataset.vday]));
+  const nb = $("content").querySelector("[data-vnotes]");
+  if (nb && v.notes.length) nb.onclick = () => vacEditBox(null);
+}
+/* One day (or the Notes box): a text box per line under the date, like typing in the cells in Excel. */
+function vacEditBox(day) {
+  const v = S.vacation;
+  const boxes = day ? [day] : v.notes;
+  const slots = boxes.flatMap(b => b.slots.map(r => ({ row: r, col: b.col, old: (b.lines.find(l => l.row === r && l.col === b.col) || {}).text || "" })));
+  const title = day ? new Date(day.date + "T00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : `Notes for ${vacMonthName(v)}`;
+  openSheet(esc(title), `${day && day.holiday ? `<div class="vac-hol" style="margin-top:10px;font-size:13px">${esc(day.holiday)}</div>` : ""}
+      <div class="vac-edit-rows">${slots.map((s, i) => `<input data-vslot="${i}" value="${esc(s.old)}" placeholder="Line ${i + 1}, e.g. Name-vac" spellcheck="false">`).join("")}</div>
+      <div class="hint">One person per line, the way it's written in Excel: Tom-vac, Chris-sick, Mike-leave early. Clear a line to take it off.</div>`,
+    `<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="vacSave">Save</button>`);
+  $("cancel").onclick = closeSheet;
+  const first = document.querySelector("#sheet [data-vslot]"); if (first) setTimeout(() => { const e = [...document.querySelectorAll("#sheet [data-vslot]")].find(x => !x.value) || first; e.focus(); }, 60);
+  document.querySelectorAll("#sheet [data-vslot]").forEach(i => i.onkeydown = e => { if (e.key === "Enter") $("vacSave").click(); });
+  $("vacSave").onclick = () => {
+    const edits = slots.map((s, i) => ({ row: s.row, column: s.col, old: s.old, new: document.querySelector(`#sheet [data-vslot="${i}"]`).value.trim() })).filter(e => e.new !== e.old);
+    if (!edits.length) { closeSheet(); return; }
+    vacSend(edits);
+  };
+}
+function vacSend(edits) {
+  S.vacSaving = true;
+  const b = $("vacSave"); if (b) { b.disabled = true; b.textContent = "Saving…"; }
+  send({ type: "saveVacation", edits });
+}
+/* Add time off: one name over a run of days. Each day gets "Name-vac" (or sick, out…) on its first empty line. */
+function vacAddTimeOff() {
+  const v = S.vacation, iso = vacIso(new Date());
+  const min = v.days[0].date, max = v.days[v.days.length - 1].date, start = iso >= min && iso <= max ? iso : min;
+  const kinds = [["vac", "Vacation"], ["sick", "Sick"], ["out", "Out"], ["leave early", "Leave early"]];
+  S.vacKind = S.vacKind || "vac";
+  openSheet("Add time off", `<div class="vac-form">
+      <label for="vaName">Name</label><input type="text" id="vaName" placeholder="e.g. Tom" spellcheck="false">
+      <label>What</label><div class="seg">${kinds.map(([k, l]) => `<button data-vakind="${k}" class="${S.vacKind === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <label>Days</label><div class="dates"><input type="date" id="vaFrom" min="${min}" max="${max}" value="${start}"><span class="muted">to</span><input type="date" id="vaTo" min="${min}" max="${max}" value="${start}"></div>
+      <label></label><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="vaWeekdays" checked>Skip Saturdays and Sundays</label>
+    </div><div class="vac-preview" id="vaPreview"></div>`,
+    `<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="vacSave">Add</button>`);
+  $("cancel").onclick = closeSheet;
+  setTimeout(() => $("vaName").focus(), 60);
+  const plan = () => {
+    const name = $("vaName").value.trim(), from = $("vaFrom").value, to = $("vaTo").value, wkd = $("vaWeekdays").checked;
+    const text = name ? `${name}-${S.vacKind}` : "";
+    const days = v.days.filter(d => d.date >= from && d.date <= (to < from ? from : to) && !(wkd && [0, 6].includes(new Date(d.date + "T00:00").getDay())));
+    const edits = [], full = [];
+    days.forEach(d => {
+      const free = d.slots.find(r => !d.lines.some(l => l.row === r && l.col === d.col));
+      if (free) edits.push({ row: free, column: d.col, old: "", new: text }); else full.push(new Date(d.date + "T00:00").getDate());
+    });
+    return { text, days, edits, full };
+  };
+  const preview = () => {
+    const p = plan();
+    $("vaPreview").innerHTML = !p.text ? "Type a name." : !p.days.length ? "No days picked." :
+      `Writes <b class="vac-chip k-${vacKind(p.text)}" style="padding:1px 7px">${esc(p.text)}</b> on ${p.edits.length} day${p.edits.length === 1 ? "" : "s"}.` +
+      (p.full.length ? ` <span style="color:#b42318">No empty line left on the ${p.full.join(", ")}. Click ${p.full.length === 1 ? "that day" : "those days"} on the calendar to make room.</span>` : "");
+    $("vacSave").disabled = !p.edits.length;
+  };
+  document.querySelectorAll("[data-vakind]").forEach(b => b.onclick = () => { S.vacKind = b.dataset.vakind; document.querySelectorAll("[data-vakind]").forEach(x => x.classList.toggle("on", x === b)); preview(); });
+  ["vaName", "vaFrom", "vaTo", "vaWeekdays"].forEach(id => $(id).oninput = $(id).onchange = preview);
+  $("vaName").onkeydown = e => { if (e.key === "Enter" && !$("vacSave").disabled) $("vacSave").click(); };
+  $("vacSave").onclick = () => { const p = plan(); if (p.edits.length) vacSend(p.edits); };
+  preview();
+}
 
 /* ---------- Charts: shop reference tables (tap drills, drill sizes). All built in, no files or internet needed. ---------- */
 const DRILLS = (() => {
@@ -2277,6 +2469,8 @@ function renderConfig() {
         ${folderRow("cfgFolder", "pickFolder", NAV.schedule.icon, "Shop schedule", "The shared folder with the schedule spreadsheet.", s.scheduleFolder, "\\\\server\\share\\Schedule  or  S:\\Schedule")}
         <div class="cfg-sub"><label>Schedule file</label><div class="field"><select id="cfgFile"></select></div></div>
       </div>
+      <div class="group cfg-card"><div class="cfg-folder"><div class="cfg-icon">${NAV.vacation.icon}</div><div class="cfg-main"><b>Vacation calendar</b><span class="muted">The shop's vacation calendar workbook, one sheet per month. Foreman shows this month's sheet.</span>
+        <div class="field"><input id="cfgVac" value="${esc(s.vacationFile || "")}" placeholder="\\\\server\\share\\2026 VACATION CALENDAR.xlsx" spellcheck="false"><button class="btn" id="pickVac">Choose…</button></div></div></div></div>
       <div class="group cfg-card">${folderRow("cfgJobFolder", "pickJobFolder", NAV.lookup.icon, "Job prints and layouts", "Foreman shows files and folders here whose names contain the job number. It only opens them.", s.jobFolder, "\\\\server\\share\\Jobs  or  J:\\Jobs")}</div>
       <div class="group cfg-card"><div class="cfg-folder"><div class="cfg-icon">${FILE_ICON}</div><div class="cfg-main"><b>Blank layout</b><span class="muted">The shop's blank set-up sheet (Word .doc or .docx). New layouts start from it. Foreman fills it in itself; the blank is never changed.</span>
         <div class="field"><input id="cfgTpl" value="${esc(s.layoutTemplate || "")}" placeholder="Not picked yet" readonly><button class="btn" id="pickTpl">Choose…</button></div></div></div></div>
@@ -2361,6 +2555,7 @@ function renderConfig() {
   $("pickData").onclick = () => send({ type: "browseDataFolder", current: $("cfgData").value });
   $("pickJobFolder").onclick = () => send({ type: "browseJobFolder", current: $("cfgJobFolder").value });
   $("pickTpl").onclick = () => send({ type: "chooseLayoutTemplate" });
+  $("pickVac").onclick = () => send({ type: "browseVacationFile", current: $("cfgVac").value });
   $("cfgFolder").onchange = () => { S.files = []; S.sheets = []; S.columns = []; renderConfigLists(); send({ type: "listFiles", folder: $("cfgFolder").value }); };
   $("cfgFile").onchange = () => { S.sheets = []; S.columns = []; test(); };
   $("cfgSheet").onchange = $("cfgHeader").onchange = () => test();
@@ -2432,7 +2627,8 @@ function readConfig() {
   return {
     scheduleFolder: $("cfgFolder").value.trim(), scheduleFileName: $("cfgFile").value, scheduleSheet: $("cfgSheet").value,
     headerRow: Math.max(1, parseInt($("cfgHeader").value) || 1), jobColumn: $("cfgJob").value, partColumn: $("cfgPart").value,
-    autoRefreshMinutes: +$("cfgRefresh").value, navOrder: S.settings.navOrder || [], theme: S.settings.theme || "", glass: S.settings.glass !== false, setupDone: !!S.settings.setupDone, dataFolder: $("cfgData").value.trim(), jobFolder: $("cfgJobFolder").value.trim()
+    autoRefreshMinutes: +$("cfgRefresh").value, navOrder: S.settings.navOrder || [], theme: S.settings.theme || "", glass: S.settings.glass !== false, setupDone: !!S.settings.setupDone, dataFolder: $("cfgData").value.trim(), jobFolder: $("cfgJobFolder").value.trim(),
+    vacationFile: $("cfgVac").value.trim().replace(/^"|"$/g, "")
   };
 }
 function test() { setTest(null, "Reading…"); send({ type: "testSchedule", settings: readConfig() }); }
@@ -2644,7 +2840,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeSheet();
   if (e.ctrlKey && e.key.toLowerCase() === "j") { e.preventDefault(); S.view = "lookup"; render(); }
   if (e.ctrlKey && e.key.toLowerCase() === "f") { e.preventDefault(); const i = $("content").parentElement.querySelector("header .search input") || $("lookupSearch"); if (i) i.focus(); }
-  if (e.key === "F5") { e.preventDefault(); send({ type: "reloadSchedule" }); toast("Refreshing schedule…"); }
+  if (e.key === "F5") { e.preventDefault(); if (S.view === "vacation") { send({ type: "reloadVacation" }); toast("Refreshing the vacation calendar…"); } else { send({ type: "reloadSchedule" }); toast("Refreshing schedule…"); } }
 });
 
 /* ---------- Preview mode (when opened in a normal browser, not the app) ---------- */
@@ -2682,6 +2878,27 @@ window.DEMO_FS = {
     { name: "2026 job list.xlsx", isFolder: false, path: "J:\\Jobs\\2026\\2026 job list.xlsx", modified: "Today 7:58 AM", size: 48210 }],
   "J:\\Jobs\\2026\\24-1187": [{ name: "24-1187 Layout.pdf", isFolder: false, path: "J:\\Jobs\\2026\\24-1187\\24-1187 Layout.pdf", modified: "Today 3:40 PM", size: 1254000 }, { name: "24-1187 Print Rev F.pdf", isFolder: false, path: "J:\\Jobs\\2026\\24-1187\\24-1187 Print Rev F.pdf", modified: "12/10/2026 1:22 PM", size: 402113 }, { name: "Setup photo.jpg", isFolder: false, path: "J:\\Jobs\\2026\\24-1187\\Setup photo.jpg", modified: "12/09/2026 6:15 AM", size: 2310442 }],
 };
+// A month laid out like the shop's calendar sheet (WinCalendar): a date row each week, five lines under each date.
+// The names are made up.
+function demoVacation() {
+  const now = new Date(), y = now.getFullYear(), mo = now.getMonth(), last = new Date(y, mo + 1, 0).getDate(), first = new Date(y, mo, 1).getDay();
+  const cols = [1, 3, 5, 7, 9, 11, 13], days = [], notes = [];
+  const plan = { 2: ["Sam-vac"], 3: ["Sam-vac", "Pat-sick"], 4: ["Sam-vac"], 8: ["Lee-leave early"], 9: ["Jordan-vac day"], 10: ["Alex-out"], 14: ["Riley-vac"], 15: ["Riley-vac", "Casey-dr appt 10am"],
+    16: ["Riley-vac", "Morgan-sick", "Drew-leave at noon"], 17: ["Riley-vac", "Taylor-vac"], 18: ["Riley-vac", "Taylor-vac"], 21: ["Jamie-vac"], 22: ["Jamie-vac", "Chris-vac"], 23: ["Jamie-vac", "Chris-vac"],
+    24: ["SHOP CLOSED AT NOON"], 25: ["SHOP CLOSED"], 28: ["Jordan-vac", "Sam-vac"], 29: ["Jordan-vac", "Sam-vac"], 30: ["Jordan-vac"], 31: ["SHOP CLOSED AT NOON"] };
+  const hol = { "11-25": "Christmas", "11-21": "Start of Winter (Winter Solstice)", "11-24": "Christmas Eve", "11-31": "New Year's Eve", "0-1": "New Year's Day" };
+  for (let d = 1; d <= last; d++) {
+    const cell = first + d - 1, week = Math.floor(cell / 7), row = 6 + week * 6, col = cols[cell % 7];
+    const slots = [1, 2, 3, 4, 5].map(i => row + i);
+    days.push({ date: `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`, row, col, holiday: hol[`${mo}-${d}`] || "", slots,
+      lines: (plan[d] || []).map((t, i) => ({ row: slots[i], col, text: t })) });
+  }
+  const end = first + last, lastRow = 6 + Math.floor((end - 1) / 7) * 6;
+  for (let c = end % 7; c && c < 7; c++) notes.push({ date: "", row: lastRow, col: cols[c], holiday: c === end % 7 ? "Notes:" : "", slots: [1, 2, 3, 4, 5].map(i => lastRow + i),
+    lines: c === end % 7 ? [{ row: lastRow + 1, col: cols[c], text: "Riley back Mon 1/4" }] : [] });
+  return { year: y, month: mo + 1, sheetName: now.toLocaleDateString("en-US", { month: "long", year: "numeric" }), fileName: "Vacation Calendar.xlsx", days, notes, sameMonthSheets: [],
+    editable: true, loadedAt: now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), fileLastWrite: "12/16/2026 8:05 AM", lastModifiedBy: "Office" };
+}
 function demoDir(p) {
   const top = "J:\\Jobs", parts = p ? p.slice(top.length + 1).split("\\") : [];
   const crumbs = [{ name: "Jobs", path: "" }]; let acc = top; for (const x of parts) { acc += "\\" + x; crumbs.push({ name: x, path: acc }); }
@@ -2708,7 +2925,8 @@ function demoHost(m) {
       ],
       schedule: { columns: cols, rows, looks, headerLooks, colorKey, footer, sheetNames: ["Schedule"], sheetName: "Schedule", fileName: "Shop Schedule.xlsx",
                   fileLastWrite: "06/24/2026 2:04 PM", loadedAt: "2:11 PM", jobColumn: "RUNNING", partColumn: null, editable: true, rowNumbers: rows.map((_, i) => i + 3) },
-      scheduleError: null });
+      scheduleError: null, vacation: demoVacation() });
+    S.settings.vacationFile = "\\\\SHOPSERVER\\Shared\\Office\\Vacation Calendar.xlsx";
     S.activity = [
       { when: "Today 9:24 AM", who: "ZASA", file: "Shop Schedule.xlsx", changes: ["(29) · RUNNING: 2143 → 2393", "(29) · NOTES: 2393 is done when rod is done", "(15) · Column I: 5/16 hex brass → 3/8 hex 303 ss", "(18) · RUNNING 2541 is now COLD JOB (3RD PRIORITY)"] },
       { when: "Today 7:02 AM", who: "Mike", file: "Shop Schedule.xlsx", changes: ["Added (48): Carlos · sammy · 2189 · 5/8 hex crs", "(44) · NEXT JOB: 2658"] },
@@ -2730,6 +2948,12 @@ function demoHost(m) {
   else if (m.type === "saveSites") { }
   else if (m.type === "viewFile") setTimeout(() => receive({ type: "viewerOpen", url: "https://foreman-files.example/f/demo/" + encodeURIComponent(m.name), kind: /\.pdf$/i.test(m.name) ? "pdf" : /\.(jpe?g|png|gif|bmp|webp)$/i.test(m.name) ? "image" : "", name: m.name, where: m.where, path: m.path }), 50);
   else if (m.type === "pageLog") console.log(m.level, m.text);
+  else if (m.type === "saveVacation") setTimeout(() => {
+    for (const e of m.edits) for (const b of [...S.vacation.days, ...S.vacation.notes]) if (b.col === e.column && b.slots.includes(e.row)) {
+      b.lines = b.lines.filter(l => l.row !== e.row); if (e.new) b.lines.push({ row: e.row, col: e.column, text: e.new }); b.lines.sort((x, y) => x.row - y.row);
+    }
+    receive({ type: "vacationSaved", lines: m.edits.length });
+  }, 400);
   else if (m.type === "copyText") toast(m.toast);
   else if (m.type === "chooseSiteLogo") setTimeout(() => receive({ type: "siteLogo", url: m.url, auto: false, logo: window.DEMO_LOGO || "" }), 200);
   else if (m.type === "checkUpdate") { receive({ type: "updateStatus", state: "checking", message: "Checking GitHub…" }); setTimeout(() => receive(window.DEMO_UPDATE || { type: "updateStatus", state: "current", message: "You have the latest version.", checkedAt: "8:02 AM" }), 700); }

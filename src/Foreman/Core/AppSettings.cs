@@ -26,6 +26,9 @@ public sealed class AppSettings
     /// <summary>Reload the schedule every N minutes. 0 turns this off.</summary>
     public int AutoRefreshMinutes { get; set; } = 5;
 
+    /// <summary>The shop's vacation calendar workbook (one sheet per month), e.g. \\server\share\2026 VACATION CALENDAR.xlsx. Blank hides the calendar.</summary>
+    public string VacationFile { get; set; } = "";
+
     /// <summary>Folder Job Prints and Layouts searches for files and folders named with the job number.</summary>
     public string JobFolder { get; set; } = "";
 

@@ -27,6 +27,9 @@ public sealed class MainForm : Form
     private ScheduleData? _schedule;
     private string? _scheduleError;
     private bool _loadingSchedule;
+    private VacationMonth? _vacation;
+    private string? _vacationError;
+    private bool _loadingVacation;
     private bool _skipNextDiff; // set while reloading right after Foreman saved, so its own edits aren't listed as someone else's
 
     private readonly SplashForm? _splash;
@@ -49,7 +52,7 @@ public sealed class MainForm : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(_web);
 
-        _autoRefresh.Tick += async (_, _) => await ReloadScheduleAsync(onlyIfChanged: true);
+        _autoRefresh.Tick += async (_, _) => { await ReloadScheduleAsync(onlyIfChanged: true); await ReloadVacationAsync(onlyIfChanged: true); };
         _watchDebounce.Tick += async (_, _) => { _watchDebounce.Stop(); await ReloadScheduleAsync(onlyIfChanged: true); };
         _updateTimer.Tick += async (_, _) => await CheckForUpdateAsync(quiet: true);
     }
@@ -177,6 +180,7 @@ public sealed class MainForm : Form
                     // Show the window once the schedule is in, or after a few seconds if the share is slow.
                     await Task.WhenAny(ReloadScheduleAsync(), Task.Delay(6000));
                 }
+                _ = ReloadVacationAsync();
                 RaiseReady();
                 if (_settings.AutoUpdate) _ = Task.Delay(4000).ContinueWith(_ => BeginInvoke(async () => await CheckForUpdateAsync(quiet: true)));
                 break;
@@ -221,6 +225,7 @@ public sealed class MainForm : Form
                 if (dataMoved) { MapDataFolder(); LoadParts(); }
                 ConfigureTimer();
                 await ReloadScheduleAsync();
+                await ReloadVacationAsync();
                 break;
 
             case "testSchedule":
@@ -717,6 +722,28 @@ public sealed class MainForm : Form
                 await SaveScheduleAsync(m);
                 break;
 
+            case "reloadVacation":
+                await ReloadVacationAsync(onlyIfChanged: (bool?)m["quiet"] == true);
+                break;
+
+            case "browseVacationFile":
+            {
+                using var dlg = new OpenFileDialog { Title = "Choose the vacation calendar", Filter = "Excel workbooks|*.xlsx;*.xlsm;*.xls;*.xlsb|All files|*.*" };
+                var current = (string?)m["current"];
+                if (!string.IsNullOrWhiteSpace(current) && Path.GetDirectoryName(current) is { } dir && Directory.Exists(dir)) dlg.InitialDirectory = dir;
+                if (dlg.ShowDialog(this) == DialogResult.OK) Post(new { type = "vacationFilePicked", path = dlg.FileName });
+                break;
+            }
+
+            case "saveVacation":
+                await SaveVacationAsync(m);
+                break;
+
+            case "openVacationBackups":
+                Directory.CreateDirectory(VacationWriter.BackupFolder);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(VacationWriter.BackupFolder) { UseShellExecute = true });
+                break;
+
             case "openBackups":
                 Directory.CreateDirectory(ScheduleWriter.BackupFolder);
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ScheduleWriter.BackupFolder) { UseShellExecute = true });
@@ -767,6 +794,81 @@ public sealed class MainForm : Form
         {
             _loadingSchedule = false;
         }
+    }
+
+    private async Task SaveVacationAsync(JsonObject m)
+    {
+        var loaded = _vacation;
+        if (loaded is null) { Post(new { type = "vacationSaveFailed", message = "The vacation calendar isn't loaded." }); return; }
+        var edits = (m["edits"]?.AsArray() ?? new JsonArray())
+            .Select(e => new CellEdit((int)e!["row"]!, (int)e["column"]!, (string?)e["old"] ?? "", (string?)e["new"] ?? ""))
+            .Where(e => e.Old.Trim() != e.New.Trim())
+            .ToList();
+        _loadingVacation = true;
+        try
+        {
+            var backup = await Task.Run(() => VacationWriter.Save(loaded, edits));
+            Log.Info($"Vacation: saved {edits.Count} line(s) to {loaded.FilePath} ({loaded.SheetName}). Backup: {backup}");
+            _loadingVacation = false;
+            await ReloadVacationAsync();
+            Post(new { type = "vacationSaved", lines = edits.Count });
+        }
+        catch (ScheduleSaveException ex)
+        {
+            Log.Warn($"Vacation: didn't save. {ex.Message}");
+            Post(new { type = "vacationSaveFailed", message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Vacation: saving to {loaded.FilePath} failed", ex);
+            Post(new { type = "vacationSaveFailed", message = "Saving didn't work: " + Friendly(ex) + " The calendar wasn't changed. Details are in Configuration > Log." });
+        }
+        finally { _loadingVacation = false; }
+    }
+
+    private async Task ReloadVacationAsync(bool onlyIfChanged = false)
+    {
+        if (_loadingVacation) return;
+        var path = _settings.VacationFile?.Trim() ?? "";
+        if (path.Length == 0) { _vacation = null; _vacationError = null; PostState(); return; }
+        var month = DateTime.Today;
+        if (onlyIfChanged && _vacation is not null && _vacation.FilePath == path && _vacation.Month == month.Month && _vacation.Year == month.Year)
+        {
+            try { if (File.GetLastWriteTime(path) == _vacation.FileLastWrite) return; }
+            catch { /* fall through and try a full reload */ }
+        }
+        _loadingVacation = true;
+        try
+        {
+            _vacation = await Task.Run(() => VacationReader.Load(path, month));
+            _vacationError = null;
+        }
+        catch (Exception ex)
+        {
+            _vacation = null;
+            _vacationError = Friendly(ex).Replace("The schedule file", "The vacation calendar");
+            Log.Error($"Vacation: couldn't read {path}", ex);
+        }
+        finally { _loadingVacation = false; }
+        PostState();
+    }
+
+    private object? VacationForPage()
+    {
+        var v = _vacation;
+        if (v is null) return null;
+        object Box(VacationDay d) => new
+        {
+            date = d.Date == DateTime.MinValue ? "" : d.Date.ToString("yyyy-MM-dd"),
+            row = d.Row, col = d.Column, holiday = d.Holiday, slots = d.SlotRows,
+            lines = d.Lines.Select(l => new { row = l.Row, col = l.Column, text = l.Text }),
+        };
+        return new
+        {
+            year = v.Year, month = v.Month, sheetName = v.SheetName, fileName = Path.GetFileName(v.FilePath),
+            days = v.Days.Select(Box), notes = v.NoteBoxes.Select(Box), sameMonthSheets = v.SameMonthSheets,
+            editable = ScheduleWriter.CanEdit(v.FilePath), loadedAt = v.LoadedAt.ToString("t"), fileLastWrite = v.FileLastWrite.ToString("g"), lastModifiedBy = v.LastModifiedBy,
+        };
     }
 
     private async Task TestAsync(AppSettings trial)
@@ -993,6 +1095,8 @@ public sealed class MainForm : Form
             parts = _parts,
             schedule,
             scheduleError = _scheduleError,
+            vacation = VacationForPage(),
+            vacationError = _vacationError,
             defaultDataFolder = SettingsStore.DefaultFolder,
             recent = RecentForPage(),
             imageBase = $"https://{ImageHost}/",

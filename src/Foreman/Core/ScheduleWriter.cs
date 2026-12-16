@@ -43,13 +43,8 @@ public static class ScheduleWriter
         if (changes.Edits.Count == 0 && changes.NewRows.Count == 0)
             return new ScheduleSaveResult(0, 0, "");
 
-        // Other people come first. Foreman never saves while someone has the workbook open in Excel, does all its
-        // work on a copy in memory without locking the file, and only holds the file for the moment it takes to write.
-        for (int attempt = 0; ; attempt++)
+        var backup = WriteSafely(path, "the schedule", BackupFolder, original =>
         {
-            ThrowIfOpenInExcel(path);
-            var original = ReadShared(path);
-
             // What does the file say right now? Someone may have saved it since Foreman loaded it.
             var sheetSettings = new AppSettings { ScheduleSheet = loaded.SheetName, HeaderRow = loaded.HeaderRow };
             var current = ScheduleReader.Load(sheetSettings, original, path);
@@ -62,21 +57,39 @@ public static class ScheduleWriter
             var expectedRows = current.Table.Rows.Count + changes.NewRows.Count(r => r.Any(v => !string.IsNullOrWhiteSpace(v)));
             if (check.Table.Columns.Count < current.Table.Columns.Count || check.Table.Rows.Count < current.Table.Rows.Count || check.Table.Rows.Count > expectedRows)
                 throw new ScheduleSaveException("Foreman stopped before saving because the result didn't read back correctly. The schedule wasn't changed.");
+            return updated;
+        });
+        return new ScheduleSaveResult(changes.Edits.Count, changes.NewRows.Count, backup);
+    }
 
-            var backup = WriteBackup(path, original);
+    /// <summary>
+    /// The careful part of every save to a shared workbook. Other people come first: Foreman never saves while someone
+    /// has the workbook open in Excel, does all its work on a copy in memory without locking the file (<paramref name="build"/>
+    /// turns the file's current bytes into the new ones, and throws to stop), keeps a backup, and only holds the file for
+    /// the moment it takes to write. <paramref name="what"/> names the file in messages, e.g. "the schedule". Returns the backup's path.
+    /// </summary>
+    internal static string WriteSafely(string path, string what, string backupFolder, Func<byte[], byte[]> build)
+    {
+        var What = char.ToUpperInvariant(what[0]) + what[1..];
+        for (int attempt = 0; ; attempt++)
+        {
+            ThrowIfOpenInExcel(path, what);
+            var original = ReadShared(path);
+            var updated = build(original);
+            var backup = WriteBackup(path, original, backupFolder);
 
             // The short part: check nobody opened or saved it in the meantime, then write.
-            ThrowIfOpenInExcel(path);
+            ThrowIfOpenInExcel(path, what);
             FileStream fs;
             try { fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException ex) when (IsSharingViolation(ex))
             {
-                throw new ScheduleSaveException($"{LockOwner(path) ?? "Someone"} has the schedule open right now, so Foreman didn't save. " +
+                throw new ScheduleSaveException($"{LockOwner(path) ?? "Someone"} has {what} open right now, so Foreman didn't save. " +
                                                 "Your changes are still here. Save again once they've closed it.", ex);
             }
             catch (UnauthorizedAccessException ex)
             {
-                throw new ScheduleSaveException("Windows says you don't have permission to change the schedule file.", ex);
+                throw new ScheduleSaveException($"Windows says you don't have permission to change {what}.", ex);
             }
 
             using (fs)
@@ -87,7 +100,7 @@ public static class ScheduleWriter
                 {
                     // Someone saved while Foreman was getting ready. Start over from their version.
                     if (attempt < 2) continue;
-                    throw new ScheduleSaveException("The schedule keeps changing while Foreman tries to save, so it backed off. Your changes are still here. Try again in a minute.");
+                    throw new ScheduleSaveException($"{What} keeps changing while Foreman tries to save, so it backed off. Your changes are still here. Try again in a minute.");
                 }
                 try
                 {
@@ -102,9 +115,13 @@ public static class ScheduleWriter
                     throw new ScheduleSaveException($"Saving failed partway, so Foreman put the original back. A copy is also in {backup}.", ex);
                 }
             }
-            return new ScheduleSaveResult(changes.Edits.Count, changes.NewRows.Count, backup);
+            return backup;
         }
     }
+
+    /// <summary>Writes changed cells into one sheet of a workbook in memory, keeping its formatting. Never writes over a formula.</summary>
+    internal static byte[] ApplyCells(byte[] original, string sheetName, IReadOnlyList<CellEdit> edits) =>
+        Apply(original, sheetName, null, new ScheduleChanges(edits, Array.Empty<string[]>()));
 
     private static byte[] ReadShared(string path)
     {
@@ -115,7 +132,7 @@ public static class ScheduleWriter
     }
 
     /// <summary>Excel keeps a "~$name.xlsx" file next to a workbook while someone has it open. If it's there, Foreman waits its turn.</summary>
-    private static void ThrowIfOpenInExcel(string path)
+    private static void ThrowIfOpenInExcel(string path, string what)
     {
         var owner = Path.Combine(Path.GetDirectoryName(path)!, "~$" + Path.GetFileName(path));
         if (!File.Exists(owner)) return;
@@ -124,7 +141,7 @@ public static class ScheduleWriter
         try { using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return; }
         catch (IOException ex) when (IsSharingViolation(ex)) { }
         catch (UnauthorizedAccessException) { }
-        throw new ScheduleSaveException($"{LockOwner(path) ?? "Someone"} has the schedule open in Excel right now, so Foreman didn't save. " +
+        throw new ScheduleSaveException($"{LockOwner(path) ?? "Someone"} has {what} open in Excel right now, so Foreman didn't save. " +
                                         "They come first. Your changes are still here. Save again once they've closed it.");
     }
 
@@ -151,16 +168,16 @@ public static class ScheduleWriter
                                             $"so Foreman didn't save over their work: {string.Join("; ", clashes.Take(3))}{(clashes.Count > 3 ? "…" : "")}. Refresh and check them.");
     }
 
-    private static byte[] Apply(byte[] original, string sheetName, ScheduleData current, ScheduleChanges changes)
+    private static byte[] Apply(byte[] original, string sheetName, ScheduleData? current, ScheduleChanges changes)
     {
         using var ms = new MemoryStream();
         ms.Write(original);
         ms.Position = 0;
         using (var doc = SpreadsheetDocument.Open(ms, true))
         {
-            var wb = doc.WorkbookPart ?? throw new ScheduleSaveException("The schedule file looks damaged (no workbook inside).");
+            var wb = doc.WorkbookPart ?? throw new ScheduleSaveException("The Excel file looks damaged (no workbook inside).");
             var sheet = wb.Workbook.Sheets?.Elements<Sheet>().FirstOrDefault(s => string.Equals(s.Name?.Value, sheetName, StringComparison.OrdinalIgnoreCase))
-                        ?? throw new ScheduleSaveException($"Can't find the sheet \"{sheetName}\" in the schedule any more.");
+                        ?? throw new ScheduleSaveException($"Can't find the sheet \"{sheetName}\" in the workbook any more.");
             var wsPart = (WorksheetPart)wb.GetPartById(sheet.Id!.Value!);
             var data = wsPart.Worksheet.GetFirstChild<SheetData>() ?? wsPart.Worksheet.AppendChild(new SheetData());
             var styles = new StyleInfo(wb);
@@ -179,7 +196,7 @@ public static class ScheduleWriter
                 if (e.Fill is not null) cell.StyleIndex = fills.WithFill(cell.StyleIndex?.Value ?? 0, e.Fill);
             }
 
-            if (changes.NewRows.Count > 0)
+            if (changes.NewRows.Count > 0 && current is not null)
             {
                 int template = current.RowNumbers.Count > 0 ? current.RowNumbers[^1] : current.HeaderRow;
                 var templateRow = data.Elements<Row>().FirstOrDefault(r => r.RowIndex?.Value == (uint)template);
@@ -369,13 +386,13 @@ public static class ScheduleWriter
         catch { return null; }
     }
 
-    private static string WriteBackup(string path, byte[] bytes)
+    private static string WriteBackup(string path, byte[] bytes, string backupFolder)
     {
-        Directory.CreateDirectory(BackupFolder);
+        Directory.CreateDirectory(backupFolder);
         var name = $"{Path.GetFileNameWithoutExtension(path)} {DateTime.Now:yyyy-MM-dd HHmmss}{Path.GetExtension(path)}";
-        var backup = Path.Combine(BackupFolder, name);
+        var backup = Path.Combine(backupFolder, name);
         File.WriteAllBytes(backup, bytes);
-        foreach (var old in new DirectoryInfo(BackupFolder).GetFiles().OrderByDescending(f => f.LastWriteTimeUtc).Skip(BackupsToKeep))
+        foreach (var old in new DirectoryInfo(backupFolder).GetFiles().OrderByDescending(f => f.LastWriteTimeUtc).Skip(BackupsToKeep))
             try { old.Delete(); } catch { }
         return backup;
     }
