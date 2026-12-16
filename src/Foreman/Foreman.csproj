@@ -26,7 +26,14 @@
     <!-- Not compressed: a compressed single file has to unpack itself on every start, which delays the boot screen. -->
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
+    <!-- Compiled ahead of time for x64, so slow shop PCs don't spend the first seconds of every start compiling Foreman's code. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <!-- These two libraries are huge and Foreman uses only a little of each (Excel colors, Windows text reading); compiling all of them ahead of time would make Foreman.exe much bigger. -->
+    <PublishReadyToRunExclude Include="DocumentFormat.OpenXml.dll" />
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />

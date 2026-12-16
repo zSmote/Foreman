@@ -111,8 +111,17 @@ public sealed class MainForm : Form
         Ready?.Invoke();
     }
 
+    private readonly System.Diagnostics.Stopwatch _boot = System.Diagnostics.Stopwatch.StartNew();
+
     private async Task StartAsync()
     {
+        // Read the page out of Foreman.exe while the browser part starts, instead of after.
+        var pageHtml = Task.Run(() =>
+        {
+            using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.index.html")!;
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        });
         try
         {
             Status("Starting up…");
@@ -122,7 +131,7 @@ public sealed class MainForm : Form
             _browserFetcher = new BrowserFetcher(this, env);
             _webSearch = new WebSearchPanel(this, env, Post);
             _webSearch.LogoFound += (tile, bytes, ext) => BeginInvoke(() => SaveSiteLogo(tile, bytes, ext, auto: true));
-            Log.Info($"Foreman {AppVersion.Current} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString}");
+            Log.Info($"Foreman {AppVersion.Current} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString} (browser ready in {_boot.Elapsed.TotalSeconds:0.0}s)");
         }
         catch (Exception ex)
         {
@@ -156,9 +165,7 @@ public sealed class MainForm : Form
 
         _files.Attach(core);
 
-        using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.index.html")!;
-        using var reader = new StreamReader(stream);
-        core.NavigateToString(await reader.ReadToEndAsync());
+        core.NavigateToString(await pageHtml);
 
         Status("Loading your parts…");
         MapDataFolder();
@@ -179,12 +186,14 @@ public sealed class MainForm : Form
                 if (!string.IsNullOrEmpty(_settings.ScheduleFilePath))
                 {
                     Status("Reading the schedule…");
-                    // Show the window once the schedule is in, or after a few seconds if the share is slow.
-                    await Task.WhenAny(ReloadScheduleAsync(), Task.Delay(6000));
+                    // Show the window once the schedule is in, or after a moment if the share is slow.
+                    // The page says "Reading the schedule…" until it arrives, so nobody waits on the boot screen for it.
+                    await Task.WhenAny(ReloadScheduleAsync(), Task.Delay(1500));
                 }
                 _ = ReloadVacationAsync();
                 _ = CheckLinksAsync();
                 RaiseReady();
+                Log.Info($"Boot: window ready in {_boot.Elapsed.TotalSeconds:0.0}s");
                 if (_settings.AutoUpdate) _ = Task.Delay(4000).ContinueWith(_ => BeginInvoke(async () => await CheckForUpdateAsync(quiet: true)));
                 break;
 
@@ -1165,7 +1174,32 @@ public sealed class MainForm : Form
         finally { _checkingLinks = false; }
     }
 
+    // Many things finish at once while Foreman starts (parts, schedule, vacation calendar, shared file checks), and each
+    // used to send the whole state and redraw the page. Now they're gathered and sent once, a moment later.
+    private bool _statePending, _stateFirstRun;
+
     private void PostState(bool firstRun = false)
+    {
+        _stateFirstRun |= firstRun;
+        if (_statePending || _web.CoreWebView2 is null) return;
+        _statePending = true;
+        _ = Task.Delay(40).ContinueWith(_ =>
+        {
+            try
+            {
+                if (IsDisposed) return;
+                BeginInvoke(() =>
+                {
+                    _statePending = false;
+                    var fr = _stateFirstRun; _stateFirstRun = false;
+                    SendState(fr);
+                });
+            }
+            catch (InvalidOperationException) { /* closing */ }
+        }, TaskScheduler.Default);
+    }
+
+    private void SendState(bool firstRun)
     {
         object? schedule = _schedule is null ? null : new
         {
@@ -1195,6 +1229,7 @@ public sealed class MainForm : Form
             jobTooling = _jobTooling,
             schedule,
             scheduleError = _scheduleError,
+            scheduleLoading = _loadingSchedule && _schedule is null,
             vacation = VacationForPage(),
             links = _links.Select(l => new { name = l.Name, ok = l.Ok, problem = l.Problem }),
             vacationError = _vacationError,

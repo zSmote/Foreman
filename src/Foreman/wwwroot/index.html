@@ -755,7 +755,7 @@ if (host) host.addEventListener("message", e => receive(e.data));
 
 function receive(m) {
   if (m.type === "state") {
-    Object.assign(S, { settings: m.settings, parts: m.parts, supplies: m.supplies || [], jobTooling: m.jobTooling || [], schedule: m.schedule, scheduleError: m.scheduleError, vacation: m.vacation || null, vacationError: m.vacationError || null, links: m.links || [], defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
+    Object.assign(S, { settings: m.settings, parts: m.parts, supplies: m.supplies || [], jobTooling: m.jobTooling || [], schedule: m.schedule, scheduleError: m.scheduleError, scheduleLoading: !!m.scheduleLoading, vacation: m.vacation || null, vacationError: m.vacationError || null, links: m.links || [], defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
@@ -1062,6 +1062,7 @@ const HOME_CARDS = {
   },
   schedule() {
     const sc = S.schedule;
+    if (!sc && S.scheduleLoading) return `<div class="home-stat"><span class="spinner" style="display:inline-block;vertical-align:-3px;width:14px;height:14px;border-width:2px;margin:0 6px 0 0"></span>Reading the schedule…</div><div class="home-empty">It shows up here in a moment.</div>`;
     if (!sc) return `<div class="home-stat"><span class="dot ${S.scheduleError ? "err" : ""}"></span>${S.scheduleError ? "Can't read the schedule" : "No schedule set yet"}</div><div class="home-empty">${S.scheduleError ? "Check the folder in Configuration." : "Pick the shop schedule in Configuration."}</div>`;
     const ji = sc.columns.indexOf(sc.jobColumn);
     const line = (r, i) => {
@@ -2130,7 +2131,7 @@ const PRINT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 function renderSchedule() {
   const sc = S.schedule;
   const sub = sc ? `${esc(sc.fileName)} &middot; ${esc(sc.sheetName)} &middot; File saved ${esc(sc.fileLastWrite)}`
-                 : "Not connected";
+                 : S.scheduleLoading ? "Reading the schedule…" : "Not connected";
   const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
   head(navLabel("schedule"), sub, searchBox("schedSearch", "Filter the schedule", S.scheduleQuery) + (S.schedEdit
     ? `<button class="btn" id="addJob">${PLUS_ICON}Add job</button><button class="btn" id="cancelEdit">Cancel</button><button class="btn primary" id="saveSched"></button>`
@@ -2174,6 +2175,7 @@ function printSchedule() {
   setTimeout(() => window.print(), 30);
 }
 function scheduleProblem() {
+  if (S.scheduleLoading) return `<div class="photo-empty" style="padding:60px 0"><div class="spinner"></div><span>Reading the schedule…</span></div>`;
   return empty(S.scheduleError ? "Can't read the schedule" : "No schedule yet",
     esc(S.scheduleError || "Set the schedule folder and file on the Configuration tab."));
 }
