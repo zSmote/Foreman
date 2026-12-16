@@ -1,5 +1,3 @@
 bin/
 obj/
 publish/
-# Source list for the built-in catalog; the app uses the compressed copy (msc-catalog.tsv.gz).
-src/Foreman/Data/msc-catalog.csv
