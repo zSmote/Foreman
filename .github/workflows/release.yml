@@ -27,9 +27,15 @@ jobs:
       - name: Work out the version
         id: v
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          RAW="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="$(echo "$RAW" | tr -d '[:space:]' | sed -E 's/^[vV]//')"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::\"$RAW\" isn't a version. Use something like v1.0.0-beta.1 or v1.0.0."
+            exit 1
+          fi
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing Foreman $VERSION as tag v$VERSION"
 
       - name: Build Foreman.exe
         run: dotnet publish src/Foreman -c Release -r win-x64 -o out -p:Version=${{ steps.v.outputs.version }}

@@ -1405,11 +1405,12 @@ function renderConfig() {
       <div class="group">
         <div class="row"><label>Check automatically</label><div class="field"><label class="switch"><input type="checkbox" id="updAuto" ${s.autoUpdate !== false ? "checked" : ""}><span></span></label><span class="muted">When Foreman starts and every 4 hours</span></div></div>
       </div>
+<div id="updTokenBox" hidden>
       <div class="group-title">GitHub access</div>
       <div class="group">
         <div class="row"><label>Read-only token</label><div class="field"><input id="updToken" type="password" spellcheck="false" autocomplete="off" placeholder="${S.hasUpdateToken ? "Saved on this PC. Paste a new one to replace it." : "Paste the token here (starts with github_pat_)"}"><button class="btn" id="updTokenSave">Save</button>${S.hasUpdateToken ? `<button class="btn danger" id="updTokenClear">Remove</button>` : ""}</div></div>
       </div>
-      <div class="hint">Foreman's GitHub repository is private, so Foreman needs a read-only key to see new versions. It's kept encrypted on this PC and only sent to GitHub. To make one:</div>
+      <div class="hint">Only needed if the Foreman repository on GitHub is private. A public repository needs nothing here. It's kept encrypted on this PC and only sent to GitHub. To make one:</div>
       <ol class="steps">
         <li>Open <a id="updTokenLink">GitHub's new token page</a> and sign in.</li>
         <li>Name it "Foreman updates" and pick how long it lasts.</li>
@@ -1417,6 +1418,7 @@ function renderConfig() {
         <li>Under Permissions, set Contents to Read-only.</li>
         <li>Press Generate token, copy it, paste it above and press Save.</li>
       </ol>
+      </div>
     </section>
 
     <section data-panel="log">
@@ -1466,6 +1468,7 @@ const UPD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 function renderUpdateCard() {
   const box = $("updCard"); if (!box) return;
   const u = S.update || { state: "checking", message: "Checking GitHub…" };
+  if ($("updTokenBox")) $("updTokenBox").hidden = !(u.state === "needsToken" || S.hasUpdateToken);
   const dot = u.state === "current" ? "ok" : u.state === "available" ? "new" : u.state === "error" || u.state === "needsToken" ? "err" : "";
   const busy = u.state === "checking" || u.state === "installing" || u.state === "restarting";
   const L = u.latest;

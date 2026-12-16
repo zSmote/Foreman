@@ -123,7 +123,7 @@ public sealed class Updater
             if (res.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized)
                 return new(false, false, null, HasToken
                     ? "GitHub didn't accept the saved token. It may have expired. Paste a new one below."
-                    : "The Foreman repository on GitHub is private. Paste a read-only token below so Foreman can see its releases.", NeedsToken: true);
+                    : "GitHub didn't show Foreman's releases. If the repository is still private, paste a read-only token below.", NeedsToken: true);
             if ((int)res.StatusCode == 403)
                 return new(false, false, null, "GitHub is limiting requests right now. Foreman will try again later.");
             res.EnsureSuccessStatusCode();

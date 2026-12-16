@@ -37,8 +37,8 @@ Configuration > Updates shows the version you have and checks GitHub (the `zSmot
 Foreman starts and every 4 hours. **Install and restart** downloads the new `Foreman.zip`, swaps in the new
 `Foreman.exe` and `Data` folder, and reopens Foreman. Settings, parts, website tiles and pictures aren't touched.
 
-The repository is private, so paste a read-only GitHub token there once (steps are on that screen). It's stored
-encrypted for your Windows account in `%APPDATA%\Foreman\update-token.dat` and only sent to api.github.com.
+The repository is public, so no sign-in is needed. (If it's ever made private again, the Updates tab offers a place
+for a read-only GitHub token, stored encrypted for your Windows account and only sent to api.github.com.)
 
 New versions are published by pushing a tag like `v1.0.0-beta.2`: the Release workflow builds Foreman.zip and
 attaches it to a GitHub release. Release notes go in `release-notes/<tag>.md`.
