@@ -16,6 +16,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>foreman.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
+    <!-- "stable" for the everyday Foreman, "test" for the separate Foreman Test build (see Core/AppChannel.cs). -->
+    <ForemanChannel Condition="'$(ForemanChannel)' == ''">stable</ForemanChannel>
   </PropertyGroup>
 
   <!-- Settings used by: dotnet publish -c Release -r win-x64 -->
@@ -33,6 +35,10 @@
     <!-- These two libraries are huge and Foreman uses only a little of each (Excel colors, Windows text reading); compiling all of them ahead of time would make Foreman.exe much bigger. -->
     <PublishReadyToRunExclude Include="DocumentFormat.OpenXml.dll" />
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="ForemanChannel" Value="$(ForemanChannel)" />
   </ItemGroup>
 
   <ItemGroup>

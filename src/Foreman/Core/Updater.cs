@@ -61,13 +61,15 @@ public static class AppVersion
 
 /// <summary>
 /// Looks for a newer Foreman on GitHub (the zSmote/Foreman releases) and installs it.
+/// The everyday Foreman only takes releases that carry Foreman.zip, and skips pre-releases unless it is a beta
+/// itself. The test build only takes pre-releases that carry Foreman-Test.exe. So the two never cross over.
 /// The repository is private, so an optional read-only token can be saved on this PC; it's kept encrypted
 /// for this Windows user and is only ever sent to api.github.com.
 /// </summary>
 public sealed class Updater
 {
     public const string Repo = "zSmote/Foreman";
-    public const string AssetName = "Foreman.zip";
+    public static string AssetName => AppChannel.AssetName;
 
     public sealed record Release(string Tag, string Version, string Name, string Notes, string PublishedAt, bool Prerelease, long AssetId, long AssetSize, string PageUrl);
 
@@ -118,8 +120,8 @@ public sealed class Updater
     {
         try
         {
-            // The list (not /latest) so beta releases count too.
-            using var res = await Http.SendAsync(Request($"https://api.github.com/repos/{Repo}/releases?per_page=20", "application/vnd.github+json"));
+            // The list (not /latest) so beta and test releases count too.
+            using var res = await Http.SendAsync(Request($"https://api.github.com/repos/{Repo}/releases?per_page=100", "application/vnd.github+json"));
             if (res.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized)
                 return new(false, false, null, HasToken
                     ? "GitHub didn't accept the saved token. It may have expired. Paste a new one below."
@@ -130,22 +132,26 @@ public sealed class Updater
 
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
             Release? best = null;
+            var acceptBetas = AppChannel.IsTest || AppVersion.Current.Contains('-');
             foreach (var r in doc.RootElement.EnumerateArray())
             {
                 if (r.GetProperty("draft").GetBoolean()) continue;
+                var prerelease = r.GetProperty("prerelease").GetBoolean();
+                if (prerelease && !acceptBetas) continue; // a shop PC on a finished version never takes a beta or test build
+                if (AppChannel.IsTest && !prerelease) continue;
                 var tag = r.GetProperty("tag_name").GetString() ?? "";
                 long assetId = 0, size = 0;
                 foreach (var a in r.GetProperty("assets").EnumerateArray())
                 {
                     var n = a.GetProperty("name").GetString() ?? "";
-                    if (n.Equals(AssetName, StringComparison.OrdinalIgnoreCase) || (assetId == 0 && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+                    if (n.Equals(AssetName, StringComparison.OrdinalIgnoreCase))
                     { assetId = a.GetProperty("id").GetInt64(); size = a.GetProperty("size").GetInt64(); }
                 }
-                if (assetId == 0) continue;
+                if (assetId == 0) continue; // a release for the other kind of Foreman
                 var rel = new Release(tag, tag.TrimStart('v', 'V'), r.GetProperty("name").GetString() ?? tag,
                     r.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "",
                     r.TryGetProperty("published_at", out var pub) && pub.ValueKind == JsonValueKind.String ? DateTime.Parse(pub.GetString()!).ToLocalTime().ToString("MMM d, yyyy") : "",
-                    r.GetProperty("prerelease").GetBoolean(), assetId, size, r.GetProperty("html_url").GetString() ?? "");
+                    prerelease, assetId, size, r.GetProperty("html_url").GetString() ?? "");
                 if (best is null || AppVersion.Compare(rel.Version, best.Version) > 0) best = rel;
             }
             if (best is null) return new(true, false, null, "No releases on GitHub yet.");
@@ -163,7 +169,8 @@ public sealed class Updater
     }
 
     /// <summary>
-    /// Downloads the release zip, puts the new Foreman.exe (and the Data folder) next to the running one,
+    /// Downloads the release (Foreman.zip, or Foreman-Test.exe for the test build), puts the new program
+    /// (and the Data folder) next to the running one,
     /// and starts it. Windows lets a running program's file be renamed, so the old one is moved aside
     /// and cleaned up the next time Foreman starts.
     /// </summary>
@@ -192,11 +199,20 @@ public sealed class Updater
             }
         }
 
-        var unpacked = Path.Combine(work, "files");
-        ZipFile.ExtractToDirectory(zipPath, unpacked);
-        var newExe = Directory.GetFiles(unpacked, "Foreman.exe", SearchOption.AllDirectories).FirstOrDefault()
-            ?? throw new InvalidOperationException("The download doesn't contain Foreman.exe.");
-        var root = Path.GetDirectoryName(newExe)!;
+        string newExe, root;
+        if (zipPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            newExe = zipPath; // the test build is the program itself; the catalog is built into it
+            root = work;
+        }
+        else
+        {
+            var unpacked = Path.Combine(work, "files");
+            ZipFile.ExtractToDirectory(zipPath, unpacked);
+            newExe = Directory.GetFiles(unpacked, "Foreman.exe", SearchOption.AllDirectories).FirstOrDefault()
+                ?? throw new InvalidOperationException("The download doesn't contain Foreman.exe.");
+            root = Path.GetDirectoryName(newExe)!;
+        }
 
         var old = exe + ".old";
         try { File.Delete(old); } catch { }
