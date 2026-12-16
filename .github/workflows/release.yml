@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: global.json
 
       - name: Work out the version
         id: v
@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p stage/Data
           cp out/Foreman.exe README.md stage/
-          cp src/Foreman/Data/davenport-catalog.csv src/Foreman/Data/msc-catalog.csv stage/Data/
+          cp src/Foreman/Data/davenport-catalog.csv stage/Data/
           (cd stage && zip -qr9 ../Foreman.zip .)
 
       - name: Publish the release

@@ -39,11 +39,9 @@
     <EmbeddedResource Include="wwwroot\index.html" LogicalName="Foreman.index.html" />
     <!-- PDF.js (Mozilla, Apache-2.0) for the built-in print viewer, served to the page from memory. -->
     <EmbeddedResource Include="wwwroot\pdfjs\*" LogicalName="Foreman.pdfjs.%(Filename)%(Extension)" />
-    <!-- The catalogs also go next to Foreman.exe (Data folder) so they can be read or swapped without a new build. -->
+    <!-- The Davenport catalog also goes next to Foreman.exe (Data folder) so they can be read or swapped without a new build. -->
     <None Include="Data\davenport-catalog.csv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-    <None Include="Data\msc-catalog.csv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <EmbeddedResource Include="Data\davenport-catalog.csv" LogicalName="Foreman.davenport-catalog.csv" />
-    <EmbeddedResource Include="Data\msc-catalog.tsv.gz" LogicalName="Foreman.msc-catalog.tsv.gz" />
   </ItemGroup>
 
 </Project>

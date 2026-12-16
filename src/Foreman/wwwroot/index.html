@@ -89,7 +89,6 @@
   .tile:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.06); }
   table tbody tr { transition: background-color .12s; }
   .toast { transition: opacity .25s, transform .35s cubic-bezier(.2,.9,.3,1.2) !important; }
-  .pv-info, .pv-img { animation: rise .3s ease both; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   .viewer { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #2b2d31; animation: fadeIn .18s ease both; }
   .vw-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(250,250,252,.92); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(0,0,0,.08); }
@@ -140,29 +139,10 @@
   .nav-tip { font-size: 11px; color: var(--tertiary); padding: 4px 10px 0; opacity: 0; transition: .15s; }
   nav:hover .nav-tip { opacity: 1; }
 
-  /* Tooling */
+  /* Segmented buttons */
   .seg { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2px; height: 32px; }
   .seg button { border: 0; background: transparent; border-radius: 7px; padding: 0 12px; font-weight: 500; cursor: default; }
   .seg button.on { background: white; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-  .order-card { border: 1px solid var(--accent-line); background: var(--accent-softer); border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; }
-  .order-card .oc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-  .order-card .oc-head b { font-size: 15px; }
-  .order-card .oc-head .grow { flex: 1; }
-  .oc-line { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--accent-line); }
-  .oc-line .sz { font-weight: 600; min-width: 70px; }
-  .oc-line .ds { flex: 1; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .oc-line .msc { font-variant-numeric: tabular-nums; color: var(--secondary); font-size: 12.5px; min-width: 84px; }
-  .stepper { display: inline-flex; align-items: center; background: white; border: 1px solid var(--separator); border-radius: 8px; height: 28px; }
-  .stepper button { border: 0; background: transparent; width: 26px; height: 26px; font-size: 16px; cursor: default; color: var(--accent); }
-  .stepper span { min-width: 26px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .low-banner { display: flex; align-items: center; gap: 10px; background: #fff4e5; border: 1px solid #ffd9a8; color: #8a4b00; border-radius: 10px; padding: 9px 14px; margin-bottom: 14px; font-size: 13px; }
-  .low-banner .grow { flex: 1; }
-  .kind { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
-  .kind.drill { background: #f6ecd2; color: #8a6714; } .kind.tap { background: #e3eefc; color: #1f5fae; } .kind.other { background: var(--fill); color: var(--secondary); }
-  .addbtn { border: 0; background: var(--fill); border-radius: 7px; height: 28px; padding: 0 10px; font-weight: 500; cursor: default; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-  .addbtn:hover { background: var(--accent-soft); color: var(--accent); }
-  .addbtn.on { background: var(--accent-soft); color: var(--accent); }
-  .addbtn svg { width: 13px; height: 13px; }
   .lowdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff9500; margin-left: 6px; vertical-align: 1px; }
   /* Home */
   .home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
@@ -357,6 +337,37 @@
 
   /* Job look up */
   .lookup-hero { display: flex; flex-direction: column; align-items: center; padding: 4px 0 6px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  /* Tooling: big website tiles, like a streaming app's rows */
+  .site-row-title { font-size: 19px; font-weight: 700; letter-spacing: -.2px; margin: 4px 2px 14px; }
+  .site-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 22px; }
+  .site-tile { position: relative; border-radius: 16px; overflow: hidden; cursor: default; outline: none;
+    background: #111; box-shadow: 0 6px 18px rgba(0,0,0,.14); transition: transform .22s cubic-bezier(.2,.7,.2,1), box-shadow .22s; }
+  .site-tile:hover, .site-tile:focus-visible { transform: scale(1.045); box-shadow: 0 18px 40px rgba(0,0,0,.28), 0 0 0 3px rgba(255,255,255,.95); z-index: 1; }
+  .site-art { aspect-ratio: 16 / 9; display: grid; place-items: center; position: relative;
+    background: radial-gradient(120% 90% at 20% 10%, rgba(255,255,255,.28), transparent 55%), linear-gradient(135deg, var(--c1), var(--c2)); }
+  .site-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(0,0,0,.55)); }
+  .site-mark { font-size: 54px; font-weight: 800; color: rgba(255,255,255,.95); letter-spacing: -1.5px; text-shadow: 0 4px 18px rgba(0,0,0,.25); }
+  .site-fav { position: absolute; left: 14px; top: 14px; width: 34px; height: 34px; border-radius: 9px; background: white; padding: 5px; box-shadow: 0 2px 8px rgba(0,0,0,.25); z-index: 1; }
+  .site-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 13px; color: white; z-index: 1; }
+  .site-info b { display: block; font-size: 18px; letter-spacing: -.2px; }
+  .site-info span { display: block; font-size: 12.5px; opacity: .82; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site-more { position: absolute; right: 10px; top: 10px; z-index: 2; width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center;
+    background: rgba(0,0,0,.35); color: white; opacity: 0; transition: opacity .15s; backdrop-filter: blur(8px); }
+  .site-more svg { width: 16px; height: 16px; }
+  .site-tile:hover .site-more { opacity: 1; }
+  .site-more:hover { background: rgba(0,0,0,.6); }
+  .site-add { background: transparent; box-shadow: none; border: 2px dashed rgba(0,0,0,.18); }
+  .site-add .site-art { background: rgba(255,255,255,.35); color: var(--accent); }
+  .site-add .site-art::after { display: none; }
+  .site-add .site-art svg { width: 46px; height: 46px; }
+  .site-add .site-info { color: var(--text); }
+  .site-add:hover { box-shadow: 0 12px 30px rgba(0,0,0,.12), 0 0 0 3px var(--accent); border-color: transparent; }
+  .site-colors { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .site-colors button { width: 34px; height: 34px; border-radius: 9px; border: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+  .site-colors button.on { box-shadow: 0 0 0 2px white, 0 0 0 4px var(--accent); }
+  .home-sites { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .home-site { color: white; font-weight: 600; font-size: 13px; padding: 9px 14px; border-radius: 10px; background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 3px 10px rgba(0,0,0,.12); }
+  .home-site:hover { filter: brightness(1.1); }
   .lookup-hero .search { width: 520px; height: 44px; border-radius: 12px; font-size: 16px; }
   .lookup-hero .search svg { width: 18px; height: 18px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; margin-top: 8px; align-items: start; }
@@ -366,40 +377,9 @@
   .file-ic svg { width: 18px; height: 18px; color: var(--accent); display: block; }
   #jobFilesCard { margin-top: 4px; }
   table.parts td { vertical-align: middle; }
-  table.cat td.cdesc, table.cat td.cdesc div { white-space: normal; overflow: visible; max-width: none; }
-  table.cat tbody tr { cursor: default; }
-  .catwrap { display: flex; gap: 22px; align-items: flex-start; }
-  .catmain { flex: 1; min-width: 0; }
-  .filters { flex: 0 0 210px; position: sticky; top: 0; background: var(--card, #fff); border: 1px solid #e5e5ea; border-radius: 12px; padding: 12px 14px; max-height: calc(100vh - 140px); overflow: auto; }
-  .fgroup { border-top: 1px solid #ececf0; padding: 10px 0 8px; }
-  .fhead { display: flex; align-items: center; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
-  .fhead.top { font-size: 15px; margin-bottom: 8px; }
-  .flink { margin-left: auto; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: default; padding: 2px 0; }
-  .fgroup > .flink { margin: 4px 0 0; display: block; }
-  .fopt { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
-  .fopt input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
-  .fopt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fsearch { display: flex; align-items: center; gap: 6px; background: var(--fill); border-radius: 8px; height: 28px; padding: 0 8px; margin-bottom: 6px; }
-  .fsearch svg { width: 13px; height: 13px; color: var(--secondary); flex: none; }
-  .fsearch input { border: 0; background: none; outline: none; flex: 1; min-width: 0; font-size: 12.5px; }
-  .fscroll { max-height: 230px; overflow: auto; margin-right: -6px; padding-right: 6px; }
-  .fopt[hidden] { display: none; }
-  .fopt em { font-style: normal; color: var(--secondary); font-size: 12px; }
-  .pv { display: flex; gap: 22px; margin-top: 14px; min-height: 220px; }
   .pv-loading { display: flex; align-items: center; gap: 10px; color: var(--secondary); margin: auto; }
   .spin { width: 16px; height: 16px; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .pv-img { flex: 0 0 240px; height: 240px; background: #fff; border: 1px solid #e5e5ea; border-radius: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  .pv-img img { max-width: 92%; max-height: 92%; object-fit: contain; }
-  .pv-info { flex: 1; min-width: 0; }
-  .pv-name { font-size: 17px; font-weight: 600; line-height: 1.3; }
-  .pv-meta { display: flex; gap: 10px; align-items: center; margin: 8px 0 10px; flex-wrap: wrap; }
-  .pv-price { font-size: 22px; font-weight: 700; color: var(--accent); }
-  .pv-desc { color: var(--secondary); font-size: 13px; line-height: 1.45; margin-bottom: 10px; }
-  .pv-specs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; font-size: 13px; }
-  .pv-specs div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--fill); padding: 4px 0; }
-  .pv-specs span { color: var(--secondary); }
-  table.cat td.cdesc .muted { font-size: 12px; margin-top: 2px; }
   .thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; display: block; background: var(--fill); }
   .noimg { display: grid; place-items: center; color: var(--tertiary); }
   .noimg svg { width: 20px; height: 20px; }
@@ -467,8 +447,8 @@
   }
   body.glass .nav-item.active { background: rgba(var(--accent-rgb), .88); box-shadow: 0 4px 14px rgba(var(--accent-rgb), .35), inset 0 1px 0 rgba(255,255,255,.35); }
   body.glass .nav-item:hover:not(.active) { background: rgba(255,255,255,.5); }
-  body.glass .home-card, body.glass .tile, body.glass .group, body.glass .filters, body.glass table.parts,
-  body.glass .order-card, body.glass .low-banner, body.glass .empty, body.glass table.xl {
+  body.glass .home-card, body.glass .tile, body.glass .group, body.glass table.parts,
+  body.glass .empty, body.glass table.xl {
     background: rgba(255,255,255,.52) !important; backdrop-filter: blur(24px) saturate(1.5);
     border: 1px solid rgba(255,255,255,.7) !important;
     box-shadow: 0 8px 30px rgba(60,40,10,.08), inset 0 1px 0 rgba(255,255,255,.8);
@@ -476,13 +456,12 @@
   body.glass table.parts, body.glass table.xl { border-radius: 14px; overflow: hidden; }
   /* Long lists and the filter panel skip the live blur: blurring hundreds of rows while scrolling is slow
      on office PCs. A slightly whiter fill looks the same. */
-  body.glass table.parts, body.glass table.xl, body.glass .filters, body.glass .empty { backdrop-filter: none; background: rgba(255,255,255,.7) !important; }
+  body.glass table.parts, body.glass table.xl, body.glass .empty { backdrop-filter: none; background: rgba(255,255,255,.7) !important; }
   body.glass thead th { backdrop-filter: none !important; }
   body.glass thead th { background: rgba(255,255,255,.85); }
   body.glass tbody td { border-bottom-color: rgba(255,255,255,.6); }
   body.glass tbody tr:hover td { background: rgba(255,255,255,.5); }
-  body.glass .order-card { background: rgba(255,248,230,.55) !important; }
-  body.glass .search, body.glass .btn:not(.primary), body.glass .seg, body.glass .addbtn {
+  body.glass .search, body.glass .btn:not(.primary), body.glass .seg {
     background: rgba(255,255,255,.5); backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7), 0 1px 3px rgba(0,0,0,.05);
   }
   body.glass .seg button.on { background: rgba(255,255,255,.9); }
@@ -533,7 +512,7 @@ const NAV = {
 const GRIP_ICON = '<svg class="grip" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 const CHEVRON_ICON = '<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
 const S = { view: "home", settings: {}, parts: [], schedule: null, scheduleError: null, files: [], sheets: [], columns: [],
-            partsQuery: "", tools: [], toolsQuery: "", toolsKind: "", cat: null, web: null, schedEdit: false, schedEdits: {}, schedNew: [], schedSaving: false, webShown: false, scheduleQuery: "", lookupQuery: "", lookupPick: 0 };
+            partsQuery: "", web: null, schedEdit: false, schedEdits: {}, schedNew: [], schedSaving: false, webShown: false, scheduleQuery: "", lookupQuery: "", lookupPick: 0 };
 
 // Page errors and slow screens go into Foreman's log (Configuration > Log), so a freeze leaves a trace.
 window.addEventListener("error", e => { try { send({ type: "pageLog", level: "error", text: `${e.message} (line ${e.lineno})` }); } catch (x) {} });
@@ -543,7 +522,7 @@ if (host) host.addEventListener("message", e => receive(e.data));
 
 function receive(m) {
   if (m.type === "state") {
-    Object.assign(S, { tools: m.tools || [], settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken });
+    Object.assign(S, { settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
@@ -595,14 +574,7 @@ function receive(m) {
     S.schedSaving = false; updateSchedSave();
     openSheet("Didn't save", `<div style="margin-top:12px;line-height:1.55">${esc(m.message)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`);
     $("cancel").onclick = closeSheet;
-  } else if (m.type === "catResults") {
-    if (m.key !== S.catWant) return; // an older search; a newer one is on its way
-    const counts = {}; Object.entries(m.counts || {}).forEach(([k, list]) => counts[k] = new Map(list));
-    CAT_FACETS.forEach(fc => counts[fc.key] = counts[fc.key] || new Map());
-    S.catRes = { key: m.key, data: { rows: m.rows || [], total: m.total || 0, counts } };
-    if (S.view === "tools" && !S.web && !$("scrim").classList.contains("open")) { const y = $("content").scrollTop; renderToolsBody(); $("content").scrollTop = y; }
-  } else if (m.type === "viewerOpen") openViewer(m);
-  else if (m.type === "mscPreview") showPreview(m);
+    } else if (m.type === "viewerOpen") openViewer(m);
   else if (m.type === "toast") toast(m.text);
   else if (m.type === "updateStatus") onUpdateStatus(m);
 }
@@ -675,7 +647,7 @@ function render() {
     : `<span class="dot ${S.scheduleError ? "err" : ""}"></span>${S.scheduleError ? "Schedule not found" : "Schedule not set"}`;
   $("content").className = "content";
   if (S.webShown && (!S.web || S.view !== S.web.from)) { S.webShown = false; send({ type: "webHide" }); }
-  timed(`Drawing ${S.view} (${S.tools.length} tooling items)`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, lookup: renderLookup, config: renderConfig })[S.view]);
+  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, lookup: renderLookup, config: renderConfig })[S.view]);
 }
 
 function head(title, subtitle, toolbarHtml) {
@@ -687,7 +659,7 @@ function searchBox(id, placeholder, value) {
 function bindSearch(id, key, rerender) {
   const el = $(id); if (!el) return;
   // Short pause after typing so a fast typist doesn't redraw the page on every letter.
-  el.oninput = () => { S[key] = el.value; clearTimeout(el._t); el._t = setTimeout(rerender, key === "toolsQuery" ? 160 : 0); };
+  el.oninput = () => { S[key] = el.value; clearTimeout(el._t); el._t = setTimeout(rerender, 0); };
 }
 
 /* ---------- Get Started (first launch) ----------
@@ -756,15 +728,14 @@ function renderHome() {
       ${HOME_CARDS[k]()}</div>`).join("")}</div>`;
   $("content").querySelectorAll("[data-go]").forEach(c => c.onclick = () => go(c.dataset.go));
   $("content").querySelectorAll("[data-part]").forEach(l => l.onclick = e => { e.stopPropagation(); go("parts"); editPart(+l.dataset.part); });
+  $("content").querySelectorAll("[data-hsite]").forEach(l => l.onclick = e => { e.stopPropagation(); S.view = "tools"; openSite(sites()[+l.dataset.hsite]); });
   $("content").querySelectorAll("[data-recent]").forEach(l => l.onclick = e => { e.stopPropagation(); const r = S.recent[+l.dataset.recent]; if (r && r.path) openJobItem(r); else go("lookup"); });
 }
 const HOME_CARDS = {
   tools() {
-    const onList = S.tools.filter(t => t.onOrderList > 0), low = S.tools.filter(isLow);
-    const top = S.tools.filter(t => t.timesOrdered > 0).sort((a, b) => b.timesOrdered - a.timesOrdered).slice(0, 3);
-    return `<div class="home-stat"><strong>${onList.length}</strong>on the order list${low.length ? ` · <span style="color:#b25e00">${low.length} running low</span>` : ""}</div>` +
-      (top.length ? `<div class="home-list">${top.map(t => `<div class="home-line"><span class="kind ${kindClass(t.kind)}">${esc(t.kind)}</span><span class="t">${esc(t.size)}</span><span class="d">${esc(t.description)}</span><span class="r">${t.timesOrdered}× ordered</span></div>`).join("")}</div>`
-        : `<div class="home-empty">${S.tools.length ? "Items you order most will show up here." : "Add the drill bits and taps you order from MSC."}</div>`);
+    const list = sites();
+    return `<div class="home-stat"><strong>${list.length}</strong>website${list.length === 1 ? "" : "s"}</div>
+      <div class="home-sites">${list.slice(0, 6).map((st, i) => { const [, c1, c2] = siteColor(st.color); return `<span class="home-site" data-hsite="${i}" style="--c1:${c1};--c2:${c2}">${esc(st.name)}</span>`; }).join("")}</div>`;
   },
   parts() {
     const top = S.parts.map((p, i) => ({ p, i })).filter(({ p }) => (p.timesOrdered || 0) > 0)
@@ -804,330 +775,81 @@ const HOME_CARDS = {
   },
 };
 
-/* ---------- Tooling: drill bits and taps from MSC ---------- */
-const CART_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11h10.2L20 8H6.3"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="16.5" cy="19.5" r="1.4"/></svg>';
+/* ---------- Tooling: the websites the shop uses, as big tiles. Each opens in Foreman's own browser. ---------- */
 const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
-const kindClass = k => /drill/i.test(k) ? "drill" : /tap/i.test(k) ? "tap" : "other";
-const num = v => { const n = parseFloat(String(v ?? "").replace(/[$,]/g, "")); return isNaN(n) ? null : n; };
-const isLow = () => false; // Stock tracking was taken out of Tooling.
-function toolName(t) { return [t.size, t.description].filter(Boolean).join(" "); }
-function saveTools(tools, toastText) { S.tools = tools; send({ type: "saveTools", tools, toast: toastText || "" }); renderTools(); }
+const MORE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/></svg>';
+const RELOAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+const HOME_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg>';
+const TILES_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2"/></svg>';
+const SITE_COLORS = [["blue", "#1d5fc4", "#0a2a63"], ["red", "#d43a2f", "#6e1510"], ["green", "#169b62", "#0a4a2f"], ["teal", "#0f8c8c", "#06414a"], ["purple", "#7a3fd1", "#341266"], ["gold", "#d4a02c", "#6b4a07"], ["orange", "#e8731f", "#7a330a"], ["slate", "#4a5568", "#151a22"]];
+const DEFAULT_SITES = [
+  { name: "MSC Direct", url: "https://www.mscdirect.com/", color: "blue", note: "Drills, taps and shop supplies" },
+  { name: "ISMS", url: "https://www.internationalscrew.com/", color: "red", note: "International Screw Machine Supply" },
+];
+function sites() { return Array.isArray(S.settings.sites) ? S.settings.sites : DEFAULT_SITES; }
+function siteHost(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } }
+function siteColor(c) { return SITE_COLORS.find(x => x[0] === c) || SITE_COLORS[SITE_COLORS.length - 1]; }
+function siteInitials(name) {
+  const w = String(name || "?").trim().split(/[\s-]+/).filter(Boolean);
+  if (/^[A-Z0-9&]{2,5}$/.test(w[0])) return w[0]; // MSC, ISMS
+  return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase();
+}
+function normalizeUrl(u) {
+  u = String(u || "").trim(); if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try { const x = new URL(u); return /\./.test(x.hostname) ? x.href : ""; } catch { return ""; }
+}
+function saveSites(list, toastText) { S.settings.sites = list; send({ type: "saveSites", sites: list }); if (toastText) toast(toastText); if (S.view === "tools" && !S.web) renderTools(); }
+function siteTile(st, i) {
+  const [, c1, c2] = siteColor(st.color), host = siteHost(st.url);
+  return `<div class="site-tile" data-site="${i}" tabindex="0" style="--c1:${c1};--c2:${c2}">
+    <div class="site-art"><span class="site-mark">${esc(siteInitials(st.name))}</span>
+      <img class="site-fav" src="https://${esc(host.includes(".") ? "www." + host.replace(/^www\./, "") : host)}/favicon.ico" alt="" onerror="this.remove()"></div>
+    <div class="site-info"><b>${esc(st.name)}</b><span>${esc(st.note || host)}</span></div>
+    <button class="site-more" data-edit="${i}" title="Edit or remove">${MORE_ICON}</button>
+  </div>`;
+}
 function renderTools() {
   $("content").className = "content";
   if (S.web && S.web.from === "tools") return renderWeb();
-  const kinds = [["", "All"], ["Drill", "Drills"], ["Tap", "Taps"]];
-  head("Tooling", `Drill bits and taps from MSC · ${S.tools.length} item${S.tools.length === 1 ? "" : "s"}`,
-    searchBox("toolsSearch", "Size, description or MSC #", S.toolsQuery) +
-    `<div class="seg">${kinds.map(([k, l]) => `<button data-kind="${k}" class="${S.toolsKind === k ? "on" : ""}">${l}</button>`).join("")}</div>` +
-    `<button class="btn" id="importTools" title="Add items from a CSV list, like the item file MSC can send">${DOWNLOAD_ICON}Import</button>` +
-    `<button class="btn" id="mscSearch" title="Look things up on MSC's site without leaving Foreman">${GLOBE_ICON}Search MSC</button>` +
-    `<button class="btn primary" id="newTool">${PLUS_ICON}New Item</button>`);
-  bindSearch("toolsSearch", "toolsQuery", renderToolsBody);
-  document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { S.toolsKind = b.dataset.kind; if (S.catF) delete S.catF.size; const w = kindClass(b.dataset.kind); if (S.catF && b.dataset.kind) CAT_FACETS.forEach(fc => { if (fc.kinds && !fc.kinds.includes(w)) delete S.catF[fc.key]; }); renderTools(); });
-  $("mscSearch").onclick = () => openMsc(S.toolsQuery.trim() || "");
-  $("importTools").onclick = () => send({ type: "importTools" });
-  $("newTool").onclick = () => editTool(null);
-  renderToolsBody();
-}
-/* ---------- MSC catalog filters, like the ones on MSC's search page ----------
-   Each item's filter values are read from its Big Book description. "label" is the column heading the
-   item number sat under (brand, coating), which is more specific than the table's title. */
-const CAT_FACETS = [
-  { key: "brand", label: "Brand" },
-  { key: "material", label: "Material" },
-  { key: "coating", label: "Coating / Finish" },
-  { key: "style", label: "Drill Type", kinds: ["drill"] },
-  { key: "angle", label: "Point Angle", kinds: ["drill"] },
-  { key: "taptype", label: "Tap Type", kinds: ["tap"] },
-  { key: "chamfer", label: "Chamfer", kinds: ["tap"] },
-  { key: "limit", label: "Thread Limit", kinds: ["tap"] },
-  { key: "system", label: "Size Type" },
-  { key: "size", label: "Size", search: true },
-];
-// Sizes in the Big Book text come out like "11/4" for 1-1/4 and "6.75" for 6.75 mm. These turn them into
-// clean labels and into inches, so the Size filter can list them smallest first.
-const WIRE = [0, .228, .221, .213, .209, .2055, .204, .201, .199, .196, .1935, .191, .189, .185, .182, .18, .177, .173, .1695, .166, .161, .159, .157, .154, .152, .1495, .147, .144, .1405, .136, .1285, .12, .116, .113, .111, .11, .1065, .104, .1015, .0995, .098, .096, .0935, .089, .086, .082, .081, .0785, .076, .073, .07, .067, .0635, .0595, .055, .052, .0465, .043, .042, .041, .04, .039, .038, .037, .036, .035, .033, .032, .031, .0292, .028, .026, .025, .024, .0225, .021, .02, .018, .016, .0145, .0135];
-const LETTER = { A: .234, B: .238, C: .242, D: .246, E: .25, F: .257, G: .261, H: .266, I: .272, J: .277, K: .281, L: .29, M: .295, N: .302, O: .316, P: .323, Q: .332, R: .339, S: .348, T: .358, U: .368, V: .377, W: .386, X: .397, Y: .404, Z: .413 };
-function mixedFraction(t) { // "11/4" -> "1-1/4", "211/32" -> "2-11/32", "11/16" stays
-  const m = /^(\d+)\/(\d+)$/.exec(t); if (!m) return t;
-  const [num, den] = [m[1], +m[2]];
-  if (+num < den) return t;
-  for (let i = 1; i < num.length; i++) { const w = num.slice(0, i), r = +num.slice(i); if (r > 0 && r < den) return `${w}-${r}/${den}`; }
-  return t;
-}
-function fracInches(t) { const m = /^(?:(\d+)-)?(\d+)\/(\d+)$/.exec(t); return m ? (+(m[1] || 0)) + m[2] / m[3] : NaN; }
-function sizeLabel(size, kc) {
-  let t = String(size || "").trim().replace(/[,;]+$/, "");
-  if (!t) return "";
-  if (kc === "tap") {
-    const m = /^(#\d+|\d+(?:\/\d+)?|M\d+(?:\.\d+)?)([-xX]\S+)?$/i.exec(t); if (!m) return "";
-    const head = m[1].includes("/") ? mixedFraction(m[1]) : m[1].toUpperCase().replace(/^M/, "M");
-    return head + (m[2] || "").replace(/^X/, "x");
-  }
-  if (/^#\d{1,2}$/.test(t)) return t;
-  if (/^[A-Z]$/.test(t)) return t;
-  if (/^\d+\/\d+$/.test(t)) return mixedFraction(t);
-  if (/^0?\.\d{3,4}$/.test(t)) return t.replace(/^0/, "") + '"';
-  if (/^\d+(\.\d{1,2})?$/.test(t) && +t > 0 && +t <= 80) return t + " mm";
-  return "";
-}
-function sizeInches(label) {
-  if (!label) return 99;
-  let t = label.replace(/"$/, "");
-  const tap = /^(#\d+|M[\d.]+|[\d/-]+?)(?=-\d+$|x[\d.]+$|$)/.exec(t); if (tap) t = tap[1];
-  let m;
-  if ((m = /^#(\d+)$/.exec(t))) { const n = +m[1]; return /-|x/.test(label) ? .06 + .013 * n : n === 0 ? .06 : n <= 80 ? WIRE[n] : .0135 - (n - 80) * .0005; }
-  if (LETTER[t]) return LETTER[t];
-  if ((m = /^M([\d.]+)/.exec(t))) return m[1] / 25.4;
-  if ((m = /^([\d.]+) mm$/.exec(label))) return m[1] / 25.4;
-  if (/^\.\d+$/.test(t)) return +t;
-  if (/^\d+$/.test(t)) return +t;
-  const f = fracInches(t); return isNaN(f) ? 99 : f;
-}
-const pick = (text, list) => { for (const [name, re] of list) if (re.test(text)) return name; return ""; };
-const pickOnly = (text, list) => { const hits = list.filter(([, re]) => re.test(text)); return hits.length === 1 ? hits[0][0] : ""; };
-const MATERIALS = [["Carbide-Tipped", /carbide[- ]tipped/i], ["Solid Carbide", /carbide/i], ["Powdered Metal", /powdered metal|\bPM\b/], ["Cobalt", /cobalt/i], ["HSS", /\bHSS\b|high speed steel/i]];
-const COATINGS = [["TiAlN", /tiain|tialn/i], ["AlTiN", /altin/i], ["TiCN", /ticn/i], ["TiN", /\btin\b/i], ["FIREX", /firex/i], ["Oxide", /oxide|black/i], ["Bright", /bright/i], ["Surface Treated", /surface treated|nitrid|chrome/i]];
-const STYLES = [["Screw Machine", /screw machine/i], ["Jobber", /jobber/i], ["Taper Length", /taper length/i], ["Extra Long", /extra l(ong|ength)/i], ["Aircraft", /aircraft/i], ["Taper Shank", /taper shank/i], ["Silver & Deming", /silver & deming|reduced shank/i],
-  ["Spotting", /spotting/i], ["Center", /center drill|combined drill/i], ["Micro", /micro/i], ["Spade / Indexable", /spade|indexable|insert/i], ["Coolant Fed", /coolant fed|gundrill/i], ["Step", /step drill/i], ["Countersink", /countersink/i], ["Reamer", /reamer/i], ["Counterbore", /counterbore/i]];
-const TAPTYPES = [["Spiral Point", /spiral point/i], ["Spiral Flute", /spiral flute/i], ["Thread Forming", /thread forming|forming/i], ["Pipe", /pipe|npt|nptf/i], ["Hand", /hand tap/i], ["Extension", /extension/i], ["Pulley / Nut", /pulley|nut tap/i], ["STI", /\bSTI\b/]];
-const CHAMFERS = [["Modified Bottoming", /modified bottoming/i], ["Bottoming", /bottoming/i], ["Plug", /plug/i], ["Taper", /taper style/i]];
-function catFacets(c) {
-  const [main, extra = "", label = ""] = c.description.split(" · ");
-  const f = { brand: c.brand || "" };
-  f.material = pick(label, MATERIALS) || pickOnly(main, MATERIALS.slice(1)) || (/carbide[- ]tipped/i.test(main) ? "Carbide-Tipped" : "");
-  f.coating = pick(label, COATINGS) || pickOnly(main, COATINGS);
-  const angles = main.match(/\d{2,3}°/g) || [];
-  f.angle = c.kc === "drill" && angles.length === 1 ? angles[0] : "";
-  f.style = c.kc === "drill" || c.kc === "other" ? pick(main, STYLES) : "";
-  f.taptype = c.kc === "tap" ? pick(main, TAPTYPES) : "";
-  f.chamfer = c.kc === "tap" ? (/plug & bottoming/i.test(main) ? "" : pick(main + " " + label, CHAMFERS)) : "";
-  f.limit = c.kc === "tap" ? ((extra.match(/\b([HD]\d{1,2})\b/) || [])[1] || "") : "";
-  const sz = c.size;
-  f.size = sizeLabel(sz, c.kc);
-  f.system = /^#\d/.test(sz) ? "Wire gauge (#)" : /^[A-Z]$/.test(sz) ? "Letter" : /^M\d|mm$|^\d+\.\d{1,2}$/i.test(sz) && !/^0\.\d{3}/.test(sz) ? "Metric" : /\d\/\d/.test(sz) ? "Fractional" : /^0?\.\d{3,4}$/.test(sz) ? "Decimal" : "";
-  return f;
-}
-const catFilterOn = () => Object.values(S.catF || {}).some(v => v && v.size);
-
-// The MSC catalog search runs inside the app (not this page), so Tooling never has to load all 57,000
-// items. The page asks for one search and gets back one page of rows plus the filter counts.
-function catalogMatches(q) {
-  const filters = {}; Object.entries(S.catF || {}).forEach(([k, v]) => { if (v && v.size) filters[k] = [...v].sort(); });
-  const norm = q.length >= 2 ? q.trim().toLowerCase() : "";
-  const base = JSON.stringify([norm, S.toolsKind || "", filters]);
-  if (S.catBase !== base) { S.catBase = base; S.catShow = 25; }
-  const key = base + "|" + (S.catShow || 25);
-  if (S.catRes && S.catRes.key === key) return S.catRes.data;
-  if (S.catWant !== key) { S.catWant = key; send({ type: "catSearch", key, q: norm, kind: S.toolsKind || "", filters, limit: S.catShow || 25 }); }
-  return S.catRes ? S.catRes.data : null; // last results until the new ones arrive
-}
-function filterPanel(q) {
-  const res = catalogMatches(q);
-  if (!res) return `<aside class="filters"><div class="fhead top">Filters</div><div class="pv-loading" style="margin:16px 0;font-size:13px"><span class="spin"></span>Loading MSC catalog…</div></aside>`;
-  const counts = res.counts;
-  const want = S.toolsKind ? kindClass(S.toolsKind) : "";
-  // Size first, like on MSC's site. (The order in CAT_FACETS is also the column order in the built-in list, so it stays.)
-  const shownFacets = CAT_FACETS.filter(fc => fc.key === "size").concat(CAT_FACETS.filter(fc => fc.key !== "size"));
-  const groups = shownFacets.filter(fc => !fc.kinds || !want || fc.kinds.includes(want)).map(fc => {
-    const sel = (S.catF || {})[fc.key] || new Set();
-    const vals = [...counts[fc.key].entries()];
-    sel.forEach(v => { if (!counts[fc.key].has(v)) vals.push([v, 0]); });
-    if (!vals.length || (vals.length === 1 && !sel.size && fc.key !== "brand")) return "";
-    vals.sort((a, b) => fc.key === "size" ? sizeInches(a[0]) - sizeInches(b[0]) || a[0].localeCompare(b[0], undefined, { numeric: true })
-      : fc.key === "angle" ? parseInt(a[0]) - parseInt(b[0]) : fc.key === "limit" ? a[0].localeCompare(b[0], undefined, { numeric: true }) : b[1] - a[1]);
-    if (fc.search) { // a long list: scroll box with its own search, selected sizes on top
-      const picked = vals.filter(([v]) => sel.has(v)), rest = vals.filter(([v]) => !sel.has(v));
-      return `<div class="fgroup"><div class="fhead">${fc.label}${sel.size ? `<button class="flink" data-fclear="${fc.key}">Clear</button>` : ""}</div>
-        <div class="fsearch">${SEARCH_ICON}<input id="fSizeQ" placeholder="Find a size: 29, 1/4, 10-32" value="${esc(S.sizeQ || "")}" spellcheck="false"></div>
-        <div class="fscroll" id="fSizeList">${picked.concat(rest).map(([v, n]) => `<label class="fopt" data-sz="${esc(v.toLowerCase())}"><input type="checkbox" data-fk="${fc.key}" data-fv="${esc(v)}" ${sel.has(v) ? "checked" : ""}><span>${esc(v)}</span><em>${n.toLocaleString()}</em></label>`).join("")}</div></div>`;
-    }
-    const open = (S.catOpen || {})[fc.key];
-    const shown = open ? vals : vals.slice(0, 6);
-    return `<div class="fgroup"><div class="fhead">${fc.label}${sel.size ? `<button class="flink" data-fclear="${fc.key}">Clear</button>` : ""}</div>
-      ${shown.map(([v, n]) => `<label class="fopt"><input type="checkbox" data-fk="${fc.key}" data-fv="${esc(v)}" ${sel.has(v) ? "checked" : ""}><span>${esc(v)}</span><em>${n.toLocaleString()}</em></label>`).join("")}
-      ${vals.length > 6 ? `<button class="flink" data-fmore="${fc.key}">${open ? "Show less" : `Show all ${vals.length}`}</button>` : ""}</div>`;
-  }).join("");
-  return `<aside class="filters"><div class="fhead top">Filters${catFilterOn() ? `<button class="flink" id="fAll">Clear all</button>` : ""}</div><div class="muted" style="font-size:12px;margin-bottom:8px">Filters the MSC catalog (2024 Big Book).</div>${groups}</aside>`;
-}
-function catalogSection(q) {
-  if (q.length < 2 && !catFilterOn()) return "";
-  const res = catalogMatches(q);
-  if (!res) return `<div class="card-head"><h2>MSC catalog</h2><span class="muted">Searching…</span></div>`;
-  const { rows: all, total } = res;
-  const rows = all.slice(0, S.catShow || 25);
-  if (!total) return `<div class="card-head"><h2>MSC catalog</h2></div><div class="empty" style="margin-top:20px"><b>No matches</b>${catFilterOn() ? "Try clearing a filter." : `Nothing in the 2024 Big Book list for “${esc(q)}”.`}</div>`;
-  const mine = new Set(S.tools.map(t => String(t.mscNumber || "").replace(/\D/g, "")));
-  return `<div class="card-head"><h2>MSC catalog</h2><span class="muted">${total.toLocaleString()} match${total === 1 ? "" : "es"} in the 2024 Big Book${total > rows.length ? ` · showing ${rows.length}` : ""} · click one for a preview from MSC</span></div>
-    <table class="parts cat"><thead><tr><th>Type</th><th>Size</th><th>Description</th><th>MSC #</th><th>Brand</th><th></th></tr></thead><tbody>
-    ${rows.map((c, k) => `<tr data-cprev="${k}" title="Click for a preview from MSC"><td><span class="kind ${kindClass(c.kind)}">${esc(c.kind)}</span></td><td class="strong">${esc(c.size)}</td><td class="cdesc">${(() => { const [main, extra, label] = c.description.split(" · "); return `<div>${esc(main)}</div><div class="muted">${[label, extra].filter(Boolean).map(esc).join(" · ")} · Big Book p. ${esc(c.page)}</div>`; })()}</td>
-      <td class="muted">${esc(c.mscNumber)}</td><td class="muted">${esc(c.brand)}</td>
-      <td style="text-align:right;white-space:nowrap">${mine.has(c.mscNumber) ? `<button class="addbtn on" disabled>✓ In my tooling</button>` : `<button class="addbtn" data-cadd="${k}">${PLUS_ICON}Add</button>`}</td></tr>`).join("")}
-    </tbody></table>${total > rows.length ? `<div style="text-align:center;margin:14px 0 24px"><button class="btn" id="catMore">Show ${Math.min(25, total - rows.length)} more</button> <span class="muted" style="margin-left:8px">or add a size or brand to narrow it</span></div>` : ""}`;
-}
-function bindCatalog(q) {
-  const rows = (catalogMatches(q) || { rows: [] }).rows;
-  const redraw = () => { const y = $("content").scrollTop; renderToolsBody(); $("content").scrollTop = y; };
-  $("content").querySelectorAll("[data-fk]").forEach(b => b.onchange = () => {
-    S.catF = S.catF || {}; const set = S.catF[b.dataset.fk] = new Set(S.catF[b.dataset.fk] || []);
-    if (b.checked) set.add(b.dataset.fv); else set.delete(b.dataset.fv); redraw();
+  const list = sites();
+  head("Tooling", "The websites the shop uses. They open right here in Foreman.",
+    `<button class="btn primary" id="importSite" title="Add a website as a new tile">${DOWNLOAD_ICON}Import website</button>`);
+  $("content").innerHTML = `<div class="site-row-title">Shop websites</div>
+    <div class="site-grid">${list.map(siteTile).join("")}
+      <div class="site-tile site-add" id="addTile" tabindex="0"><div class="site-art">${PLUS_ICON}</div><div class="site-info"><b>Add a website</b><span>Any site the shop orders from</span></div></div></div>`;
+  $("importSite").onclick = $("addTile").onclick = () => editSite(null);
+  $("content").querySelectorAll("[data-site]").forEach(t => {
+    const open = () => openSite(list[+t.dataset.site]);
+    t.onclick = e => { if (!e.target.closest("[data-edit]")) open(); };
+    t.onkeydown = e => { if (e.key === "Enter") open(); };
   });
-  if ($("fSizeQ")) {
-    const filterSizes = () => { const t = $("fSizeQ").value.trim().toLowerCase().replace(/^#/, ""); S.sizeQ = $("fSizeQ").value;
-      $("fSizeList").querySelectorAll("[data-sz]").forEach(l => l.hidden = !!t && !l.dataset.sz.replace(/^#/, "").startsWith(t) && !l.dataset.sz.includes(t)); };
-    $("fSizeQ").oninput = filterSizes; filterSizes();
-  }
-    $("content").querySelectorAll("[data-fclear]").forEach(b => b.onclick = () => { delete S.catF[b.dataset.fclear]; redraw(); });
-  $("content").querySelectorAll("[data-fmore]").forEach(b => b.onclick = () => { S.catOpen = S.catOpen || {}; S.catOpen[b.dataset.fmore] = !S.catOpen[b.dataset.fmore]; redraw(); });
-  if ($("fAll")) $("fAll").onclick = () => { S.catF = {}; redraw(); };
-  if ($("catMore")) $("catMore").onclick = () => { S.catShow = (S.catShow || 25) + 25; catalogMatches(q); $("catMore").textContent = "Loading…"; };
-  $("content").querySelectorAll("[data-cprev]").forEach(r => r.onclick = () => previewMsc(rows[+r.dataset.cprev], q));
-  $("content").querySelectorAll("[data-cadd]").forEach(b => b.onclick = e => {
-    e.stopPropagation(); addFromCatalog(rows[+b.dataset.cadd]);
-  });
+  $("content").querySelectorAll("[data-edit]").forEach(b => b.onclick = e => { e.stopPropagation(); editSite(+b.dataset.edit); });
 }
-function addFromCatalog(c) {
-  {
-    const desc = c.description.split(" · ")[0].replace(/^Continued from previous page\s*/i, "");
-    const ts = S.tools.map(t => ({ ...t }));
-    ts.push({ kind: /drill|tap/i.test(c.kind) ? c.kind : "Other", size: c.size, description: desc, mscNumber: c.mscNumber, brand: c.brand, price: "", inStock: "", reorderAt: "", onOrderList: 0, timesOrdered: 0, lastOrdered: "" });
-    saveTools(ts, `Added ${c.size} ${c.kind.toLowerCase()} to your tooling`);
-  }
-}
-// A quick look at one MSC product: Foreman opens its page out of sight and shows the picture, name, price and specs.
-function previewMsc(c, q) {
-  const n = c.mscNumber;
-  const mine = S.tools.some(t => String(t.mscNumber || "").replace(/\D/g, "") === n);
-  S.previewFor = n;
-  openSheet(esc(`${c.kind} ${c.size}`) + ` <span class="muted" style="font-weight:400;font-size:14px">MSC ${esc(n)}</span>`,
-    `<div id="pvBody" class="pv"><div class="pv-loading"><span class="spin"></span>Opening MSC's page for ${esc(n)}…</div></div>
-     <div class="muted" style="font-size:12px;margin-top:10px">${esc(c.description.split(" · ")[0])}${c.brand ? " · " + esc(c.brand) : ""} · Big Book p. ${esc(c.page)}</div>`,
-    `<button class="btn" id="pvFull">${GLOBE_ICON}Open full page</button><span class="grow"></span>
-     <button class="btn" id="cancel">Close</button>${mine ? `<button class="btn" disabled>✓ In my tooling</button>` : `<button class="btn primary" id="pvAdd">${PLUS_ICON}Add to my tooling</button>`}`);
-  $("sheet").classList.add("wide");
-  $("cancel").onclick = () => { S.previewFor = null; closeSheet(); };
-  $("pvFull").onclick = () => { S.previewFor = null; closeSheet(); openMsc(q || "", n); };
-  if ($("pvAdd")) $("pvAdd").onclick = () => { S.previewFor = null; closeSheet(); addFromCatalog(c); };
-  send({ type: "mscPreview", item: n });
-}
-function showPreview(m) {
-  if (S.previewFor !== m.item || !$("pvBody")) return;
-  if (!m.ok) { $("pvBody").innerHTML = `<div class="pv-loading" style="color:var(--secondary)">${esc(m.reason || "Couldn't read MSC's page.")}</div>`; return; }
-  $("pvBody").innerHTML = `${m.image ? `<div class="pv-img"><img src="${esc(m.image)}" alt="" onerror="this.parentNode.style.display='none'"></div>` : ""}
-    <div class="pv-info"><div class="pv-name">${esc(m.name)}</div>
-      <div class="pv-meta">${m.price ? `<span class="pv-price">${esc(m.price)}</span>` : `<span class="muted">No price shown</span>`}${m.availability ? `<span class="pill blue">${esc(m.availability)}</span>` : ""}${m.brand ? `<span class="muted">${esc(m.brand)}</span>` : ""}</div>
-      ${m.description ? `<div class="pv-desc">${esc(m.description)}</div>` : ""}
-      ${(m.specs || []).length ? `<div class="pv-specs">${m.specs.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>` : ""}</div>`;
-}
-function renderToolsBody() {
-  const q = S.toolsQuery.trim();
-  const all = S.tools.map((t, i) => ({ t, i }));
-  const wrap = html => `<div class="catwrap">${filterPanel(q)}<div class="catmain">${html}</div></div>`;
-  const browsing = catFilterOn() && q.length < 2;
-  if (!S.tools.length && (q.length >= 2 || catFilterOn())) { $("content").innerHTML = wrap(catalogSection(q)); bindCatalog(q); return; }
-  if (!S.tools.length) {
-    $("content").innerHTML = wrap(`<div class="empty"><b>No drill bits or taps yet</b>Search above to pick them from MSC's catalog, or add your own with their MSC item numbers.<br>Then build an order list and copy it for MSC in one step.
-      <div style="display:flex;gap:10px;justify-content:center;margin-top:14px"><button class="btn primary" id="firstTool">${PLUS_ICON}New Item</button><button class="btn" id="firstMsc">${GLOBE_ICON}Search MSC</button></div></div>`);
-    $("firstTool").onclick = () => editTool(null); $("firstMsc").onclick = () => openMsc("");
-    bindCatalog(q);
-    return;
-  }
-  const list = all.filter(({ t }) => (!S.toolsKind || kindClass(t.kind) === kindClass(S.toolsKind))
-    && (!q || [t.size, t.description, t.mscNumber, t.brand, t.kind].some(v => has(v, q))));
-  // Draw at most a couple hundred rows; a huge list (say, a whole catalog imported) would freeze the window.
-  if (S.toolsShowFor !== q + "|" + S.toolsKind) { S.toolsShowFor = q + "|" + S.toolsKind; S.toolsShow = 200; }
-  const shownList = list.slice(0, S.toolsShow);
-  const onList = all.filter(({ t }) => t.onOrderList > 0);
-  const low = all.filter(({ t }) => isLow(t) && !(t.onOrderList > 0));
-  const top = all.filter(({ t }) => t.timesOrdered > 0).sort((a, b) => b.t.timesOrdered - a.t.timesOrdered).slice(0, 4);
-
-  const orderCard = onList.length ? `<div class="order-card"><div class="oc-head">${CART_ICON.replace("<svg", '<svg style="width:18px;height:18px;color:var(--accent)"')}<b>Order list</b>
-      <span class="muted">${onList.length} item${onList.length === 1 ? "" : "s"}</span><span class="grow"></span>
-      <button class="btn" id="ocClear">Clear</button><button class="btn" id="ocCopy">${COPY_ICON}Copy for MSC</button><button class="btn primary" id="ocDone">Mark as ordered</button></div>
-    ${onList.map(({ t, i }) => `<div class="oc-line"><span class="kind ${kindClass(t.kind)}">${esc(t.kind || "Item")}</span><span class="sz">${esc(t.size)}</span><span class="ds">${esc(t.description)}</span>
-      <span class="msc">${t.mscNumber ? "MSC " + esc(t.mscNumber) : '<span style="color:#c4271d">No MSC #</span>'}</span>
-      <span class="stepper"><button data-dec="${i}">−</button><span>${t.onOrderList}</span><button data-inc="${i}">+</button></span></div>`).join("")}</div>` : "";
-  const lowBanner = low.length ? `<div class="low-banner"><span><b>${low.length} item${low.length === 1 ? " is" : "s are"} running low:</b> ${low.slice(0, 4).map(({ t }) => esc(toolName(t))).join(", ")}${low.length > 4 ? "…" : ""}</span><span class="grow"></span><button class="btn" id="addLow">Add to order list</button></div>` : "";
-  const tiles = !q && !S.toolsKind && top.length ? `<div class="card-head"><h2>Most commonly ordered</h2></div><div class="tiles">${top.map(({ t, i }) => `<div class="tile" data-ti="${i}"><div class="tile-body">
-      <div class="tile-num"><span class="kind ${kindClass(t.kind)}" style="margin-right:6px">${esc(t.kind)}</span>${esc(t.size)}</div><div class="tile-desc">${esc(t.description) || "&nbsp;"}</div>
-      <div class="tile-meta"><span class="pill blue">${t.timesOrdered}× ordered</span>${t.mscNumber ? `<span class="muted">MSC ${esc(t.mscNumber)}</span>` : ""}</div></div></div>`).join("")}</div>` : "";
-
-  const keepCount = S.tools.filter(t => t.timesOrdered > 0 || t.onOrderList > 0).length;
-  const bigBanner = S.tools.length > 1500 ? `<div class="low-banner"><span><b>Your tooling list has ${S.tools.length.toLocaleString()} items.</b> It looks like a whole catalog was imported. The MSC catalog is already built in below, so your list only needs what you actually use.</span><span class="grow"></span><button class="btn primary" id="bigClean">Clean up…</button></div>` : "";
-  $("content").innerHTML = wrap(browsing ? orderCard + catalogSection(q) : bigBanner + orderCard + lowBanner + tiles + (tiles ? `<div class="card-head"><h2>All tooling</h2></div>` : q.length >= 2 && list.length ? `<div class="card-head"><h2>My tooling</h2></div>` : "") + (list.length
-    ? `<table class="parts"><thead><tr><th>Type</th><th>Size</th><th>Description</th><th>MSC #</th><th>Brand</th><th></th></tr></thead><tbody>
-      ${shownList.map(({ t, i }) => `<tr data-ti="${i}"><td><span class="kind ${kindClass(t.kind)}">${esc(t.kind)}</span></td><td class="strong">${esc(t.size)}</td><td>${esc(t.description)}</td>
-        <td class="muted">${esc(t.mscNumber)}</td><td class="muted">${esc(t.brand)}</td>
-        <td style="text-align:right"><button class="addbtn ${t.onOrderList ? "on" : ""}" data-add="${i}">${t.onOrderList ? `✓ ${t.onOrderList} on list` : PLUS_ICON + "Order"}</button></td></tr>`).join("")}
-      </tbody></table>${list.length > shownList.length ? `<div style="text-align:center;margin:14px 0 24px"><button class="btn" id="toolsMore">Show more</button> <span class="muted" style="margin-left:8px">Showing ${shownList.length.toLocaleString()} of ${list.length.toLocaleString()}. Search to narrow it down.</span></div>` : ""}`
-    : `<div class="card-head"><h2>My tooling</h2><span class="muted">None of your items match “${esc(q)}”.</span><span class="grow"></span><button class="btn" id="mscFor">${GLOBE_ICON}Search MSC's site</button></div>`) + catalogSection(q));
-  bindCatalog(q);
-
-  const tools = () => S.tools.map(t => ({ ...t }));
-  if ($("toolsMore")) $("toolsMore").onclick = () => { S.toolsShow += 200; const y = $("content").scrollTop; renderToolsBody(); $("content").scrollTop = y; };
-  if ($("bigClean")) $("bigClean").onclick = cleanUpTools;
-  $("content").querySelectorAll("[data-ti]").forEach(r => r.onclick = () => editTool(+r.dataset.ti));
-  $("content").querySelectorAll("[data-add]").forEach(b => b.onclick = e => {
-    e.stopPropagation(); const ts = tools(), t = ts[+b.dataset.add];
-    t.onOrderList = (t.onOrderList || 0) + 1; saveTools(ts);
-  });
-  $("content").querySelectorAll("[data-inc],[data-dec]").forEach(b => b.onclick = () => {
-    const ts = tools(), t = ts[+(b.dataset.inc ?? b.dataset.dec)];
-    t.onOrderList = Math.max(0, (t.onOrderList || 0) + (b.dataset.inc !== undefined ? 1 : -1)); saveTools(ts);
-  });
-  if ($("addLow")) $("addLow").onclick = () => { const ts = tools(); low.forEach(({ i }) => ts[i].onOrderList = Math.max(1, ts[i].onOrderList || 0)); saveTools(ts); };
-  if ($("ocClear")) $("ocClear").onclick = () => { const ts = tools(); ts.forEach(t => t.onOrderList = 0); saveTools(ts, "Order list cleared"); };
-  if ($("ocCopy")) $("ocCopy").onclick = () => {
-    // MSC's Quick Order takes "item number, quantity" lines; the description after it is for whoever places the order.
-    const lines = onList.map(({ t }) => `${t.mscNumber || "(no MSC #)"}, ${t.onOrderList}    ${t.kind} ${toolName(t)}${t.brand ? " (" + t.brand + ")" : ""}`);
-    send({ type: "copyText", text: lines.join("\r\n"), toast: "Copied the order list. Paste it into MSC Quick Order or an email." });
-  };
-  if ($("ocDone")) $("ocDone").onclick = () => {
-    const ts = tools(); onList.forEach(({ i }) => { ts[i].timesOrdered = (ts[i].timesOrdered || 0) + 1; ts[i].lastOrdered = today(); ts[i].onOrderList = 0; });
-    saveTools(ts, `Logged ${onList.length} item${onList.length === 1 ? "" : "s"} as ordered`);
-  };
-  if ($("mscFor")) $("mscFor").onclick = () => openMsc(q);
-}
-// Trims a huge imported list down to the items that were ever ordered or are on the order list.
-function cleanUpTools() {
-  const keep = S.tools.filter(t => t.timesOrdered > 0 || t.onOrderList > 0);
-  openSheet("Clean up your tooling list",
-    `<div style="margin-top:12px;line-height:1.55">Keep the <b>${keep.length.toLocaleString()}</b> item${keep.length === 1 ? "" : "s"} you've ordered or put on the order list, and remove the other <b>${(S.tools.length - keep.length).toLocaleString()}</b>.<br><br>
-      Removed items are still in the MSC catalog search, and you can add any of them back with one click. Foreman also keeps the previous list as a backup file (tooling.json.bak).</div>`,
-    `<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="doClean">Remove ${(S.tools.length - keep.length).toLocaleString()} items</button>`);
+function editSite(index) {
+  const list = sites().slice(), st = index === null ? { name: "", url: "", color: SITE_COLORS[list.length % SITE_COLORS.length][0], note: "" } : list[index];
+  const field = (id, label, value, ph) => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value)}" placeholder="${ph}" spellcheck="false"></div></div>`;
+  openSheet(index === null ? "Import a website" : "Edit " + esc(st.name), `<div class="group" style="margin-top:14px">
+      ${field("sName", "Name", st.name, "MSC Direct")}${field("sUrl", "Web address", st.url, "www.mscdirect.com")}${field("sNote", "Note", st.note || "", "What the shop gets there (optional)")}
+      <div class="row"><label>Color</label><div class="field site-colors">${SITE_COLORS.map(([k, c1, c2]) => `<button data-col="${k}" class="${k === st.color ? "on" : ""}" style="background:linear-gradient(135deg,${c1},${c2})" title="${k}"></button>`).join("")}</div></div></div>
+      <div class="hint" id="sErr">It shows up as a tile on Tooling and opens inside Foreman.</div>`,
+    `${index === null ? "" : `<button class="btn danger" id="sDel">Remove</button>`}<span class="grow"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="sSave">${index === null ? "Add tile" : "Save"}</button>`);
+  let color = st.color;
+  document.querySelectorAll("[data-col]").forEach(b => b.onclick = () => { color = b.dataset.col; document.querySelectorAll("[data-col]").forEach(x => x.classList.toggle("on", x === b)); });
   $("cancel").onclick = closeSheet;
-  $("doClean").onclick = () => { closeSheet(); saveTools(keep.map(t => ({ ...t })), `Kept ${keep.length.toLocaleString()} items`); };
-}
-function editTool(index) {
-  const t = index === null ? { kind: S.toolsKind || "Drill" } : S.tools[index];
-  if (S.view !== "tools") { S.view = "tools"; }
-  const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value)}" spellcheck="false" ${extra}></div></div>`;
-  openSheet(index === null ? "New Item" : esc(`${t.kind} ${t.size}`),
-    `<div class="group" style="margin-top:12px">
-      <div class="row"><label>Type</label><div class="field" style="gap:8px">${["Drill", "Tap", "Other"].map(k => `<button class="chip ${kindClass(t.kind) === kindClass(k) ? "active" : ""}" data-tk="${k}">${k}</button>`).join("")}</div></div>
-      ${field("tSize", "Size", t.size, 'placeholder="#7, 1/4, .201, 1/4-20, M6x1.0"')}
-      ${field("tDesc", "Description", t.description, 'placeholder="HSS jobber, 135° split point"')}
-      ${field("tMsc", "MSC item #", t.mscNumber, 'placeholder="8 digits from MSC" inputmode="numeric"')}
-      ${field("tBrand", "Brand", t.brand, 'placeholder="Optional"')}
-    </div>`,
-    `${index === null ? "" : `<button class="btn danger" id="delTool">Delete</button>`}<button class="btn" id="viewMsc">${GLOBE_ICON}View on MSC</button>
-     ${index === null ? "" : `<span class="muted" style="align-self:center">${t.timesOrdered ? `Ordered ${t.timesOrdered}×, last ${esc(t.lastOrdered)}` : "Never ordered"}</span>`}<span class="grow"></span>
-     <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveTool">Save</button>`);
-  $("sheet").classList.add("wide");
-  let kind = t.kind || "Drill";
-  document.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { kind = b.dataset.tk; document.querySelectorAll("[data-tk]").forEach(x => x.classList.toggle("active", x === b)); });
-  $("cancel").onclick = closeSheet;
-  $("viewMsc").onclick = () => { const n = $("tMsc").value.trim().replace(/\D/g, ""); if (n.length === 8) { closeSheet(); previewMsc({ kind, size: $("tSize").value.trim(), description: $("tDesc").value.trim(), mscNumber: n, brand: $("tBrand").value.trim(), page: "–" }, ""); return; } const q = [$("tSize").value, $("tDesc").value, kind === "Other" ? "" : kind].join(" ").trim(); closeSheet(); openMsc(q, n || null); };
-  $("saveTool").onclick = () => {
-    const nt = { ...t, kind, size: $("tSize").value.trim(), description: $("tDesc").value.trim(), mscNumber: $("tMsc").value.trim(), brand: $("tBrand").value.trim(),
-                 onOrderList: t.onOrderList || 0, timesOrdered: t.timesOrdered || 0, lastOrdered: t.lastOrdered || "" };
-    if (!nt.size && !nt.description && !nt.mscNumber) { toast("Give it a size, description or MSC #"); return; }
-    const ts = S.tools.slice(); if (index === null) ts.push(nt); else ts[index] = nt;
-    ts.sort((a, b) => (a.kind || "").localeCompare(b.kind || "") || (a.size || "").localeCompare(b.size || "", undefined, { numeric: true }));
-    closeSheet(); if (S.web && S.web.from === "tools") { S.tools = ts; send({ type: "saveTools", tools: ts, toast: "Saved" }); } else saveTools(ts, "Saved");
+  if ($("sDel")) $("sDel").onclick = () => { list.splice(index, 1); closeSheet(); saveSites(list, "Removed " + st.name); };
+  $("sSave").onclick = () => {
+    const url = normalizeUrl($("sUrl").value), name = $("sName").value.trim() || siteHost(url);
+    if (!url) { $("sErr").textContent = "Type a web address, like www.mscdirect.com"; $("sErr").style.color = "var(--red)"; $("sUrl").focus(); return; }
+    const item = { name, url, color, note: $("sNote").value.trim() };
+    if (index === null) list.push(item); else list[index] = item;
+    closeSheet(); saveSites(list, index === null ? "Added " + name : "Saved");
   };
-  if ($("delTool")) $("delTool").onclick = () => { if (!confirmInline($("delTool"))) return; const ts = S.tools.slice(); ts.splice(index, 1); closeSheet(); saveTools(ts); };
-  setTimeout(() => $("tSize").focus(), 30);
+  setTimeout(() => $("sName").focus(), 50);
+}
+function openSite(st) {
+  S.web = { from: "tools", site: st, query: "", startUrl: st.url, go: true, title: "", url: "", canBack: false, canForward: false, loading: true };
+  render();
 }
 
 /* ---------- Davenport Parts ---------- */
@@ -1153,13 +875,6 @@ function openWeb(q) {
   S.web = { from: "parts", query: webQuery(q || ""), go: true, title: "", url: "", canBack: false, canForward: false, loading: true };
   render();
 }
-/* MSC's own site, inside Foreman: a search, or one item's page. */
-const MSC_SEARCH = q => "https://www.mscdirect.com/browse/tn?searchterm=" + encodeURIComponent(q);
-const MSC_ITEM = n => "https://www.mscdirect.com/product/details/" + encodeURIComponent(String(n).replace(/[^0-9A-Za-z-]/g, ""));
-function openMsc(q, itemNumber) {
-  S.web = { from: "tools", msc: true, query: q || "", startUrl: itemNumber ? MSC_ITEM(itemNumber) : MSC_SEARCH(q || "drill bits"), go: true, title: "", url: "", canBack: false, canForward: false, loading: true };
-  render();
-}
 function webRect() {
   const r = $("webHost").getBoundingClientRect(), d = window.devicePixelRatio || 1;
   return { x: r.left * d, y: r.top * d, w: r.width * d, h: r.height * d };
@@ -1172,31 +887,41 @@ function placeWeb() {
 }
 new ResizeObserver(() => { if (S.webShown && $("webHost")) placeWeb(); }).observe(document.body);
 function renderWeb() {
-  head(S.web.msc ? "MSC" : "Web search", "", `<button class="btn icon" id="webBack" title="Back">${BACK_ICON}</button>` +
+  const site = S.web.site;
+  head(site ? site.name : "Web search", "", `<button class="btn icon" id="webBack" title="Back">${BACK_ICON}</button>` +
     `<button class="btn icon" id="webFwd" title="Forward">${FWD_ICON}</button>` +
-    `<div class="search wide">${GLOBE_ICON}<input id="webSearch" placeholder="${S.web.msc ? "Search MSC" : "Search the web"}" value="${esc(S.web.query)}" spellcheck="false"></div>` +
-    `<button class="btn" id="webNew">${PLUS_ICON}${S.web.msc ? "New Item" : "New Part"}</button>` +
-    `<button class="btn primary" id="webDone">Done</button>`);
+    `<button class="btn icon" id="webReload" title="Reload">${RELOAD_ICON}</button>` +
+    (site ? `<button class="btn icon" id="webHome" title="${esc(site.name)} home page">${HOME_ICON}</button>` : "") +
+    `<div class="search wide">${GLOBE_ICON}<input id="webSearch" placeholder="${site ? "Web address, or search Google" : "Search the web"}" value="${esc(site ? "" : S.web.query)}" spellcheck="false"></div>` +
+    (site ? "" : `<button class="btn" id="webNew">${PLUS_ICON}New Part</button>`) +
+    (site ? `<button class="btn primary" id="webDone">${TILES_ICON}All websites</button>` : `<button class="btn primary" id="webDone">Done</button>`));
   $("content").className = "content web";
-  $("content").innerHTML = `<div class="webhint" id="webHint"></div><div id="webHost">${host ? "" : S.web.msc ? demoMscPage() : demoWebPage(S.web.query)}</div>`;
+  $("content").innerHTML = `<div class="webhint" id="webHint"></div><div id="webHost">${host ? "" : site ? demoSitePage(site) : demoWebPage(S.web.query)}</div>`;
   $("webBack").onclick = () => send({ type: "webBack" });
   $("webFwd").onclick = () => send({ type: "webForward" });
+  $("webReload").onclick = () => send({ type: "webReload" });
+  if ($("webHome")) $("webHome").onclick = () => { S.web.startUrl = site.url; S.web.go = true; placeWeb(); };
   $("webSearch").onkeydown = e => {
-    if (e.key !== "Enter" || !e.target.value.trim()) return;
-    S.web.query = e.target.value.trim(); S.web.startUrl = S.web.msc ? MSC_SEARCH(S.web.query) : ""; S.web.go = true; placeWeb();
+    const v = e.target.value.trim(); if (e.key !== "Enter" || !v) return;
+    if (site) {
+      const looksLikeUrl = /^https?:\/\//i.test(v) || (/^[^\s]+\.[a-z]{2,}(\/|$)/i.test(v));
+      S.web.startUrl = looksLikeUrl ? normalizeUrl(v) : "https://www.google.com/search?q=" + encodeURIComponent(v);
+    } else { S.web.query = v; S.web.startUrl = ""; }
+    S.web.go = true; placeWeb(); e.target.blur();
   };
-  $("webNew").onclick = () => S.web.msc ? editTool(null) : editPart(null);
+  if ($("webNew")) $("webNew").onclick = () => editPart(null);
   $("webDone").onclick = () => { S.web = null; render(); };
   updateWebBar();
   requestAnimationFrame(placeWeb);
 }
 function updateWebBar() {
   if (!S.web || !$("webHint")) return;
+  const site = S.web.site;
   $("webBack").disabled = !S.web.canBack; $("webFwd").disabled = !S.web.canForward;
   let where = ""; try { where = S.web.url ? new URL(S.web.url).hostname.replace(/^www\./, "") : ""; } catch { }
   $("webHint").innerHTML = (S.web.loading ? '<div class="spinner"></div>' : "") +
-    esc(S.web.title ? S.web.title + (where ? "  ·  " + where : "") : (S.web.msc ? "Opening MSC…" : "Searching for " + S.web.query + "…"));
-  $("subtitle").textContent = S.web.msc ? "Find the drill or tap on MSC, then press New Item to save its item number" : "Find a part on the web, then press New Part to add it";
+    esc(S.web.title ? S.web.title + (where ? "  ·  " + where : "") : (site ? "Opening " + site.name + "…" : "Searching for " + S.web.query + "…"));
+  $("subtitle").textContent = site ? siteHost(site.url) + " · inside Foreman" : "Find a part on the web, then press New Part to add it";
 }
 
 function renderParts() {
@@ -1987,28 +1712,10 @@ function demoWebPage(q) {
     ${res.map(([t, d]) => `<div style="margin-bottom:22px;max-width:640px"><div style="font-size:12px;color:#4d5156">example.com › davenport › model-b</div>
       <div style="font-size:18px;color:#1a0dab;margin:3px 0">${esc(t)}</div><div style="color:#4d5156;line-height:1.5">${esc(d)}</div></div>`).join("")}</div>`;
 }
-function demoMscPage() {
-  return `<div style="place-self:stretch;background:white;padding:22px 28px;overflow:auto;text-align:left;color:#333;font:14px Arial,sans-serif">
-    <div style="color:#888;font-size:12.5px">Preview: MSC's real website loads here inside Foreman</div></div>`;
-}
-// Preview mode only: the same search as the app's, run here on the sample list.
-function demoCatSearch(m) {
-  S.demoCat = S.demoCat || (window.DEMO_CAT || []).map(r => { const c = { kind: r[0], size: r[1], description: r[2], mscNumber: r[3], brand: r[4], page: r[5], kc: kindClass(r[0]), hay: (r[1] + " " + r[2] + " " + r[3] + " " + r[4]).toLowerCase() }; c.f = catFacets(c); return c; });
-  const words = (m.q || "").replace(/(\d)\s*\/\s*(\d)/g, "$1/$2").split(/\s+/).filter(Boolean), want = m.kind ? kindClass(m.kind) : "";
-  const active = Object.entries(m.filters || {}).map(([k, v]) => [k, new Set(v)]);
-  const counts = {}; CAT_FACETS.forEach(fc => counts[fc.key] = new Map());
-  const hits = [];
-  for (const c of S.demoCat) {
-    if (want && c.kc !== want) continue;
-    if (!words.every(w => c.hay.includes(w))) continue;
-    const fails = active.filter(([k, set]) => !set.has(c.f[k]));
-    if (!fails.length) { hits.push(c); CAT_FACETS.forEach(fc => { const v = c.f[fc.key]; if (v) counts[fc.key].set(v, (counts[fc.key].get(v) || 0) + 1); }); }
-    else if (fails.length === 1) { const k = fails[0][0], v = c.f[k]; if (v) counts[k].set(v, (counts[k].get(v) || 0) + 1); }
-  }
-  const bare = words.map(w => w.replace(/^#/, "")), exact = c => bare.includes(c.size.toLowerCase().replace(/^#/, ""));
-  const ranked = bare.length ? hits.filter(exact).concat(hits.filter(c => !exact(c))) : hits;
-  const out = {}; Object.entries(counts).forEach(([k, mp]) => out[k] = [...mp.entries()]);
-  return { type: "catResults", key: m.key, total: hits.length, rows: ranked.slice(0, m.limit).map(({ kind, size, description, mscNumber, brand, page }) => ({ kind, size, description, mscNumber, brand, page })), counts: out };
+function demoSitePage(site) {
+  const [, c1, c2] = siteColor(site.color);
+  return `<div style="place-self:stretch;display:grid;place-items:center;background:linear-gradient(135deg,${c1},${c2});color:white;font:600 28px Inter,system-ui,sans-serif;text-align:center">
+    <div>${esc(site.name)}<div style="font-size:14px;font-weight:500;opacity:.8;margin-top:8px">Preview: ${esc(siteHost(site.url))} loads here inside Foreman</div></div></div>`;
 }
 function demoHost(m) {
   if (m.type === "ready") {
@@ -2019,16 +1726,6 @@ function demoHost(m) {
     const headerLooks = [null, null, {"f": "#FFF34F"}, {"f": "#FFF34F"}, null, null, null, null, null, null, null];
     const colorKey = [{"text": "COLD JOB (3RD PRIORITY)", "fill": "#5B9BD5"}, {"text": "WARM JOB (2ND PRIORITY)", "fill": "#F4A04A"}, {"text": "FINISHING SOON", "fill": "#6BBF6B"}, {"text": "HOT JOB! (1ST PRIORITY)", "fill": "#F0605D"}];
     receive({ type: "state", settings: { scheduleFolder: "\\\\SHOPSERVER\\Shared\\Schedule", scheduleFileName: "Shop Schedule.xlsx", scheduleSheet: "", jobFolder: "\\\\SHOPSERVER\\Shared\\Jobs", headerRow: 2, jobColumn: "", partColumn: "", autoRefreshMinutes: 5, dataFolder: "" }, version: "1.0 beta 1", hasUpdateToken: !!(window.DEMO_TOKEN),
-      tools: [
-        { kind: "Drill", size: "#7", description: "HSS jobber, 135° split point, bright", mscNumber: "01250326", brand: "Precision Twist", price: "3.12", inStock: "4", reorderAt: "6", onOrderList: 0, timesOrdered: 11, lastOrdered: "12/02/2026" },
-        { kind: "Drill", size: "#29", description: "Cobalt screw machine length", mscNumber: "06301389", brand: "Cleveland", price: "4.85", inStock: "12", reorderAt: "6", onOrderList: 0, timesOrdered: 7, lastOrdered: "11/18/2026" },
-        { kind: "Drill", size: "1/4", description: "Cobalt screw machine length, 135°", mscNumber: "08870472", brand: "Precision Twist", price: "6.40", inStock: "2", reorderAt: "5", onOrderList: 10, timesOrdered: 9, lastOrdered: "12/09/2026" },
-        { kind: "Drill", size: ".201", description: "HSS jobber, tap drill for 1/4-20", mscNumber: "01264541", brand: "Precision Twist", price: "3.95", inStock: "8", reorderAt: "6", onOrderList: 0, timesOrdered: 4, lastOrdered: "10/30/2026" },
-        { kind: "Tap", size: "1/4-20", description: "Spiral point plug, H3, bright", mscNumber: "71501631", brand: "OSG", price: "18.62", inStock: "3", reorderAt: "4", onOrderList: 6, timesOrdered: 13, lastOrdered: "12/11/2026" },
-        { kind: "Tap", size: "10-32", description: "Spiral flute bottoming, H2", mscNumber: "03013474", brand: "Hertel", price: "12.10", inStock: "9", reorderAt: "4", onOrderList: 0, timesOrdered: 6, lastOrdered: "11/04/2026" },
-        { kind: "Tap", size: "M6x1.0", description: "Thread forming plug, D5, TiN", mscNumber: "88091451", brand: "Balax", price: "21.75", inStock: "2", reorderAt: "3", onOrderList: 0, timesOrdered: 3, lastOrdered: "09/22/2026" },
-        { kind: "Tap", size: "8-32", description: "Spiral point plug, H2", mscNumber: "71501524", brand: "OSG", price: "15.90", inStock: "6", reorderAt: "4", onOrderList: 0, timesOrdered: 2, lastOrdered: "08/15/2026" },
-      ],
       parts: [
         { partNumber: "B-1001", description: "Spindle bearing, front", inStock: "2", price: "184.00", picture: demoPic("bearing"), timesOrdered: 3, lastOrdered: "11/02/2026" },
         { partNumber: "B-1047", description: "Collet closing finger", inStock: "10", price: "38.50", picture: demoPic("finger"), timesOrdered: 14, lastOrdered: "12/09/2026" },
@@ -2054,11 +1751,9 @@ function demoHost(m) {
     const v = new URLSearchParams(location.search).get("view"); if (v) { S.view = v; S.lookupQuery = S.partsQuery = new URLSearchParams(location.search).get("q") || ""; render(); const ed = new URLSearchParams(location.search).get("edit"); if (ed !== null) editPart(+ed); const wq = new URLSearchParams(location.search).get("web"); if (wq) { openWeb(wq); S.web.loading = false; S.web.title = wq + " - Search"; S.web.url = "https://www.google.com/search"; S.web.canBack = true; updateWebBar(); } const dav = new URLSearchParams(location.search).get("dav"); if (dav) { S.demoDav = dav; S.parts.push({ partNumber: "2102", description: "Oversize work spindle", inStock: "1", price: "177.28", picture: "", timesOrdered: 0, lastOrdered: "" }); editPart(S.parts.length - 1); } }
   } else if (m.type === "saveParts") { S.parts = m.parts; render(); toast("Saved"); }
   else if (m.type === "saveNavOrder" || m.type === "saveTheme") { }
-  else if (m.type === "saveTools") { S.tools = m.tools; if (m.toast) toast(m.toast); }
-  else if (m.type === "mscPreview") setTimeout(() => receive(Object.assign({ type: "mscPreview", item: m.item }, window.DEMO_PREVIEW || { ok: false, reason: "Preview only works in the Windows app." })), 600);
+  else if (m.type === "saveSites") { }
   else if (m.type === "viewFile") setTimeout(() => receive({ type: "viewerOpen", url: "https://foreman-files.example/f/demo/" + encodeURIComponent(m.name), kind: /\.pdf$/i.test(m.name) ? "pdf" : /\.(jpe?g|png|gif|bmp|webp)$/i.test(m.name) ? "image" : "", name: m.name, where: m.where, path: m.path }), 50);
   else if (m.type === "pageLog") console.log(m.level, m.text);
-  else if (m.type === "catSearch") setTimeout(() => receive(demoCatSearch(m)), 30);
   else if (m.type === "copyText") toast(m.toast);
   else if (m.type === "checkUpdate") { receive({ type: "updateStatus", state: "checking", message: "Checking GitHub…" }); setTimeout(() => receive(window.DEMO_UPDATE || { type: "updateStatus", state: "current", message: "You have the latest version.", checkedAt: "8:02 AM" }), 700); }
   else if (m.type === "saveSchedule") setTimeout(() => receive({ type: "scheduleSaved", cells: m.edits.length, rows: m.newRows.length }), 500);

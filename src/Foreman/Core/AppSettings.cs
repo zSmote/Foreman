@@ -53,12 +53,16 @@ public sealed class AppSettings
     /// <summary>Fingerprint of the Davenport catalog last loaded into the parts list, so it's only loaded again when it changes.</summary>
     public string DavenportCatalogHash { get; set; } = "";
 
+    /// <summary>The website tiles on Tooling. Null until someone changes them, so the page shows the starting set.</summary>
+    public List<WebSite>? Sites { get; set; }
+
     /// <summary>Copies the values that only Foreman itself sets (not the Configuration form) from another settings object.</summary>
     public void KeepInternal(AppSettings from)
     {
         ScheduleZoom = from.ScheduleZoom;
         AutoUpdate = from.AutoUpdate;
         DavenportCatalogHash = from.DavenportCatalogHash;
+        Sites = from.Sites;
     }
 
     public string ScheduleFilePath =>
@@ -68,6 +72,15 @@ public sealed class AppSettings
 
     public string EffectiveDataFolder =>
         string.IsNullOrWhiteSpace(DataFolder) ? SettingsStore.DefaultFolder : DataFolder.Trim();
+}
+
+/// <summary>One tile on the Tooling page.</summary>
+public sealed class WebSite
+{
+    public string Name { get; set; } = "";
+    public string Url { get; set; } = "";
+    public string Color { get; set; } = "";
+    public string Note { get; set; } = "";
 }
 
 public static class SettingsStore

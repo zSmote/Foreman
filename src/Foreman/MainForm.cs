@@ -19,15 +19,11 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _autoRefresh = new();
     private readonly DavenportPictures _davenport = new();
     private BrowserFetcher? _browserFetcher;
-    private ProductPreview? _preview;
     private readonly FileServer _files = new();
-    // Loaded in the background as Foreman starts; searches wait for it only if they come in the first moment.
-    private readonly Task<MscCatalog> _catalog = Task.Run(MscCatalog.LoadEmbedded);
     private WebSearchPanel? _webSearch;
 
     private AppSettings _settings = SettingsStore.Load();
     private List<Part> _parts = new();
-    private List<Tool> _tools = new();
     private ScheduleData? _schedule;
     private string? _scheduleError;
     private bool _loadingSchedule;
@@ -83,7 +79,6 @@ public sealed class MainForm : Form
             var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
             await _web.EnsureCoreWebView2Async(env);
             _browserFetcher = new BrowserFetcher(this, env);
-            _preview = new ProductPreview(this, env);
             _webSearch = new WebSearchPanel(this, env, Post);
             Log.Info($"Foreman {AppVersion.Current} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString}");
         }
@@ -123,7 +118,7 @@ public sealed class MainForm : Form
         using var reader = new StreamReader(stream);
         core.NavigateToString(await reader.ReadToEndAsync());
 
-        Status("Loading your parts and tooling…");
+        Status("Loading your parts…");
         MapDataFolder();
         LoadParts();
         await LoadDavenportCatalogAsync();
@@ -153,11 +148,9 @@ public sealed class MainForm : Form
                 await ReloadScheduleAsync();
                 break;
 
-            case "saveTools":
-                _tools = m["tools"].Deserialize<List<Tool>>(Web) ?? new();
-                new ToolsStore(_settings.EffectiveDataFolder).Save(_tools);
-                PostState();
-                if ((string?)m["toast"] is { Length: > 0 } toolToast) Post(new { type = "toast", text = toolToast });
+            case "saveSites":
+                _settings.Sites = m["sites"].Deserialize<List<WebSite>>(Web) ?? new();
+                SettingsStore.Save(_settings);
                 break;
 
             case "copyText":
@@ -283,156 +276,6 @@ public sealed class MainForm : Form
                 if ((string?)m["level"] == "error") Log.Error(pageText); else Log.Warn(pageText);
                 break;
 
-            case "catSearch":
-            {
-                // One search of the MSC list. It runs off the window's thread, so the window never waits on it.
-                var catalog = await _catalog;
-                var filters = new Dictionary<string, HashSet<string>>();
-                if (m["filters"] is JsonObject fo)
-                    foreach (var (k, v) in fo)
-                        if (v is JsonArray arr) filters[k] = arr.Select(x => (string?)x ?? "").ToHashSet();
-                var q = (string?)m["q"] ?? "";
-                var kind = (string?)m["kind"] ?? "";
-                var limit = (int?)m["limit"] ?? 25;
-                try
-                {
-                    var result = await Task.Run(() => catalog.Search(q, kind, filters, limit));
-                    Post(new { type = "catResults", key = (string?)m["key"], total = result.Total, rows = result.Rows, counts = result.Counts });
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"MSC catalog: search for \"{q}\" failed", ex);
-                    Post(new { type = "catResults", key = (string?)m["key"], total = 0, rows = Array.Empty<object>(), counts = new Dictionary<string, object>() });
-                }
-                break;
-            }
-
-            case "importTools":
-                // (A catalog-sized import still works; Tooling offers to trim it, and only draws 200 rows at a time.)
-            {
-                using var dlg = new OpenFileDialog { Title = "Choose a list of drill bits and taps", Filter = "CSV lists|*.csv;*.txt|All files|*.*" };
-                if (dlg.ShowDialog(this) != DialogResult.OK) break;
-                try
-                {
-                    using var reader = new StreamReader(dlg.FileName);
-                    var result = ToolsImport.Merge(_tools, reader);
-                    new ToolsStore(_settings.EffectiveDataFolder).Save(_tools);
-                    Log.Info($"Tooling: imported {Path.GetFileName(dlg.FileName)}: {result.Added} added, {result.Updated} filled in, {result.Skipped} skipped");
-                    PostState();
-                    Post(new { type = "toast", text = $"Imported {result.Added:N0} new item(s), filled in {result.Updated:N0}." });
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"Tooling: import of {dlg.FileName} failed", ex);
-                    Post(new { type = "toast", text = "Couldn't import that file: " + ex.Message });
-                }
-                break;
-            }
-
-            case "importCsv":
-            {
-                using var dlg = new OpenFileDialog
-                {
-                    Title = "Choose a parts list",
-                    Filter = "Parts lists and catalog packs|*.csv;*.txt;*.zip|All files|*.*",
-                };
-                if (dlg.ShowDialog(this) != DialogResult.OK) break;
-                if (Path.GetExtension(dlg.FileName).Equals(".zip", StringComparison.OrdinalIgnoreCase))
-                {
-                    Post(new { type = "toast", text = "Importing the catalog pack. This can take a minute…" });
-                    await ImportPackAsync(dlg.FileName);
-                }
-                else
-                {
-                    using var reader = new StreamReader(dlg.FileName);
-                    ImportParts(reader, Path.GetFileName(dlg.FileName));
-                }
-                break;
-            }
-
-            case "getLog":
-                Post(new { type = "log", lines = Log.Tail(), path = Log.FilePath });
-                break;
-
-            case "clearLog":
-                Log.Clear();
-                Log.Info("Log cleared");
-                Post(new { type = "log", lines = Log.Tail(), path = Log.FilePath });
-                break;
-
-            case "openLogFile":
-                if (File.Exists(Log.FilePath))
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Log.FilePath) { UseShellExecute = true });
-                break;
-
-            case "copyLog":
-                Clipboard.SetText(string.Join(Environment.NewLine, Log.Tail(300).AsEnumerable().Reverse()) is { Length: > 0 } text ? text : "(log is empty)");
-                Post(new { type = "toast", text = "Copied the log. Paste it in a message to send it." });
-                break;
-
-            case "saveTheme":
-                _settings.Theme = (string?)m["theme"] == "blue" ? "blue" : "";
-                SettingsStore.Save(_settings);
-                break;
-
-            case "saveScheduleZoom":
-                _settings.ScheduleZoom = Math.Clamp((double?)m["zoom"] ?? 1, 0, 2);
-                SettingsStore.Save(_settings);
-                break;
-
-            case "checkUpdate":
-                await CheckForUpdateAsync(quiet: false);
-                break;
-
-            case "installUpdate":
-                await InstallUpdateAsync();
-                break;
-
-            case "saveUpdateToken":
-                Updater.SaveToken((string?)m["token"] ?? "");
-                PostState();
-                await CheckForUpdateAsync(quiet: false);
-                break;
-
-            case "saveAutoUpdate":
-                _settings.AutoUpdate = (bool?)m["on"] ?? true;
-                SettingsStore.Save(_settings);
-                if (_settings.AutoUpdate) _updateTimer.Start(); else _updateTimer.Stop();
-                break;
-
-            case "openUrl":
-                // Only GitHub pages for Foreman (release notes, the token page) open in the browser.
-                if ((string?)m["url"] is { } openUrl && openUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(openUrl) { UseShellExecute = true });
-                break;
-
-            case "saveGlass":
-                _settings.Glass = (bool?)m["glass"] ?? true;
-                SettingsStore.Save(_settings);
-                break;
-
-            case "saveNavOrder":
-                _settings.NavOrder = m["order"].Deserialize<List<string>>(Web) ?? new();
-                SettingsStore.Save(_settings);
-                break;
-
-            case "webShow":
-            {
-                var webQuery = ((string?)m["query"] ?? "").Trim();
-                var url = webQuery.Length > 0 ? WebSearchPanel.SearchUrl(webQuery) : (string?)m["url"];
-                if (_webSearch is not null) await _webSearch.ShowAsync(url, ReadRect(m["rect"]));
-                break;
-            }
-            case "mscPreview":
-            {
-                var item = ((string?)m["item"] ?? "").Trim();
-                if (item.Length == 0 || _preview is null) break;
-                var result = await _preview.LoadAsync(item);
-                result["type"] = "mscPreview";
-                result["item"] = item;
-                Post(result);
-                break;
-            }
             case "webBounds": _webSearch?.SetBounds(ReadRect(m["rect"])); break;
             case "webHide": _webSearch?.Hide(); break;
             case "webBack": _webSearch?.Back(); break;
@@ -523,7 +366,6 @@ public sealed class MainForm : Form
 
     private void LoadParts()
     {
-        _tools = new ToolsStore(_settings.EffectiveDataFolder).Load();
         try { _parts = new PartsStore(_settings.EffectiveDataFolder).Load(); }
         catch (Exception ex) { _parts = new(); Post(new { type = "toast", text = "Couldn't read parts: " + ex.Message }); }
         PostState();
@@ -686,7 +528,6 @@ public sealed class MainForm : Form
             firstRun,
             settings = _settings,
             parts = _parts,
-            tools = _tools,
             schedule,
             scheduleError = _scheduleError,
             defaultDataFolder = SettingsStore.DefaultFolder,
