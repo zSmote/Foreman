@@ -12,12 +12,8 @@ public sealed class Supply
     /// <summary>The product page, so it can be opened straight from the list.</summary>
     public string Url { get; set; } = "";
     public string Category { get; set; } = "";
-    /// <summary>How it's usually ordered, e.g. "2 boxes" or "Case of 12".</summary>
-    public string OrderQty { get; set; } = "";
     public string Price { get; set; } = "";
     public string Notes { get; set; } = "";
-    public int TimesOrdered { get; set; }
-    public string LastOrdered { get; set; } = "";
 }
 
 /// <summary>Keeps the shop supplies list in supplies.json inside Foreman's data folder, next to the parts list.</summary>

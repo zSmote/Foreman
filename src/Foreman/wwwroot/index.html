@@ -1057,10 +1057,9 @@ const HOME_CARDS = {
   },
   supplies() {
     const list = S.supplies || [];
-    const recent = list.map((it, i) => ({ it, i })).filter(({ it }) => it.lastOrdered).sort((a, b) => new Date(b.it.lastOrdered) - new Date(a.it.lastOrdered)).slice(0, 4);
-    return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>item${list.length === 1 ? "" : "s"} the shop orders</div>` + (recent.length
-      ? `<div class="home-list">${recent.map(({ it }) => `<div class="home-line"><span class="t">${esc(it.name)}</span><span class="d">${esc(it.partNumber)}${supplyWebsite(it) ? " · " + esc(supplyWebsite(it)) : ""}</span><span class="r">${esc(it.lastOrdered)}</span></div>`).join("")}</div>`
-      : `<div class="home-empty">${list.length ? "Log an order on an item and it shows up here." : "Add the things the shop orders, with their part numbers."}</div>`);
+    return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>item${list.length === 1 ? "" : "s"} the shop orders</div>` + (list.length
+      ? `<div class="home-list">${list.slice(0, 4).map(it => `<div class="home-line"><span class="t">${esc(it.name)}</span><span class="d">${esc(it.partNumber)}</span>${supplyChip(it)}</div>`).join("")}</div>`
+      : `<div class="home-empty">Add the things the shop orders, with their part numbers.</div>`);
   },
   vacation() {
     const v = S.vacation;
@@ -1783,10 +1782,9 @@ function renderSuppliesTable() {
   const cats = Object.keys(groups).sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
   $("content").innerHTML = (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
     (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span></h3>
-      <table class="parts sup"><thead><tr><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:130px">Order</th><th style="width:90px">Price</th><th style="width:130px">Last ordered</th><th style="width:96px"></th></tr></thead><tbody>
+      <table class="parts sup"><thead><tr><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
       ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
-        <td><span class="sup-pn">${esc(it.partNumber)}</span></td><td>${supplyChip(it)}</td><td>${esc(it.orderQty)}</td><td>${it.price ? money(it.price) : ""}</td>
-        <td class="muted">${it.lastOrdered ? esc(it.lastOrdered) + (it.timesOrdered > 1 ? ` · ${it.timesOrdered}×` : "") : ""}</td>
+        <td><span class="sup-pn">${esc(it.partNumber)}</span></td><td>${supplyChip(it)}</td><td>${it.price ? money(it.price) : ""}</td>
         <td class="sup-acts">${it.partNumber ? `<button class="btn icon" data-copy="${i}" title="Copy part number">${COPY_ICON}</button>` : ""}${it.url ? `<button class="btn icon" data-open="${i}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`).join("")
       : `<div class="empty"><b>Nothing matches “${esc(q || site)}”</b>Try another word, or add it with New item.</div>`);
   $("content").querySelectorAll("[data-supsite]").forEach(b => b.onclick = () => { S.supSite = b.dataset.supsite; renderSuppliesTable(); });
@@ -1817,11 +1815,10 @@ function editSupply(index) {
       <div class="row"><label>Website</label><div class="field"><select id="sSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
       ${field("sUrl", "Product link", it.url, 'placeholder="Paste the product page address (optional)"')}
       ${field("sCat", "Category", it.category, 'list="supCats" placeholder="e.g. Cleaning, Safety, Coolant, Inserts"')}<datalist id="supCats">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</datalist>
-      ${field("sQty", "Usually order", it.orderQty, 'placeholder="e.g. 2 boxes, Case of 12"')}
       ${field("sPrice", "Price", it.price, 'placeholder="$0.00"')}
       ${field("sNotes", "Notes", it.notes, 'placeholder="Size, color, who to ask…"')}
-    </div>${it.timesOrdered ? `<div class="hint">Ordered ${it.timesOrdered}×, last on ${esc(it.lastOrdered)}.</div>` : ""}`,
-    `${index === null ? "" : `<button class="btn danger" id="delSupply">Delete</button><button class="btn" id="logSupply" title="Marks it ordered today">${PLUS_ICON}Log an order</button>`}<span class="grow"></span>
+    </div>`,
+    `${index === null ? "" : `<button class="btn danger" id="delSupply">Delete</button>`}<span class="grow"></span>
      <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveSupply">Save</button>`);
   $("sheet").classList.add("wide");
   // Pasting a product link picks the website when it's one of the Tooling sites.
@@ -1829,14 +1826,10 @@ function editSupply(index) {
   $("cancel").onclick = closeSheet;
   $("saveSupply").onclick = () => {
     const n = { ...it, name: $("sName").value.trim(), partNumber: $("sPn").value.trim(), website: $("sSite").value, url: $("sUrl").value.trim(), category: $("sCat").value.trim(),
-      orderQty: $("sQty").value.trim(), price: $("sPrice").value.trim(), notes: $("sNotes").value.trim(), timesOrdered: it.timesOrdered || 0, lastOrdered: it.lastOrdered || "" };
+      price: $("sPrice").value.trim(), notes: $("sNotes").value.trim() };
     if (!n.name) { toast("Type what the item is"); $("sName").focus(); return; }
     const list = all.slice(); if (index === null) list.push(n); else list[index] = n;
     saveSupplies(list, "Saved"); closeSheet();
-  };
-  if ($("logSupply")) $("logSupply").onclick = () => {
-    const list = all.slice(); list[index] = { ...it, timesOrdered: (it.timesOrdered || 0) + 1, lastOrdered: today() };
-    saveSupplies(list, `Logged an order for ${it.name}`); closeSheet();
   };
   if ($("delSupply")) $("delSupply").onclick = () => {
     if (!confirmInline($("delSupply"))) return;
@@ -3023,12 +3016,12 @@ function demoHost(m) {
       schedule: { columns: cols, rows, looks, headerLooks, colorKey, footer, sheetNames: ["Schedule"], sheetName: "Schedule", fileName: "Shop Schedule.xlsx",
                   fileLastWrite: "06/24/2026 2:04 PM", loadedAt: "2:11 PM", jobColumn: "RUNNING", partColumn: null, editable: true, rowNumbers: rows.map((_, i) => i + 3) },
       scheduleError: null, vacation: demoVacation(), supplies: [
-        { name: "Shop rags (white, 25 lb box)", partNumber: "04812346", website: "MSC Direct", url: "https://www.mscdirect.com/", category: "Cleaning", orderQty: "2 boxes", price: "64.95", notes: "", timesOrdered: 6, lastOrdered: "12/02/2026" },
-        { name: "Nitrile gloves, large", partNumber: "71564537", website: "MSC Direct", url: "https://www.mscdirect.com/", category: "Safety", orderQty: "Case of 10 boxes", price: "118.40", notes: "Black, 6 mil", timesOrdered: 9, lastOrdered: "12/10/2026" },
-        { name: "Safety glasses, clear", partNumber: "00341917", website: "MSC Direct", url: "", category: "Safety", orderQty: "Box of 12", price: "36.00", notes: "", timesOrdered: 2, lastOrdered: "10/14/2026" },
-        { name: "Cutting oil, 5 gal", partNumber: "CO-5G", website: "ISMS", url: "", category: "Coolant and oil", orderQty: "4 pails", price: "", notes: "Ask for the screw machine blend", timesOrdered: 3, lastOrdered: "11/21/2026" },
-        { name: "Brake cleaner", partNumber: "05543210", website: "MSC Direct", url: "", category: "Cleaning", orderQty: "Case of 12", price: "58.80", notes: "", timesOrdered: 0, lastOrdered: "" },
-        { name: "Oil dry absorbent, 40 lb", partNumber: "8841-40", website: "", url: "", category: "Cleaning", orderQty: "5 bags", price: "14.50", notes: "From the hardware store", timesOrdered: 1, lastOrdered: "09/30/2026" }], links: [{ name: "Shop schedule", ok: true }, { name: "Vacation calendar", ok: true }, { name: "Job prints and layouts", ok: true },
+        { name: "Shop rags (white, 25 lb box)", partNumber: "04812346", website: "MSC Direct", url: "https://www.mscdirect.com/", category: "Cleaning", price: "64.95", notes: "" },
+        { name: "Nitrile gloves, large", partNumber: "71564537", website: "MSC Direct", url: "https://www.mscdirect.com/", category: "Safety", price: "118.40", notes: "Black, 6 mil" },
+        { name: "Safety glasses, clear", partNumber: "00341917", website: "MSC Direct", url: "", category: "Safety", price: "36.00", notes: "" },
+        { name: "Cutting oil, 5 gal", partNumber: "CO-5G", website: "ISMS", url: "", category: "Coolant and oil", price: "", notes: "Ask for the screw machine blend" },
+        { name: "Brake cleaner", partNumber: "05543210", website: "MSC Direct", url: "", category: "Cleaning", price: "58.80", notes: "" },
+        { name: "Oil dry absorbent, 40 lb", partNumber: "8841-40", website: "", url: "", category: "Cleaning", price: "14.50", notes: "From the hardware store" }], links: [{ name: "Shop schedule", ok: true }, { name: "Vacation calendar", ok: true }, { name: "Job prints and layouts", ok: true },
         { name: "Blank layout", ok: !new URLSearchParams(location.search).get("links"), problem: "not set" }, ...(new URLSearchParams(location.search).get("links") === "2" ? [{ name: "Foreman's own lists", ok: false, problem: "folder not found" }] : [])] });
     S.settings.vacationFile = "\\\\SHOPSERVER\\Shared\\Office\\Vacation Calendar.xlsx";
     S.activity = [
