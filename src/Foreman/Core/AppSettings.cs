@@ -26,6 +26,9 @@ public sealed class AppSettings
     /// <summary>Reload the schedule every N minutes. 0 turns this off.</summary>
     public int AutoRefreshMinutes { get; set; } = 5;
 
+    /// <summary>The shop's vacation calendar workbook (one sheet per month), e.g. \\server\share\2026 VACATION CALENDAR.xlsx. Blank hides the calendar.</summary>
+    public string VacationFile { get; set; } = "";
+
     /// <summary>Folder Job Prints and Layouts searches for files and folders named with the job number.</summary>
     public string JobFolder { get; set; } = "";
 
@@ -62,6 +65,9 @@ public sealed class AppSettings
     /// <summary>New names for the categories, by key (parts, schedule, lookup, tools). Missing keys keep their usual names.</summary>
     public Dictionary<string, string> NavLabels { get; set; } = new();
 
+    /// <summary>Columns hidden in the Charts tables, by table ("tap:Inch threads") and column number.</summary>
+    public Dictionary<string, List<int>> ChartHidden { get; set; } = new();
+
     /// <summary>What Home shows.</summary>
     public HomeOptions Home { get; set; } = new();
 
@@ -74,6 +80,7 @@ public sealed class AppSettings
         Sites = from.Sites;
         NavLabels = from.NavLabels;
         Home = from.Home;
+        ChartHidden = from.ChartHidden;
         LayoutTemplate = from.LayoutTemplate;
     }
 
