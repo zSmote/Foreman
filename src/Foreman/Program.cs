@@ -8,7 +8,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         // One Foreman at a time: a second double-click brings the open one to the front instead of starting another.
-        using var single = new Mutex(true, @"Local\" + AppChannel.Name.Replace(' ', '-') + "-" + Environment.UserName, out var first);
+        using var single = new Mutex(true, @"Local\Foreman-" + Environment.UserName, out var first);
         if (!first)
         {
             // Right after an update the old copy is still closing, so wait for it; otherwise just switch to it.
@@ -49,7 +49,7 @@ internal static class Program
     private static void ShowError(Exception? ex)
     {
         Log.Error("Unexpected error", ex);
-        MessageBox.Show(ex?.Message ?? "Unknown error", AppChannel.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        MessageBox.Show(ex?.Message ?? "Unknown error", "Foreman", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 
     /// <summary>Shows the boot screen until the main window has its first screen ready, then swaps them.</summary>

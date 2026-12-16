@@ -60,20 +60,8 @@ Foreman starts and every 4 hours. **Install and restart** downloads the new `For
 The repository is public, so no sign-in is needed. (If it's ever made private again, the Updates tab offers a place
 for a read-only GitHub token, stored encrypted for your Windows account and only sent to api.github.com.)
 
-New versions are published with the Release workflow (Actions > Release > Run workflow), or by pushing a tag
-like `v1.0.1`. Type a version such as `1.0` or `1.0.1` and pick a kind:
-
-- **release**: the everyday Foreman. The workflow attaches Foreman.zip, and shop PCs update to it. A version with a
-  dash, like `1.0.1-beta.1`, is published as a beta (a GitHub pre-release). A PC on a finished version never takes a beta.
-- **test**: **Foreman Test**, for trying the next version (say `1.1`) without touching the shop. Run it from the
-  `v1.1` branch. The workflow numbers it (`v1.1.0-test.1`, `.2`, ...) and attaches `Foreman-Test.exe` as a pre-release.
-
-Foreman Test is a separate program. It keeps its settings, parts and pictures in `%AppData%\Foreman Test`, can run
-next to the everyday Foreman, shows "Foreman Test" in its title bar, and only updates to newer test builds. The
-everyday Foreman never installs a test build. To try it, put `Foreman-Test.exe` in its own folder (not next to
-Foreman.exe) and run it.
-
-Release notes go in `release-notes/<tag>.md`.
+New versions are published by pushing a tag like `v1.0.0-beta.2`: the Release workflow builds Foreman.zip and
+attaches it to a GitHub release. Release notes go in `release-notes/<tag>.md`.
 
 ## Shortcuts
 

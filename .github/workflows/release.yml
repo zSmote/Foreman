@@ -1,13 +1,5 @@
-# Builds Foreman and publishes it as a GitHub release.
-#
-# Two kinds of release:
-#   release  The everyday Foreman. Attaches Foreman.zip. Shop PCs update to these.
-#            "1" or "v1" means 1.0.0. A version with a dash (1.0.0-beta.8) is a beta, published as a pre-release.
-#   test     The separate Foreman Test program. Attaches Foreman-Test.exe and is always a pre-release.
-#            "1.1" becomes the next test number, like v1.1.0-test.3. Only Foreman Test updates to these;
-#            the everyday Foreman never installs them.
-#
-# Run it from the Actions tab (Run workflow), or push a tag like v1.0.1 or v1.1.0-test.1.
+# Builds Foreman and publishes it as a GitHub release when a version tag (like v1.0.0-beta.1) is pushed.
+# Foreman's updater looks for the Foreman.zip attached to these releases.
 name: Release
 
 on:
@@ -15,14 +7,9 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      version:
-        description: "Version, e.g. 1.0, 1.0.1 or 1.1"
+      tag:
+        description: "Version tag to release, e.g. v1.0.0-beta.1"
         required: true
-      kind:
-        description: "release = everyday Foreman for the shop. test = Foreman Test, for trying the next version."
-        type: choice
-        options: [release, test]
-        default: release
 
 permissions:
   contents: write
@@ -32,8 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -41,51 +26,26 @@ jobs:
 
       - name: Work out the version
         id: v
-        env:
-          RAW: ${{ github.event.inputs.version || github.ref_name }}
-          KIND: ${{ github.event.inputs.kind }}
         run: |
+          RAW="${{ github.event.inputs.tag || github.ref_name }}"
           VERSION="$(echo "$RAW" | tr -d '[:space:]' | sed -E 's/^[vV]//')"
-          if [ -z "$KIND" ]; then case "$VERSION" in *-test*) KIND=test;; *) KIND=release;; esac; fi
-          # "1" -> 1.0.0, "1.1" -> 1.1.0
-          CORE="${VERSION%%-*}"; SUFFIX=""; [ "$CORE" != "$VERSION" ] && SUFFIX="-${VERSION#*-}"
-          if echo "$CORE" | grep -Eq '^[0-9]+$'; then CORE="$CORE.0.0"; elif echo "$CORE" | grep -Eq '^[0-9]+\.[0-9]+$'; then CORE="$CORE.0"; fi
-          VERSION="$CORE$SUFFIX"
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
-            echo "::error::\"$RAW\" isn't a version. Use something like 1.0, 1.0.1 or 1.1."
-            exit 1
-          fi
-          if [ "$KIND" = test ] && [ -z "$SUFFIX" ]; then
-            # Next test number for this version: v1.1.0-test.1, then .2, ...
-            LAST="$(git tag -l "v$CORE-test.*" | sed -E 's/.*-test\.//' | grep -E '^[0-9]+$' | sort -n | tail -1)"
-            VERSION="$CORE-test.$(( ${LAST:-0} + 1 ))"
-          fi
-          if [ "$KIND" = release ] && echo "$VERSION" | grep -q -- '-test'; then
-            echo "::error::$VERSION is a test version. Pick \"test\" as the kind."
+            echo "::error::\"$RAW\" isn't a version. Use something like v1.0.0-beta.1 or v1.0.0."
             exit 1
           fi
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "kind=$KIND" >> "$GITHUB_OUTPUT"
-          echo "Releasing Foreman $VERSION ($KIND) as tag v$VERSION from ${GITHUB_REF_NAME}"
+          echo "Releasing Foreman $VERSION as tag v$VERSION"
 
       - name: Build Foreman.exe
-        run: dotnet publish src/Foreman -c Release -r win-x64 -o out -p:Version=${{ steps.v.outputs.version }} -p:ForemanChannel=${{ steps.v.outputs.kind == 'test' && 'test' || 'stable' }}
+        run: dotnet publish src/Foreman -c Release -r win-x64 -o out -p:Version=${{ steps.v.outputs.version }}
 
       - name: Make Foreman.zip
-        if: steps.v.outputs.kind == 'release'
         run: |
           mkdir -p stage/Data
           cp out/Foreman.exe README.md stage/
           cp src/Foreman/Data/davenport-catalog.csv stage/Data/
           (cd stage && zip -qr9 ../Foreman.zip .)
-          echo "ASSET=Foreman.zip" >> "$GITHUB_ENV"
-
-      - name: Make Foreman-Test.exe
-        if: steps.v.outputs.kind == 'test'
-        run: |
-          cp out/Foreman.exe Foreman-Test.exe
-          echo "ASSET=Foreman-Test.exe" >> "$GITHUB_ENV"
 
       - name: Publish the release
         env:
@@ -93,17 +53,9 @@ jobs:
         run: |
           TAG="${{ steps.v.outputs.tag }}"
           PRE=""; case "$TAG" in *-*) PRE="--prerelease";; esac
-          NOTES="release-notes/$TAG.md"
-          if [ ! -f "$NOTES" ]; then
-            NOTES=/tmp/notes.md
-            if [ "${{ steps.v.outputs.kind }}" = test ]; then
-              printf 'Test build. Download Foreman-Test.exe and run it from its own folder. It keeps its own settings and does not change the everyday Foreman.\n' > "$NOTES"
-            else
-              : > "$NOTES"
-            fi
-          fi
+          NOTES="release-notes/$TAG.md"; [ -f "$NOTES" ] || NOTES=/dev/null
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" --clobber
+            gh release upload "$TAG" Foreman.zip --clobber
           else
-            gh release create "$TAG" "$ASSET" $PRE --title "Foreman ${{ steps.v.outputs.kind == 'test' && 'Test ' || '' }}${{ steps.v.outputs.version }}" --notes-file "$NOTES" --target "${{ github.sha }}"
+            gh release create "$TAG" Foreman.zip $PRE --title "Foreman ${{ steps.v.outputs.version }}" --notes-file "$NOTES" --target "${{ github.sha }}"
           fi
