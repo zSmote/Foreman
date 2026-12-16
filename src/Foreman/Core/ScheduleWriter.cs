@@ -148,10 +148,13 @@ public static class ScheduleWriter
             {
                 int template = current.RowNumbers.Count > 0 ? current.RowNumbers[^1] : current.HeaderRow;
                 var templateRow = data.Elements<Row>().FirstOrDefault(r => r.RowIndex?.Value == (uint)template);
-                int next = template + 1; // the reader keeps every row that has anything in it, so the template is the last one
+                int next = template + 1; // the last machine row; the notes under it (if any) are checked below
                 foreach (var values in changes.NewRows)
                 {
                     if (!values.Any(v => !string.IsNullOrWhiteSpace(v))) continue;
+                    // The notes at the bottom of the sheet may start right under the last machine. Never write over them.
+                    if (RowHasValues(data, next))
+                        throw new InvalidOperationException($"Row {next} under the last machine isn't empty (the notes start there). Insert a blank row in Excel first, then add the job in Foreman. Nothing was saved.");
                     AddRow(data, templateRow, template, next, values, styles, strings);
                     next++;
                 }

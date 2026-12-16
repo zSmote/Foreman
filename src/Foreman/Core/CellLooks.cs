@@ -10,7 +10,10 @@ namespace Foreman.Core;
 public sealed record CellLook(string? Fill, string? Color, bool Bold);
 
 /// <summary>One entry of the schedule's color key, e.g. "HOT JOB! (1ST PRIORITY)" in red.</summary>
-public sealed record ColorKey(string Text, string Fill);
+public sealed record ColorKey(string Text, string Fill, int Column = 0, string? Color = null, bool Title = false);
+
+/// <summary>A line under the schedule, like "PLEASE 5S" on a red bar or "UPDATED 12/16/26 09:24 AM".</summary>
+public sealed record FooterLine(string Text, string? Fill, string? Color, bool Bold);
 
 /// <summary>Reads cell colors from an .xlsx or .xlsm workbook, so Foreman can show the schedule the way it looks in Excel.</summary>
 public sealed class CellLooks

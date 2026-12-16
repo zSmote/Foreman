@@ -214,7 +214,7 @@ public sealed class Updater
         }
         try { Directory.Delete(work, true); } catch { }
         Log.Info($"Updated from {AppVersion.Current} to {release.Version}");
-        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = dir });
+        Process.Start(new ProcessStartInfo(exe, "--after-update") { UseShellExecute = true, WorkingDirectory = dir });
     }
 
     /// <summary>Removes the old program file left behind by an update.</summary>

@@ -22,9 +22,9 @@ public sealed class SplashForm : Form
         _version = version;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
-        ShowInTaskbar = true;
+        ShowInTaskbar = false; // only the real window goes on the taskbar
+        TopMost = true;
         Text = "Foreman";
-        TopMost = false;
         BackColor = Color.FromArgb(0x16, 0x13, 0x0C);
         DoubleBuffered = true;
         var scale = DeviceDpi / 96f;

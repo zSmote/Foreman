@@ -16,6 +16,9 @@ public sealed class ScheduleData
     /// <summary>What the colors mean, read from colored cells above the heading row.</summary>
     public IReadOnlyList<ColorKey> Key { get; init; } = Array.Empty<ColorKey>();
 
+    /// <summary>The notes under the schedule (rows after the last machine), shown as bars like in Excel.</summary>
+    public IReadOnlyList<FooterLine> Footer { get; init; } = Array.Empty<FooterLine>();
+
     /// <summary>The Excel row number (1 = first row) of each row in <see cref="Table"/>. Column i of the table is Excel column i (0 = A).</summary>
     public required IReadOnlyList<int> RowNumbers { get; init; }
 
@@ -28,6 +31,9 @@ public sealed class ScheduleData
     public DateTime LoadedAt { get; init; } = DateTime.Now;
     public string? JobColumn { get; init; }
     public string? PartColumn { get; init; }
+
+    /// <summary>Who saved the workbook last, from its document properties (blank if Excel didn't record it).</summary>
+    public string? LastModifiedBy { get; init; }
 }
 
 /// <summary>
@@ -97,6 +103,7 @@ public static class ScheduleReader
         int headerRow = Math.Max(1, settings.HeaderRow);
         var table = Shape(sheet, headerRow, out var rowNumbers);
         var looks = CellLooks.Read(bytes, path, sheet.TableName);
+        var footer = SplitFooter(table, rowNumbers, looks);
 
         return new ScheduleData
         {
@@ -105,6 +112,8 @@ public static class ScheduleReader
             HeaderRow = headerRow,
             Looks = looks,
             Key = looks is null ? Array.Empty<ColorKey>() : BuildKey(sheet, headerRow, looks),
+            Footer = footer,
+            LastModifiedBy = LastSavedBy(bytes, path),
             SheetNames = sheetNames,
             SheetName = sheet.TableName,
             FilePath = path,
@@ -112,6 +121,17 @@ public static class ScheduleReader
             JobColumn = PickColumn(table, settings.JobColumn, "job", "job", "job #", "job#", "job no", "job number", "running"),
             PartColumn = PickColumn(table, settings.PartColumn, "part", "part", "part #", "part#", "part no", "part number"),
         };
+    }
+
+    private static string? LastSavedBy(byte[] bytes, string path)
+    {
+        if (!ScheduleWriter.CanEdit(path)) return null;
+        try
+        {
+            using var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(new MemoryStream(bytes), false);
+            return doc.PackageProperties.LastModifiedBy;
+        }
+        catch { return null; }
     }
 
     /// <summary>Reads one worksheet as the text Excel shows, using each cell's number format, e.g. -14 shown as (14).</summary>
@@ -163,7 +183,10 @@ public static class ScheduleReader
         return CellText(value);
     }
 
-    /// <summary>Colored cells with text above the heading row, like "HOT JOB! (1ST PRIORITY)", explain what the colors mean.</summary>
+    /// <summary>
+    /// Colored cells with text above the heading row: the title ("NEW JOBS SCHEDULE - FOR REFERENCE ONLY") and what the
+    /// colors mean ("HOT JOB! (1ST PRIORITY)"), with the column each one sits over, so they can be drawn like in Excel.
+    /// </summary>
     private static IReadOnlyList<ColorKey> BuildKey(DataTable sheet, int headerRow, CellLooks looks)
     {
         var key = new List<ColorKey>();
@@ -172,12 +195,37 @@ public static class ScheduleReader
             {
                 var text = CellText(sheet.Rows[r][c]);
                 var look = looks.Get(r + 1, c);
-                // Skip titles like "NEW JOBS SCHEDULE : FOR REFERENCE ONLY"; keep the color meanings.
-                if (text.Length > 0 && look?.Fill is { } fill && !key.Any(k => k.Text == text)
-                    && !Regex.IsMatch(text, @"\b(schedule|reference|updated)\b", RegexOptions.IgnoreCase))
-                    key.Add(new ColorKey(text, fill));
+                if (text.Length > 0 && look?.Fill is { } fill && !key.Any(k => k.Text == text))
+                    key.Add(new ColorKey(text, fill, c, look.Color,
+                        Title: Regex.IsMatch(text, @"\b(schedule|reference)\b", RegexOptions.IgnoreCase)));
             }
         return key;
+    }
+
+    /// <summary>
+    /// Rows at the bottom that don't belong to a machine (no number in the first column, and nothing below them does
+    /// either) are the sheet's notes. They come off the table and are returned as footer lines.
+    /// </summary>
+    private static IReadOnlyList<FooterLine> SplitFooter(DataTable table, List<int> rowNumbers, CellLooks? looks)
+    {
+        if (table.Columns.Count == 0) return Array.Empty<FooterLine>();
+        int first = table.Rows.Count;
+        while (first > 0 && string.IsNullOrWhiteSpace(table.Rows[first - 1][0] as string)) first--;
+        if (first == table.Rows.Count || first == 0) return Array.Empty<FooterLine>();
+        var lines = new List<FooterLine>();
+        for (int i = first; i < table.Rows.Count; i++)
+        {
+            var row = table.Rows[i];
+            var parts = Enumerable.Range(0, table.Columns.Count).Select(c => (row[c] as string ?? "").Trim()).Where(t => t.Length > 0).ToList();
+            if (parts.Count == 0 || (parts.Count == 1 && parts[0].Length <= 2 && parts[0].All(char.IsDigit))) continue; // stray counts
+            CellLook? look = null;
+            if (looks is not null)
+                for (int c = 0; c < table.Columns.Count && look?.Fill is null; c++)
+                    if (looks.Get(rowNumbers[i], c) is { Fill: not null } l) look = l;
+            lines.Add(new FooterLine(string.Join("   ", parts.Where(p => !(p.Length <= 2 && p.All(char.IsDigit)))), look?.Fill, look?.Color, look?.Bold ?? false));
+        }
+        for (int i = table.Rows.Count - 1; i >= first; i--) { table.Rows.RemoveAt(i); rowNumbers.RemoveAt(i); }
+        return lines;
     }
 
     /// <summary>Turns a raw sheet into a table of text, using the given row as headings.</summary>

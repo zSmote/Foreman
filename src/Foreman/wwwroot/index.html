@@ -114,6 +114,10 @@
   .hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(16,18,22,.88) 0%, rgba(16,18,22,.55) 55%, rgba(16,18,22,.1) 100%); }
   .hero-in { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 28px; gap: 4px; }
   .hero h1 { color: white; font-size: 28px; }
+  .hero .home-cust { position: absolute; top: 14px; right: 14px; background: rgba(255,255,255,.16); color: white; border-color: rgba(255,255,255,.28); backdrop-filter: blur(10px); opacity: .75; transition: opacity .15s; }
+  .hero:hover .home-cust { opacity: 1; } .hero .home-cust:hover { background: rgba(255,255,255,.26); }
+  .home-cust svg { width: 15px; height: 15px; margin-right: 6px; vertical-align: -3px; }
+  .home-toprow { display: flex; justify-content: flex-end; margin: -4px 0 12px; }
   .hero .hero-date { color: rgba(255,255,255,.8); font-size: 14px; }
   .hero .hero-shop { margin-top: 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #e2c77f; }
   body.home header { display: none; }
@@ -145,6 +149,25 @@
   .seg button.on { background: white; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
   .lowdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff9500; margin-left: 6px; vertical-align: 1px; }
   /* Home */
+  /* Home: recent changes, layout choices */
+  .home-grid.cols-1 { grid-template-columns: 1fr; } .home-grid.cols-2 { grid-template-columns: repeat(2, 1fr); } .home-grid.cols-3 { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .activity { background: white; border-radius: 14px; border: 1px solid var(--separator); padding: 12px 16px 10px; margin-bottom: 16px; }
+  body.glass .activity { background: rgba(255,255,255,.55); border-color: rgba(255,255,255,.7); box-shadow: 0 8px 30px rgba(60,40,10,.08); }
+  .act-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .act-head .ic { width: 30px; height: 30px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
+  .act-head .ic svg { width: 17px; height: 17px; } .act-head b { font-size: 15px; } .act-head .muted { font-size: 12.5px; } .act-head .grow { flex: 1; }
+  .act-line { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-top: 1px solid var(--separator); cursor: default; }
+  .act-line:hover { background: rgba(0,0,0,.025); }
+  .act-who { font-weight: 600; min-width: 110px; } .act-sum { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--secondary); }
+  .act-when { color: var(--secondary); font-size: 12.5px; white-space: nowrap; }
+  .act-line .go { width: 14px; height: 14px; color: var(--tertiary); transition: transform .15s; } .act-ev.open .act-line .go { transform: rotate(90deg); }
+  .act-list { margin: 0 0 8px 126px; padding: 0; list-style: none; font-size: 13px; line-height: 1.7; }
+  .act-list li::before { content: "•"; color: var(--accent); margin-right: 8px; }
+  .act-empty { color: var(--secondary); font-size: 13px; padding: 6px 4px 4px; }
+  .flinkbtn { border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 4px; }
+  .rename-in { border: 1px solid transparent; background: transparent; font: inherit; color: var(--text); border-radius: 7px; padding: 4px 6px; margin-left: 4px; flex: 1; min-width: 0; }
+  .rename-in:hover { border-color: var(--separator); background: rgba(255,255,255,.6); }
+  .rename-in:focus { outline: none; border-color: var(--accent); background: white; }
   .home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
   .home-card { border: 1px solid var(--separator); border-radius: 14px; padding: 16px 18px; background: white; cursor: default; display: flex; flex-direction: column; gap: 10px; min-height: 190px; transition: box-shadow .15s, border-color .15s; }
   .home-card:hover { border-color: #c7c7cc; box-shadow: 0 4px 16px rgba(0,0,0,.06); }
@@ -249,6 +272,23 @@
   table.sched:not(.editing) tbody tr:hover td { background-color: rgba(var(--accent-rgb), .16); }
   body.glass table.sched tbody td { border-bottom-color: rgba(0,0,0,.085); }
   body.glass table.sched:not(.editing) tbody tr:hover td { background-color: rgba(var(--accent-rgb), .16); }
+  /* Schedule, Excel style: the color key over its columns, filled cells, the notes as bars underneath */
+  table.sched thead { position: sticky; top: 0; z-index: 3; }
+  table.sched thead th { position: static; }
+  table.sched tr.xk-row th { padding: 7px 8px; font-size: 11px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; text-align: center; white-space: nowrap; border-bottom: 0; border-left-color: rgba(255,255,255,.6); }
+  table.sched tr.xk-row th.xk-title { text-align: left; }
+  table.sched tr.xk-row th.xk-gap { background: rgba(255,255,255,.94); }
+  table.sched td.filled { font-weight: 600; text-align: center; }
+  table.sched tbody tr:nth-child(even) td.filled, table.sched:not(.editing) tbody tr:hover td.filled { filter: none; }
+  table.sched:not(.editing) tbody tr:hover td.filled { box-shadow: inset 0 0 0 999px rgba(255,255,255,.12); }
+  .xl-foot { margin-top: 10px; display: grid; gap: 4px; }
+  .xl-foot .xf { padding: 7px 12px; border-radius: 6px; font-size: 13px; color: var(--secondary); }
+  .xl-foot .xf.filled { font-weight: 700; letter-spacing: .02em; }
+  /* Smooth scrolling: the schedule area is painted on its own layer and rows don't animate. */
+  .content { will-change: scroll-position; }
+  .sched-zoom { contain: layout paint; }
+  table.sched tbody tr, table.sched tbody td { transition: none; }
+  body.glass table.sched { backdrop-filter: none !important; }
   .sched-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; flex-wrap: wrap; }
   .sched-bar .key { margin: 0; }
   .zoomctl { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 10px; padding: 4px 6px 4px 4px; font-size: 12.5px; }
@@ -327,7 +367,7 @@
   .cfg-sub { display: flex; align-items: center; gap: 12px; padding: 0 16px 16px 66px; }
   .cfg-sub label { color: var(--secondary); font-size: 12.5px; white-space: nowrap; }
   .cfg-sub select { flex: 1; }
-  .switch { position: relative; width: 42px; height: 24px; flex: none; }
+  .switch, .row label.switch { position: relative; width: 42px; min-width: 42px; height: 24px; flex: none; padding: 0; }
   .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
   .switch span { position: absolute; inset: 0; border-radius: 12px; background: #d1d1d6; transition: background .2s; }
   .switch span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s cubic-bezier(.3,.7,.3,1.2); }
@@ -383,6 +423,17 @@
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; margin-top: 8px; align-items: start; }
   .card-head { display: flex; align-items: baseline; gap: 10px; margin: 18px 4px 7px; }
   .card-head h2 { font-size: 17px; margin: 0; font-weight: 600; }
+  .ex-head { gap: 8px; align-items: center; }
+  .crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 15px; min-width: 0; }
+  .crumbs a { color: var(--accent); cursor: pointer; } .crumbs a:hover { text-decoration: underline; }
+  .crumbs .sep { color: var(--muted); }
+  .icon-btn { width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .icon-btn:hover { background: var(--row-hover); color: var(--text); } .icon-btn.danger:hover { color: var(--red); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  .ex-row .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ex-when { width: 150px; text-align: right; font-size: 12.5px; } .ex-size { width: 70px; text-align: right; font-size: 12.5px; }
+  .ex-acts { display: flex; gap: 2px; opacity: 0; transition: opacity .12s; } .ex-row:hover .ex-acts { opacity: 1; }
+  #recentBox:not(:empty) { margin-top: 22px; }
   .file-row { cursor: default; } .file-row:hover { background: var(--row-hover); }
   .file-ic svg { width: 18px; height: 18px; color: var(--accent); display: block; }
   #jobFilesCard { margin-top: 4px; }
@@ -519,6 +570,9 @@ const NAV = {
   lookup: { label: 'Job Prints and Layouts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>' },
   tools: { label: 'Tooling', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v5H9z"/><path d="M10 8h4l-.5 3h-3z"/><path d="M11 11l2 2-2 2 2 2-2 2 1 2"/></svg>' }
 };
+/* Category names can be changed in Customize Home or Configuration > Look; the keys stay the same. */
+function navLabel(k) { const l = S.settings && S.settings.navLabels && S.settings.navLabels[k]; return (l && l.trim()) || NAV[k].label; }
+function homeOpts() { return Object.assign({ banner: true, bannerTitle: "", activity: true, hidden: [], columns: 3 }, S.settings.home || {}); }
 const GRIP_ICON = '<svg class="grip" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 const CHEVRON_ICON = '<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
 const S = { view: "home", settings: {}, parts: [], schedule: null, scheduleError: null, files: [], sheets: [], columns: [],
@@ -532,7 +586,7 @@ if (host) host.addEventListener("message", e => receive(e.data));
 
 function receive(m) {
   if (m.type === "state") {
-    Object.assign(S, { settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken });
+    Object.assign(S, { settings: m.settings, parts: m.parts, schedule: m.schedule, scheduleError: m.scheduleError, defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
@@ -558,10 +612,15 @@ function receive(m) {
     S.fetchingFor = ""; renderSheetPhoto();
     if (S.fetchManual || m.error) toast(m.error || `Davenport's site has no picture for ${m.part}.`);
   } else if (m.type === "recent") {
-    S.recent = m.recent; if (S.view === "lookup" && !S.lookupQuery.trim()) renderLookupResult();
+    S.recent = m.recent; if (S.view === "lookup" && !S.lookupQuery.trim()) renderRecentBox();
   } else if (m.type === "jobFolderPicked") {
     const el = document.getElementById("cfgJobFolder"); if (el) el.value = m.path;
     if ($("wzJobs")) { $("wzJobs").value = m.path; welcomeState(); }
+  } else if (m.type === "dir") {
+    if ((m.path || "") === (S.dirPath || "") || m.error) { S.dir = Object.assign({ want: S.dirPath || "" }, m); if (m.error && !m.crumbs) S.dir.crumbs = []; renderExplorer(); }
+  } else if (m.type === "entryChanged") {
+    if (m.toast) toast(m.toast);
+    if (S.view === "lookup") { if (S.lookupQuery.trim()) { S.jobFiles = null; S.jobFilesFor = ""; renderLookupResult(); } else listDir(S.dirPath); }
   } else if (m.type === "jobFiles") {
     if (m.query === S.jobFilesFor) { S.jobFiles = m; renderJobFiles(); }
   } else if (m.type === "dataFolderPicked") {
@@ -608,7 +667,7 @@ function saveNavOrder(order) {
 }
 function renderNav() {
   const list = $("navList");
-  list.innerHTML = navOrder().map(k => `<div class="nav-item" draggable="true" data-view="${k}">${NAV[k].icon}${esc(NAV[k].label)}${GRIP_ICON}</div>`).join("");
+  list.innerHTML = navOrder().map(k => `<div class="nav-item" draggable="true" data-view="${k}">${NAV[k].icon}${esc(navLabel(k))}${GRIP_ICON}</div>`).join("");
   let dragged = null;
   list.querySelectorAll(".nav-item").forEach(n => {
     n.ondragstart = e => { dragged = n.dataset.view; n.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragged); };
@@ -729,18 +788,70 @@ function welcomeState() {
 
 /* ---------- Home ---------- */
 function greeting() { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; }
+const SLIDERS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>';
+const BELL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
 function renderHome() {
-  const d = new Date();
+  const d = new Date(), o = homeOpts();
   head("Home", "", "");
-  $("content").innerHTML = `<div class="hero"><div class="hero-in"><h1>${greeting()}</h1>
+  const cust = `<button class="btn home-cust" id="customizeHome" title="Choose what Home shows">${SLIDERS_ICON}Customize</button>`;
+  const cards = navOrder().filter(k => !o.hidden.includes(k));
+  $("content").innerHTML = (o.banner ? `<div class="hero"><div class="hero-in"><h1>${esc(o.bannerTitle.trim() || greeting())}</h1>
       <div class="hero-date">${d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</div>
-      <div class="hero-shop">Waterbury Screw Machine Products Co. · Since 1938</div></div></div><div class="home-grid">${navOrder().map(k => `<div class="home-card" data-go="${k}">
-      <div class="home-card-head"><span class="ic">${NAV[k].icon}</span><b>${esc(NAV[k].label)}</b>${CHEVRON_ICON}</div>
-      ${HOME_CARDS[k]()}</div>`).join("")}</div>`;
+      <div class="hero-shop">Waterbury Screw Machine Products Co. · Since 1938</div></div>${cust}</div>` : `<div class="home-toprow">${cust}</div>`) +
+    (o.activity ? activityHtml() : "") +
+    `<div class="home-grid cols-${o.columns}">${cards.map(k => `<div class="home-card" data-go="${k}">
+      <div class="home-card-head"><span class="ic">${NAV[k].icon}</span><b>${esc(navLabel(k))}</b>${CHEVRON_ICON}</div>
+      ${HOME_CARDS[k]()}</div>`).join("")}</div>` + (cards.length ? "" : empty("Nothing on Home", "Press Customize to choose what Home shows."));
+  $("customizeHome").onclick = customizeHome;
+  if ($("actClear")) $("actClear").onclick = () => send({ type: "clearActivity" });
+  if ($("actMore")) $("actMore").onclick = () => { S.actAll = !S.actAll; renderHome(); };
+  $("content").querySelectorAll("[data-actev]").forEach(h => h.onclick = () => { const k = h.dataset.actev; S.actOpen = S.actOpen === k ? "" : k; renderHome(); });
   $("content").querySelectorAll("[data-go]").forEach(c => c.onclick = () => go(c.dataset.go));
   $("content").querySelectorAll("[data-part]").forEach(l => l.onclick = e => { e.stopPropagation(); go("parts"); editPart(+l.dataset.part); });
   $("content").querySelectorAll("[data-hsite]").forEach(l => l.onclick = e => { e.stopPropagation(); S.view = "tools"; openSite(sites()[+l.dataset.hsite]); });
   $("content").querySelectorAll("[data-recent]").forEach(l => l.onclick = e => { e.stopPropagation(); const r = S.recent[+l.dataset.recent]; if (r && r.path) openJobItem(r); else go("lookup"); });
+}
+/* Recent changes: what other people saved to the schedule since Foreman last looked. */
+function activityHtml() {
+  const list = S.activity || [];
+  const shown = S.actAll ? list : list.slice(0, 3);
+  return `<div class="activity"><div class="act-head"><span class="ic">${BELL_ICON}</span><b>Recent changes</b><span class="muted">by other people, on the shop schedule</span><span class="grow"></span>
+      ${list.length ? `<button class="btn" id="actClear">Clear</button>` : ""}</div>
+    ${list.length ? shown.map((a, i) => { const open = S.actOpen === String(i) || (i === 0 && S.actOpen === undefined);
+      return `<div class="act-ev${open ? " open" : ""}"><div class="act-line" data-actev="${i}"><span class="act-who">${esc(a.who)}</span><span class="act-sum">${a.changes.length} change${a.changes.length === 1 ? "" : "s"} · ${esc(a.changes[0] || "")}</span><span class="act-when">${esc(a.when)}</span>${CHEVRON_ICON}</div>
+        ${open ? `<ul class="act-list">${a.changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}</div>`; }).join("")
+      + (list.length > 3 ? `<button class="flinkbtn" id="actMore">${S.actAll ? "Show fewer" : `Show all ${list.length}`}</button>` : "")
+      : `<div class="act-empty">Nothing yet. When someone else saves the schedule, what they changed shows up here.</div>`}</div>`;
+}
+function customizeHome() {
+  const o = homeOpts();
+  const row = (k) => `<div class="row"><label class="switch"><input type="checkbox" data-hshow="${k}" ${o.hidden.includes(k) ? "" : "checked"}><span></span></label>
+      <span style="color:var(--accent);display:flex;width:17px;margin-left:8px">${NAV[k].icon}</span><input class="rename-in" data-rename="${k}" value="${esc(navLabel(k))}" placeholder="${esc(NAV[k].label)}" spellcheck="false" title="Click to rename"></div>`;
+  openSheet("Customize Home", `<div class="group-title" style="margin-top:14px">Show on Home</div>
+      <div class="group">
+        <div class="row"><label class="switch"><input type="checkbox" id="hBanner" ${o.banner ? "checked" : ""}><span></span></label><span style="margin-left:10px;flex:none">Banner</span>
+          <div class="field" style="margin-left:auto;max-width:260px"><input id="hTitle" value="${esc(o.bannerTitle)}" placeholder="${esc(greeting())}" title="Leave empty for a greeting that changes with the time" spellcheck="false"></div></div>
+        <div class="row"><label class="switch"><input type="checkbox" id="hAct" ${o.activity ? "checked" : ""}><span></span></label><span style="margin-left:10px">Recent changes by other people</span></div>
+      </div>
+      <div class="group-title">Categories <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· click a name to rename it</span></div>
+      <div class="group">${navOrder().map(row).join("")}</div>
+      <div class="group-title">Layout</div>
+      <div class="group"><div class="row"><span>Cards per row</span><div class="seg" style="margin-left:auto">${[1, 2, 3].map(n => `<button data-hcols="${n}" class="${o.columns === n ? "on" : ""}">${n}</button>`).join("")}</div></div></div>
+      <div class="hint">The order follows the sidebar. Drag categories there to reorder them.</div>`,
+    `<button class="btn" id="hReset">Reset</button><span class="grow"></span><button class="btn primary" id="hDone">Done</button>`);
+  const save = () => {
+    const n = { banner: $("hBanner").checked, bannerTitle: $("hTitle").value.trim(), activity: $("hAct").checked,
+      hidden: [...document.querySelectorAll("[data-hshow]")].filter(c => !c.checked).map(c => c.dataset.hshow), columns: +(document.querySelector("[data-hcols].on") || { dataset: { hcols: 3 } }).dataset.hcols };
+    S.settings.home = n; send({ type: "saveHome", home: n }); renderHome();
+  };
+  bindRenames($("sheet"));
+  document.querySelectorAll("#sheet [data-rename]").forEach(i => { const c = i.onchange; i.onchange = () => { c(); save(); }; });
+  ["hBanner", "hAct"].forEach(id => $(id).onchange = save);
+  $("hTitle").onchange = save;
+  document.querySelectorAll("[data-hshow]").forEach(c => c.onchange = save);
+  document.querySelectorAll("[data-hcols]").forEach(b => b.onclick = () => { document.querySelectorAll("[data-hcols]").forEach(x => x.classList.toggle("on", x === b)); save(); });
+  $("hReset").onclick = () => { S.settings.home = {}; S.settings.navLabels = {}; send({ type: "saveHome", home: homeOpts() }); send({ type: "saveNavLabels", labels: {} }); renderNav(); closeSheet(); renderHome(); };
+  $("hDone").onclick = closeSheet;
 }
 const HOME_CARDS = {
   tools() {
@@ -825,7 +936,7 @@ function renderTools() {
   $("content").className = "content";
   if (S.web && S.web.from === "tools") return renderWeb();
   const list = sites();
-  head("Tooling", "The websites the shop uses. They open right here in Foreman.",
+  head(navLabel("tools"), "The websites the shop uses. They open right here in Foreman.",
     `<button class="btn primary" id="importSite" title="Add a website as a new tile">${DOWNLOAD_ICON}Import website</button>`);
   $("content").innerHTML = `<div class="site-row-title">Shop websites</div>
     <div class="site-grid">${list.map(siteTile).join("")}
@@ -955,7 +1066,7 @@ function updateWebBar() {
 function renderParts() {
   $("content").className = "content";
   if (S.web && S.web.from === "parts") return renderWeb();
-  head("Davenport Parts", `${S.parts.length.toLocaleString()} part${S.parts.length === 1 ? "" : "s"}`,
+  head(navLabel("parts"), `${S.parts.length.toLocaleString()} part${S.parts.length === 1 ? "" : "s"}`,
     searchBox("partsSearch", "Part number or description", S.partsQuery) +
     `<button class="btn" id="webParts" title="Search Google when you don't know the part number">${GLOBE_ICON}Search the web</button>` +
     `<button class="btn" id="importParts">${DOWNLOAD_ICON}Import</button>` +
@@ -1069,18 +1180,21 @@ document.addEventListener("paste", e => {
 function confirmInline(btn) { if (btn.dataset.armed) return true; btn.dataset.armed = 1; btn.textContent = "Press again to delete"; return false; }
 
 /* ---------- Schedule ---------- */
+const PRINT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>';
 function renderSchedule() {
   const sc = S.schedule;
   const sub = sc ? `${esc(sc.fileName)} &middot; ${esc(sc.sheetName)} &middot; File saved ${esc(sc.fileLastWrite)}`
                  : "Not connected";
   const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
-  head("Schedule", sub, searchBox("schedSearch", "Filter the schedule", S.scheduleQuery) + (S.schedEdit
+  head(navLabel("schedule"), sub, searchBox("schedSearch", "Filter the schedule", S.scheduleQuery) + (S.schedEdit
     ? `<button class="btn" id="addJob">${PLUS_ICON}Add job</button><button class="btn" id="cancelEdit">Cancel</button><button class="btn primary" id="saveSched"></button>`
     : `<button class="btn icon" id="refresh" title="Refresh">${REFRESH_ICON}</button>` +
+      (sc ? `<button class="btn" id="printSched" title="Opens Excel's Print screen with a read-only copy, so it prints just like it does from Excel">${PRINT_ICON}Print</button>` : "") +
       (sc ? `<button class="btn" id="openCopy" title="Opens a read-only copy so the shop's file can't be changed">Open in Excel</button>` : "") +
       (sc && sc.editable ? `<button class="btn primary" id="editSched">${PENCIL}Edit</button>` : "")));
   if ($("refresh")) $("refresh").onclick = () => { send({ type: "reloadSchedule" }); toast("Refreshing schedule…"); };
   if ($("openCopy")) $("openCopy").onclick = () => send({ type: "openScheduleCopy" });
+  if ($("printSched")) $("printSched").onclick = () => send({ type: "printSchedule" });
   if ($("editSched")) $("editSched").onclick = () => { S.schedEdit = true; renderSchedule(); };
   if ($("addJob")) $("addJob").onclick = () => {
     S.schedNew.push(sc.columns.map(() => "")); S.scheduleQuery = ""; renderSchedule();
@@ -1111,9 +1225,9 @@ function renderScheduleTable() {
   if (S.schedEdit) return renderScheduleEditor(sc, rows, jc);
   $("content").innerHTML = schedBar(sc) + `<div class="sched-zoom" id="schedZoom"><table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
     ${rows.map(({ r, i }) => `<tr data-i="${i}">${r.map((v, ci) => sc.looks
-      ? `<td class="${ci === jc ? "strong" : ""}">${xlCell(sc, v, sc.looks[i][ci], ci)}</td>`
+      ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}</td>`
       : `<td class="${ci === jc ? "strong" : ""}">${ci === sc2 ? statusPill(v) : esc(v)}</td>`).join("")}</tr>`).join("")}
-    </tbody></table></div>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
+    </tbody></table>${q ? "" : footerHtml(sc)}</div>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
   $("content").querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => showRow(sc.rows[+tr.dataset.i]));
   bindSchedZoom();
 }
@@ -1122,7 +1236,8 @@ const FIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 function schedZoomSetting() { const z = S.settings.scheduleZoom; return z === 0 ? 0 : (z > 0 ? z : 1); }
 function schedBar(sc) {
   const z = schedZoomSetting();
-  return `<div class="sched-bar">${colorKeyHtml(sc)}<div class="zoomctl">
+  const keyInTable = (sc.colorKey || []).some(k => typeof k.col === "number");
+  return `<div class="sched-bar">${keyInTable ? "" : colorKeyHtml(sc)}<div class="zoomctl">
     <button id="zFit" class="${z === 0 ? "on" : ""}" title="Fit the schedule to the window">${FIT_ICON}Fit</button>
     <input type="range" id="zRange" min="50" max="150" step="5" value="${Math.round((z || 1) * 100)}" title="Zoom">
     <span class="pct" id="zPct"></span></div></div>`;
@@ -1177,7 +1292,7 @@ function renderScheduleEditor(sc, rows, jc) {
     const row = sc.rowNumbers[i], e = S.schedEdits[row + ":" + ci], val = e ? e.new : v;
     let look = sc.looks && sc.looks[i][ci];
     if (e && e.fill !== undefined) look = Object.assign({}, look || {}, { f: e.fill || null });
-    return `<td contenteditable="plaintext-only" spellcheck="false" data-row="${row}" data-c="${ci}" class="${ci === jc ? "strong " : ""}${e && (e.new !== e.old || e.fill !== undefined) ? "changed" : ""}" style="${tagStyle(look)}">${esc(val)}</td>`;
+    return `<td contenteditable="plaintext-only" spellcheck="false" data-row="${row}" data-c="${ci}" class="${ci === jc ? "strong " : ""}${e && (e.new !== e.old || e.fill !== undefined) ? "changed" : ""}" style="${cellFill(look)}">${esc(val)}</td>`;
   };
   const colors = sc.looks ? sheetColors(sc) : [];
   $("content").innerHTML = `<div class="edit-bar"><span>Click a cell to change it. Save writes to <b>${esc(sc.fileName)}</b> after making a backup.
@@ -1188,7 +1303,7 @@ function renderScheduleEditor(sc, rows, jc) {
     <div class="sched-zoom" id="schedZoom"><table class="sched editing ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
     ${rows.map(({ r, i }) => `<tr>${r.map((v, ci) => cell(i, ci, v)).join("")}</tr>`).join("")}
     ${S.schedNew.map((r, n) => `<tr class="newrow">${r.map((v, ci) => `<td contenteditable="plaintext-only" spellcheck="false" data-n="${n}" data-c="${ci}" class="${ci === jc ? "strong" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("")}
-    </tbody></table></div>`;
+    </tbody></table>${footerHtml(sc)}</div>`;
   bindSchedZoom();
   $("backups").onclick = () => send({ type: "openBackups" });
   $("content").querySelectorAll(".swatches button").forEach(b => {
@@ -1202,7 +1317,7 @@ function renderScheduleEditor(sc, rows, jc) {
       if ((b.dataset.fill || "").toLowerCase() === orig.toLowerCase()) delete e.fill; else e.fill = b.dataset.fill;
       if (e.new === e.old && e.fill === undefined) delete S.schedEdits[key]; else S.schedEdits[key] = e;
       const look = Object.assign({}, (sc.looks && sc.looks[i][ci]) || {}, { f: (e.fill !== undefined ? e.fill : orig) || null });
-      td.setAttribute("style", tagStyle(look));
+      td.setAttribute("style", cellFill(look));
       td.classList.toggle("changed", !!S.schedEdits[key]);
       updateSchedSave();
     };
@@ -1238,8 +1353,28 @@ function saveSchedule() {
 /* The schedule as it looks in Excel: cell colors, bold, and the color key from above the headings. */
 function headerName(c) { return /^Column [A-Z]+$/.test(c) ? "" : c; }
 function headHtml(sc) {
-  return `<thead><tr>${sc.columns.map((c, ci) => { const l = sc.headerLooks && sc.headerLooks[ci];
+  return `<thead>${keyRowHtml(sc)}<tr>${sc.columns.map((c, ci) => { const l = sc.headerLooks && sc.headerLooks[ci];
     return `<th>${l && l.f ? `<span class="hdot" style="background:${esc(l.f)}"></span>` : ""}${esc(headerName(c))}</th>`; }).join("")}</tr></thead>`;
+}
+/* The colored cells above the headings, laid over the same columns as in Excel: the title, then what each color means. */
+function keyRowHtml(sc) {
+  const key = (sc.colorKey || []).filter(k => typeof k.col === "number" && k.col < sc.columns.length).sort((a, b) => a.col - b.col);
+  if (!key.length) return "";
+  const n = sc.columns.length, cells = [];
+  let c = 0;
+  key.forEach((k, i) => {
+    if (k.col > c) { cells.push(`<th class="xk-gap" colspan="${k.col - c}"></th>`); c = k.col; }
+    const end = i + 1 < key.length ? key[i + 1].col : (k.title ? k.col + 1 : n);
+    const span = Math.max(1, Math.min(n, end) - k.col);
+    cells.push(`<th class="xk${k.title ? " xk-title" : ""}" colspan="${span}" style="background:${esc(k.fill)};color:${textOn(k.fill) || (k.color && k.color.toLowerCase() !== "#000000" ? esc(k.color) : "#1d1d1f")}">${esc(k.text)}</th>`);
+    c = k.col + span;
+  });
+  if (c < n) cells.push(`<th class="xk-gap" colspan="${n - c}"></th>`);
+  return `<tr class="xk-row">${cells.join("")}</tr>`;
+}
+function footerHtml(sc) {
+  const f = sc.footer || [];
+  return f.length ? `<div class="xl-foot">${f.map(l => `<div class="xf${l.fill ? " filled" : ""}" style="${l.fill ? `background:${esc(l.fill)};color:${textOn(l.fill) || (l.color && l.color.toLowerCase() !== "#000000" ? esc(l.color) : "#1d1d1f")};` : ""}${l.bold ? "font-weight:700;" : ""}">${esc(l.text)}</div>`).join("")}</div>` : "";
 }
 function colorKeyHtml(sc) {
   return sc.colorKey && sc.colorKey.length ? `<div class="key">${sc.colorKey.map(k => `<span><i style="background:${esc(k.fill)}"></i>${esc(k.text)}</span>`).join("")}</div>` : "";
@@ -1259,10 +1394,16 @@ function shade(hex) {
   return "rgb(" + c.map(v => Math.round(v * k)).join(",") + ")";
 }
 function tagStyle(l) { return l && l.f ? `background:${tint(l.f, 0.3)};color:${shade(l.f)};` : ""; }
+/* Schedule cells are filled with the Excel color itself, like the sheet. Text goes white on dark fills. */
+function cellFill(l) {
+  if (!l || !l.f) return "";
+  const t = textOn(l.f) || (l.c && l.c.toLowerCase() !== "#000000" ? l.c : "#1d1d1f");
+  return `background-color:${l.f};color:${t};`;
+}
 /* One schedule cell for viewing: colored cells become tags, the first column a machine badge, notes in gray. */
 function xlCell(sc, v, l, ci) {
   if (!v) return "";
-  if (l && l.f) return `<span class="tag" style="${tagStyle(l)}">${esc(v)}</span>`;
+  if (l && l.f) return esc(v);
   if (ci === 0) return `<span class="mach">${esc(v)}</span>`;
   if (/^notes?$/i.test(sc.columns[ci])) return `<span class="note">${esc(v)}</span>`;
   return esc(v);
@@ -1304,8 +1445,8 @@ function rowGroup(cols, values) {
 
 /* ---------- Job Prints and Layouts ---------- */
 function renderLookup() {
-  head("Job Prints and Layouts", S.settings.jobFolder ? `Searching ${esc(S.settings.jobFolder)}` : "Set the prints and layouts folder on the Configuration tab.", "");
-  $("content").innerHTML = `<div class="lookup-hero">${searchBox("lookupSearch", "Job number, part number or file name", S.lookupQuery)}</div><div id="lookupResult"></div>`;
+  head(navLabel("lookup"), S.settings.jobFolder ? esc(S.settings.jobFolder) : "Set the prints and layouts folder on the Configuration tab.", "");
+  $("content").innerHTML = `<div class="lookup-hero">${searchBox("lookupSearch", "Search by job number, part number or file name", S.lookupQuery)}</div><div id="lookupResult"></div>`;
   const el = $("lookupSearch"); el.oninput = () => { S.lookupQuery = el.value; renderLookupResult(); };
   el.focus(); el.setSelectionRange(el.value.length, el.value.length);
   renderLookupResult();
@@ -1313,10 +1454,52 @@ function renderLookup() {
 function renderLookupResult() {
   const q = S.lookupQuery.trim(), out = $("lookupResult"); if (!out) return;
   if (!S.settings.jobFolder) { out.innerHTML = empty("No folder set", "Pick the prints and layouts folder on the Configuration tab."); return; }
-  if (!q) { S.jobFilesFor = ""; out.innerHTML = recentHtml(); bindFileRows(out, S.recent || [], true); return; }
+  if (!q) { S.jobFilesFor = ""; out.innerHTML = `<div id="explorer"></div><div id="recentBox"></div>`; renderExplorer(); if (!S.dir || S.dir.want !== (S.dirPath || "")) listDir(S.dirPath || ""); renderRecentBox(); return; }
   if (q.length < 2) { out.innerHTML = empty("Keep typing", "Type at least 2 characters to search."); return; }
   out.innerHTML = `<div id="jobFilesCard"></div>`;
   requestJobFiles(q);
+}
+/* The prints and layouts folder as a small file explorer: folders first, click to open, rename and delete. */
+const PEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+const UP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+function listDir(path) { S.dirPath = path || ""; S.dir = { want: S.dirPath, loading: true, crumbs: S.dir && S.dir.crumbs }; renderExplorer(); send({ type: "listDir", path: S.dirPath }); }
+function sizeText(n) { if (n == null || n < 0) return ""; if (n < 1024) return n + " B"; if (n < 1048576) return Math.round(n / 1024) + " KB"; return (n / 1048576).toFixed(1) + " MB"; }
+function renderExplorer() {
+  const box = $("explorer"); if (!box) return;
+  const d = S.dir || { loading: true };
+  const crumbs = (d.crumbs || []).map((c, i, a) => i === a.length - 1 ? `<b>${esc(c.name)}</b>` : `<a data-crumb="${i}">${esc(c.name)}</a>`).join(`<span class="sep">›</span>`);
+  const up = d.crumbs && d.crumbs.length > 1 ? `<button class="icon-btn" id="dirUp" title="Up one folder">${UP_ICON}</button>` : "";
+  const list = d.loading && !d.entries ? `<div class="row"><span class="v muted">Opening…</span></div>`
+    : d.error ? `<div class="row"><span class="v muted">${esc(d.error)}</span></div>`
+    : !d.entries.length ? `<div class="row"><span class="v muted">This folder is empty.</span></div>`
+    : d.entries.map((e, i) => `<div class="row file-row ex-row" data-i="${i}"><span class="file-ic">${e.isFolder ? FOLDER_ICON : FILE_ICON}</span><span class="v">${esc(e.name)}</span><span class="muted ex-when">${esc(e.modified || "")}</span><span class="muted ex-size">${e.isFolder ? "" : sizeText(e.size)}</span><span class="ex-acts"><button class="icon-btn" data-ren="${i}" title="Rename">${PEN_ICON}</button><button class="icon-btn danger" data-del="${i}" title="Delete">${TRASH_ICON}</button></span></div>`).join("");
+  box.innerHTML = `<div class="card-head ex-head">${up}<div class="crumbs">${crumbs || "&nbsp;"}</div><span style="flex:1"></span>${d.entries ? `<span class="muted">${d.entries.length}${d.truncated ? "+" : ""} items</span>` : ""}<button class="btn" id="dirRefresh">Refresh</button></div>
+    <div class="group explorer">${list}</div>${d.truncated ? `<div class="muted" style="margin:6px 4px">Showing the first ${d.entries.length} items. Search above to find the rest.</div>` : ""}`;
+  box.querySelectorAll("[data-crumb]").forEach(a => a.onclick = () => listDir(d.crumbs[+a.dataset.crumb].path));
+  if ($("dirUp")) $("dirUp").onclick = () => listDir(d.crumbs[d.crumbs.length - 2].path);
+  $("dirRefresh").onclick = () => listDir(S.dirPath);
+  box.querySelectorAll(".ex-row").forEach(row => row.onclick = ev => {
+    const e = d.entries[+row.dataset.i]; if (!e) return;
+    const ren = ev.target.closest("[data-ren]"), del = ev.target.closest("[data-del]");
+    if (ren) return renameEntry(e); if (del) return deleteEntry(e, d.network);
+    if (e.isFolder) listDir(e.path); else openJobItem({ name: e.name, path: e.path, where: (d.crumbs || []).map(c => c.name).join("\\"), isFolder: false });
+  });
+}
+function renderRecentBox() { const b = $("recentBox"); if (!b) return; const r = S.recent || []; if (!r.length) { b.innerHTML = ""; return; } b.innerHTML = recentHtml(); bindFileRows(b, r, true); }
+function renameEntry(e) {
+  const dot = e.isFolder ? -1 : e.name.lastIndexOf(".");
+  openSheet(`Rename ${e.isFolder ? "folder" : "file"}`, `<div class="group" style="margin-top:14px"><div class="row"><label>New name</label><div class="field"><input id="renName" value="${esc(e.name)}" spellcheck="false"></div></div></div><div class="muted" style="margin:8px 4px 0">If someone has it open in another program, they may need to close it first.</div>`,
+    `<span class="grow"></span><button class="btn" id="renCancel">Cancel</button><button class="btn primary" id="renOk">Rename</button>`);
+  const inp = $("renName"); inp.focus(); inp.setSelectionRange(0, dot > 0 ? dot : e.name.length);
+  const go = () => { const n = inp.value.trim(); if (!n || n === e.name) { closeSheet(); return; } if (/[\\/:*?"<>|]/.test(n)) { toast('A name can\'t contain \\ / : * ? " < > |'); return; } closeSheet(); send({ type: "renameEntry", path: e.path, name: n }); };
+  $("renOk").onclick = go; $("renCancel").onclick = closeSheet; inp.onkeydown = ev => { if (ev.key === "Enter") go(); if (ev.key === "Escape") closeSheet(); };
+}
+function deleteEntry(e, network) {
+  openSheet(`Delete ${e.isFolder ? "folder" : "file"}?`, `<p style="margin:12px 0 8px"><b>${esc(e.name)}</b>${e.isFolder ? " and everything inside it" : ""} will be deleted.</p>
+    <p class="muted" style="margin:0">${network ? "This is on a network drive, so Windows can't put it in the Recycle Bin. It will be gone for good." : "It goes to the Recycle Bin, so you can get it back."}</p>`,
+    `<span class="grow"></span><button class="btn" id="delCancel">Cancel</button><button class="btn danger" id="delOk">Delete</button>`);
+  $("delCancel").onclick = closeSheet; $("delOk").onclick = () => { closeSheet(); send({ type: "deleteEntry", path: e.path }); };
 }
 function fileRow(it, i, right) {
   return `<div class="row file-row" data-i="${i}"><span class="file-ic">${it.isFolder ? FOLDER_ICON : FILE_ICON}</span><span class="v">${esc(it.name)}<div class="muted" style="font-size:12px">${esc(it.where)}</div></span><span class="muted">${esc(right)}</span></div>`;
@@ -1492,11 +1675,24 @@ function onUpdateStatus(m) {
   if (m.quiet && m.state === "available" && prev.state !== "available") toast(`Foreman ${m.latest.version} is ready. Install it from Configuration > Updates.`);
   renderUpdateCard();
 }
+function saveNavLabel(k, v) {
+  const labels = Object.assign({}, S.settings.navLabels || {});
+  v = v.trim(); if (!v || v === NAV[k].label) delete labels[k]; else labels[k] = v.slice(0, 40);
+  S.settings.navLabels = labels; send({ type: "saveNavLabels", labels }); renderNav();
+  document.querySelectorAll(".nav-item").forEach(n => n.classList.toggle("active", n.dataset.view === S.view));
+}
+function bindRenames(box) {
+  box.querySelectorAll("[data-rename]").forEach(inp => {
+    inp.onkeydown = e => { if (e.key === "Enter") inp.blur(); if (e.key === "Escape") { inp.value = navLabel(inp.dataset.rename); inp.blur(); } };
+    inp.onchange = () => { saveNavLabel(inp.dataset.rename, inp.value); if (!inp.value.trim()) inp.value = NAV[inp.dataset.rename].label; };
+  });
+}
 function renderOrderGroup() {
   const order = navOrder(), up = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
   const down = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
-  $("orderGroup").innerHTML = order.map((k, i) => `<div class="row order-row"><span class="v" style="display:flex;align-items:center;gap:10px;flex:1"><span style="color:var(--accent);display:flex;width:17px">${NAV[k].icon}</span>${esc(NAV[k].label)}</span>
+  $("orderGroup").innerHTML = order.map((k, i) => `<div class="row order-row"><span class="v" style="display:flex;align-items:center;gap:10px;flex:1"><span style="color:var(--accent);display:flex;width:17px">${NAV[k].icon}</span><input class="rename-in" data-rename="${k}" value="${esc(navLabel(k))}" placeholder="${esc(NAV[k].label)}" spellcheck="false" title="Click to rename"></span>
     <button class="btn icon" data-move="${i},-1" ${i === 0 ? "disabled" : ""} title="Move up">${up}</button><button class="btn icon" data-move="${i},1" ${i === order.length - 1 ? "disabled" : ""} title="Move down">${down}</button></div>`).join("");
+  bindRenames($("orderGroup"));
   $("orderGroup").querySelectorAll("[data-move]").forEach(b => b.onclick = () => {
     const [i, d] = b.dataset.move.split(",").map(Number), o = navOrder();
     [o[i], o[i + d]] = [o[i + d], o[i]];
@@ -1536,7 +1732,8 @@ function renderConfigLists() {
    PDFs are drawn with PDF.js (served from inside Foreman.exe); pictures are shown as they are.
    Zoom 100% means "fit the width of the window". */
 function openJobItem(it) {
-  if (it.isFolder) send({ type: "openJobFile", path: it.path, name: it.name, where: it.where, isFolder: true });
+  if (it.isFolder && it.path) { S.lookupQuery = ""; S.dirPath = it.path; S.dir = null; S.view = "lookup"; render(); }
+  else if (it.isFolder) send({ type: "openJobFile", path: it.path, name: it.name, where: it.where, isFolder: true });
   else send({ type: "viewFile", path: it.path, name: it.name, where: it.where });
 }
 const VIEW_ICONS = {
@@ -1748,6 +1945,17 @@ function demoSitePage(site) {
   return `<div style="place-self:stretch;display:grid;place-items:center;background:linear-gradient(135deg,${c1},${c2});color:white;font:600 28px Inter,system-ui,sans-serif;text-align:center">
     <div>${esc(site.name)}<div style="font-size:14px;font-weight:500;opacity:.8;margin-top:8px">Preview: ${esc(siteHost(site.url))} loads here inside Foreman</div></div></div>`;
 }
+window.DEMO_FS = {
+  "": [{ name: "2025", isFolder: true, path: "J:\\Jobs\\2025", modified: "01/03/2026 8:10 AM" }, { name: "2026", isFolder: true, path: "J:\\Jobs\\2026", modified: "Today 9:12 AM" }, { name: "Templates", isFolder: true, path: "J:\\Jobs\\Templates", modified: "03/14/2026 2:00 PM" }, { name: "Davenport cam chart.pdf", isFolder: false, path: "J:\\Jobs\\Davenport cam chart.pdf", modified: "11/20/2026 4:41 PM", size: 845211 }],
+  "J:\\Jobs\\2026": [{ name: "24-1176", isFolder: true, path: "J:\\Jobs\\2026\\24-1176", modified: "12/11/2026 9:30 AM" }, { name: "24-1187", isFolder: true, path: "J:\\Jobs\\2026\\24-1187", modified: "Today 3:42 PM" }, { name: "24-1188", isFolder: true, path: "J:\\Jobs\\2026\\24-1188", modified: "Yesterday 2:05 PM" }, { name: "24-1190", isFolder: true, path: "J:\\Jobs\\2026\\24-1190", modified: "Today 11:15 AM" },
+    { name: "2026 job list.xlsx", isFolder: false, path: "J:\\Jobs\\2026\\2026 job list.xlsx", modified: "Today 7:58 AM", size: 48210 }],
+  "J:\\Jobs\\2026\\24-1187": [{ name: "24-1187 Layout.pdf", isFolder: false, path: "J:\\Jobs\\2026\\24-1187\\24-1187 Layout.pdf", modified: "Today 3:40 PM", size: 1254000 }, { name: "24-1187 Print Rev F.pdf", isFolder: false, path: "J:\\Jobs\\2026\\24-1187\\24-1187 Print Rev F.pdf", modified: "12/10/2026 1:22 PM", size: 402113 }, { name: "Setup photo.jpg", isFolder: false, path: "J:\\Jobs\\2026\\24-1187\\Setup photo.jpg", modified: "12/09/2026 6:15 AM", size: 2310442 }],
+};
+function demoDir(p) {
+  const top = "J:\\Jobs", parts = p ? p.slice(top.length + 1).split("\\") : [];
+  const crumbs = [{ name: "Jobs", path: "" }]; let acc = top; for (const x of parts) { acc += "\\" + x; crumbs.push({ name: x, path: acc }); }
+  return { type: "dir", path: p, crumbs, truncated: false, network: true, entries: window.DEMO_FS[p] || [] };
+}
 function demoHost(m) {
   if (m.type === "ready") {
     // The shop's real layout (from the printed schedule), as sample data for the preview.
@@ -1755,7 +1963,9 @@ function demoHost(m) {
     const rows = [["13", "Jason", "", "", "2682", "", "", "5/8 rd 12l14 crs", "", "", "more rod due 6-23"], ["(14)", "Branden", "", "", "2189", "", "no slotting", "5/8 hex crs", "", "", "keep running"], ["(15)", "Louis", "sammy", "", "2631", "", "no slotting", "5/16 hex brass", "", "", ""], ["16", "Aaron", "", "", "2189", "", "no slotting", "5/8 hex crs", "", "", "keep running"], ["(17)", "Toolsie", "laddy", "", "2647", "", "", "5/8 hex brass", "", "", ""], ["(18)", "Mike C.", "", "", "2666", "", "no slotting", "7/16 rd 6061 t6", "", "", ""], ["(20)", "Jose M.", "tom", "", "2500", "", "", "1/4 rd brass", "2128", "1/4 rd brass", ""], ["(21)", "Aaron", "", "1", "569a", "", "", "29/64 rd brass", "1532", "29/64 rd brass", ""], ["28", "Mohamed", "", "", "413", "", "", "29/64 rd brass", "1980", "29/64 rd brass", ""], ["(29)", "Brian", "sammy", "", "", "1773b", "no slotting", "15/32 rd alum", "2492", "1/2 rd alum", ""], ["(30)", "Mohamed", "Sammy", "", "2633", "", "no slotting", "15/32 hex brass", "", "", ""], ["(31)", "Mohamed", "", "", "1079", "", "", "13/32 RD BRASS", "939", "11/32 rd brass", "1079 is done when rod is done"], ["-32", "", "", "2", "1910", "", "", "29/64 rd crs", "", "", ""], ["(33)", "Pedro", "", "", "2632", "", "", "5/16 rd brass", "", "", ""], ["(34)", "Branden", "", "3", "2300", "", "no slotting", "9/16 hex brass", "", "", ""], ["(36)", "Pedro", "", "", "2640", "", "", "1/2 rd brass", "", "", ""], ["-37", "Pedro", "", "", "2632", "", "", "5/16 rd brass", "", "", ""], ["(38)", "Toolsie", "laddy", "", "2647", "", "", "5/8 rc hex brass", "", "", ""], ["(39)", "Mike C.", "", "", "2660", "", "", "7/8 rd 6061", "", "", ""], ["(40)", "Jose C.", "tom", "", "2270", "", "no slotting", "7/32 square", "", "", "cut all rod for 2270"], ["(41)", "Jason", "tom", "", "1596", "", "no slotting", "11/16 rd crs", "2339", "11/16 rd crs", ""], ["(42)", "Toolsie", "laddy", "", "2647", "", "no slotting", "5/8 rc hex", "", "", ""], ["43", "Aaron", "", "", "499", "", "no slotting", "3/8 RD BRASS", "1332", "3/8 rd brass", "more 3/8 due 6-22"], ["(44)", "Louis", "", "", "2654", "", "no slotting", "7/16  rd bronze", "2658", "7/16 rd bronze", ""], ["(45)", "Jose M.", "", "", "2579", "", "", "5/8 rd 1144", "", "", ""], ["(46)", "Louis", "", "", "1782", "", "", "5/8 hex alum", "", "", ""], ["(47)", "Carlos", "", "", "2674", "", "no slotting", "5/8 hex crs", "", "", ""], ["(48)", "Carlos", "", "", "2674", "", "no slotting", "5/8 hex crs", "", "", ""]];
     const looks = [[null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, null, null, {"f": "#F0605D"}, null, null], [null, null, null, {"f": "#FFF34F"}, {"f": "#F0605D"}, null, null, null, {"f": "#F0605D"}, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, {"f": "#F0605D"}, null, null], [null, null, {"f": "#FFF34F"}, null, null, {"f": "#F0605D"}, {"f": "#6BBF6B"}, null, {"f": "#F0605D"}, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, {"f": "#F0605D"}, null, null], [null, null, null, {"f": "#FFF34F"}, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, {"f": "#FFF34F"}, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F4A04A"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F4A04A"}, null, null, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, {"f": "#F0605D"}, null, null], [null, null, {"f": "#FFF34F"}, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, {"f": "#F0605D"}, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, {"f": "#F0605D"}, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, null, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null], [null, null, null, null, {"f": "#F0605D"}, null, {"f": "#6BBF6B"}, null, null, null, null]];
     const headerLooks = [null, null, {"f": "#FFF34F"}, {"f": "#FFF34F"}, null, null, null, null, null, null, null];
-    const colorKey = [{"text": "COLD JOB (3RD PRIORITY)", "fill": "#5B9BD5"}, {"text": "WARM JOB (2ND PRIORITY)", "fill": "#F4A04A"}, {"text": "FINISHING SOON", "fill": "#6BBF6B"}, {"text": "HOT JOB! (1ST PRIORITY)", "fill": "#F0605D"}];
+    const colorKey = [{ text: "NEW JOBS SCHEDULE - FOR REFERENCE ONLY", fill: "#F0605D", col: 0, title: true, color: "#7a0000" }, { text: "COLD JOB (3RD PRIORITY)", fill: "#5B9BD5", col: 4 }, { text: "WARM JOB (2ND PRIORITY)", fill: "#F4A04A", col: 6 }, { text: "FINISHING SOON", fill: "#6BBF6B", col: 7 }, { text: "HOT JOB! (1ST PRIORITY)", fill: "#F0605D", col: 9 }];
+    const footer = [{ text: "UPDATED   12/16/26   09:24 AM" }, { text: "THIS LIST IS SUBJECT TO CHANGE" }, { text: "PLEASE 5S", fill: "#F0605D", bold: true }, { text: "MACHINES WITH A GREEN BACKGROUND WILL BE FINISHING SOON", fill: "#6BBF6B", bold: true },
+      { text: "If we have machine or tooling problems close to the end of a production run, please check to see if job can be called complete before waiting for parts/tools and keeping machine down" }];
     receive({ type: "state", settings: { scheduleFolder: "\\\\SHOPSERVER\\Shared\\Schedule", scheduleFileName: "Shop Schedule.xlsx", scheduleSheet: "", jobFolder: "\\\\SHOPSERVER\\Shared\\Jobs", headerRow: 2, jobColumn: "", partColumn: "", autoRefreshMinutes: 5, dataFolder: "" }, version: "1.0 beta 1", hasUpdateToken: !!(window.DEMO_TOKEN),
       parts: [
         { partNumber: "B-1001", description: "Spindle bearing, front", inStock: "2", price: "184.00", picture: demoPic("bearing"), timesOrdered: 3, lastOrdered: "11/02/2026" },
@@ -1765,9 +1975,13 @@ function demoHost(m) {
         { partNumber: "B-4402", description: "Clutch shoe", inStock: "0", price: "95.00", picture: demoPic("shoe"), timesOrdered: 7, lastOrdered: "12/12/2026" },
         { partNumber: "B-5120", description: "Index lock pin", inStock: "3", price: "17.40", picture: "", timesOrdered: 0, lastOrdered: "" },
       ],
-      schedule: { columns: cols, rows, looks, headerLooks, colorKey, sheetNames: ["Schedule"], sheetName: "Schedule", fileName: "Shop Schedule.xlsx",
+      schedule: { columns: cols, rows, looks, headerLooks, colorKey, footer, sheetNames: ["Schedule"], sheetName: "Schedule", fileName: "Shop Schedule.xlsx",
                   fileLastWrite: "06/24/2026 2:04 PM", loadedAt: "2:11 PM", jobColumn: "RUNNING", partColumn: null, editable: true, rowNumbers: rows.map((_, i) => i + 3) },
       scheduleError: null });
+    S.activity = [
+      { when: "Today 9:24 AM", who: "ZASA", file: "Shop Schedule.xlsx", changes: ["(29) · RUNNING: 2143 → 2393", "(29) · NOTES: 2393 is done when rod is done", "(15) · Column I: 5/16 hex brass → 3/8 hex 303 ss", "(18) · RUNNING 2541 is now COLD JOB (3RD PRIORITY)"] },
+      { when: "Today 7:02 AM", who: "Mike", file: "Shop Schedule.xlsx", changes: ["Added (48): Carlos · sammy · 2189 · 5/8 hex crs", "(44) · NEXT JOB: 2658"] },
+      { when: "Yesterday 3:41 PM", who: "ZASA", file: "Shop Schedule.xlsx", changes: ["(20) · BEING SETUP: 2692"] }];
     S.files = ["Shop Schedule.xlsx", "Shop Schedule - 2025.xlsx"];
     S.recent = [
       { name: "24-1187 Print Rev F.pdf", where: "Jobs\\2026\\24-1187", isFolder: false, openedAt: "Today 3:42 PM" },
@@ -1804,6 +2018,12 @@ function demoHost(m) {
     { name: m.query + " Print Rev F.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/10/2026 1:22 PM", path: "" },
     { name: m.query + " Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/14/2026 3:40 PM", path: "" },
     { name: m.query + " Tool Layout.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/15/2026 7:05 AM", path: "" } ] });
+  else if (m.type === "listDir") { const p = m.path || ""; setTimeout(() => receive(demoDir(p)), 120); }
+  else if (m.type === "renameEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].map(e => e.path === m.path ? Object.assign({}, e, { name: m.name }) : e); receive({ type: "entryChanged", toast: "Renamed to " + m.name }); }
+  else if (m.type === "deleteEntry") { const d = window.DEMO_FS; for (const k in d) d[k] = d[k].filter(e => e.path !== m.path); receive({ type: "entryChanged", toast: "Deleted " + m.path.split("\\").pop() }); }
+  else if (m.type === "printSchedule") toast("Opening the schedule in Excel…");
+  else if (m.type === "clearActivity") { S.activity = []; render(); }
+  else if (m.type === "saveNavLabels" || m.type === "saveHome") { }
   else if (m.type === "listFiles") receive({ type: "files", files: ["Shop Schedule.xlsx", "Shop Schedule - 2025.xlsx"] });
 }
 

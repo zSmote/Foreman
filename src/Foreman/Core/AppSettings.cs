@@ -56,6 +56,12 @@ public sealed class AppSettings
     /// <summary>The website tiles on Tooling. Null until someone changes them, so the page shows the starting set.</summary>
     public List<WebSite>? Sites { get; set; }
 
+    /// <summary>New names for the categories, by key (parts, schedule, lookup, tools). Missing keys keep their usual names.</summary>
+    public Dictionary<string, string> NavLabels { get; set; } = new();
+
+    /// <summary>What Home shows.</summary>
+    public HomeOptions Home { get; set; } = new();
+
     /// <summary>Copies the values that only Foreman itself sets (not the Configuration form) from another settings object.</summary>
     public void KeepInternal(AppSettings from)
     {
@@ -63,6 +69,8 @@ public sealed class AppSettings
         AutoUpdate = from.AutoUpdate;
         DavenportCatalogHash = from.DavenportCatalogHash;
         Sites = from.Sites;
+        NavLabels = from.NavLabels;
+        Home = from.Home;
     }
 
     public string ScheduleFilePath =>
@@ -72,6 +80,16 @@ public sealed class AppSettings
 
     public string EffectiveDataFolder =>
         string.IsNullOrWhiteSpace(DataFolder) ? SettingsStore.DefaultFolder : DataFolder.Trim();
+}
+
+/// <summary>Home page choices.</summary>
+public sealed class HomeOptions
+{
+    public bool Banner { get; set; } = true;
+    public string BannerTitle { get; set; } = "";
+    public bool Activity { get; set; } = true;
+    public List<string> Hidden { get; set; } = new();
+    public int Columns { get; set; } = 3;
 }
 
 /// <summary>One tile on the Tooling page.</summary>

@@ -21,14 +21,20 @@ Needs Windows 10 or 11 (64-bit). It uses the Edge WebView2 runtime that ships wi
   **Edit** on the Schedule page are written into the file (.xlsx / .xlsm only) only when you press Save, and only if
   nobody has it open in Excel and nobody changed the same cells since it was loaded. A backup copy goes to
   `%APPDATA%\Foreman\Schedule backups` first (the newest 50 are kept). Formatting, formulas and other sheets are kept.
-  "Open in Excel" opens a read-only temp copy.
+  "Open in Excel" opens a read-only temp copy. **Print** opens that same copy in Excel and shows Excel's own
+  print screen, so the printout uses the sheet's page setup.
+- **Recent changes on Home:** when someone else saves the schedule, Foreman compares it with the last copy it saw
+  and lists what changed and who saved it (from the workbook's "last saved by"). Kept in
+  `%APPDATA%\Foreman\activity.json` and `schedule-snapshot.json`.
 - **Settings:** `%APPDATA%\Foreman\settings.json`
 - **Davenport parts list:** `%APPDATA%\Foreman\parts.json` (or the folder set under "Save parts in"), with part
   pictures in an `images` folder next to it. A `.bak` of the previous version is kept on every save.
 - **Tooling websites:** the tiles are saved in `settings.json`. Sites open in Foreman's own browser, which keeps
   its sign-ins in `%LOCALAPPDATA%\Foreman\WebView2`. (An old `tooling.json` from earlier builds is left alone.)
 - **Part pictures from Davenport:** fetched from Davenport's parts portal (portal.brinkmanig.com) by part number.
-- **Prints and layouts folder:** read only. Foreman opens files there but never changes them.
+- **Prints and layouts folder:** browsed like a file explorer, but never outside that folder. Files and folders
+  can be renamed and deleted there. Deletes go to the Recycle Bin on a local drive; on a network drive Windows has
+  no Recycle Bin, so Foreman warns that the delete is permanent before doing it.
   Recently opened files are listed in `%APPDATA%\Foreman\recent.json`.
 
 ## Updates

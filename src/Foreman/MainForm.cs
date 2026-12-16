@@ -27,6 +27,7 @@ public sealed class MainForm : Form
     private ScheduleData? _schedule;
     private string? _scheduleError;
     private bool _loadingSchedule;
+    private bool _skipNextDiff; // set while reloading right after Foreman saved, so its own edits aren't listed as someone else's
 
     private readonly SplashForm? _splash;
     private bool _readyRaised;
@@ -52,12 +53,45 @@ public sealed class MainForm : Form
         _updateTimer.Tick += async (_, _) => await CheckForUpdateAsync(quiet: true);
     }
 
-    /// <summary>Starts loading while the window is still hidden behind the boot screen.</summary>
+    // While Foreman loads, the window is open but parked off screen and kept off the taskbar, so the page can draw
+    // completely behind the boot screen. Reveal() then moves it into view in one step.
+    private bool _revealed;
+    private const int WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, GWL_EXSTYLE = -20;
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            if (!_revealed) cp.ExStyle = (cp.ExStyle | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW;
+            return cp;
+        }
+    }
+
+    protected override bool ShowWithoutActivation => !_revealed;
+
+    /// <summary>Starts loading while the window is still out of sight behind the boot screen.</summary>
     public void Begin()
     {
-        _ = Handle;
-        _ = _web.Handle; // WebView2 can start before the window is shown
+        StartPosition = FormStartPosition.Manual;
+        Location = new Point(-32000, -32000);
+        Show();
         _ = StartAsync();
+    }
+
+    /// <summary>Brings the fully drawn window into view, centered, and onto the taskbar.</summary>
+    public void Reveal()
+    {
+        if (_revealed) return;
+        _revealed = true;
+        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        var size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
+        Visible = false;
+        var ex = (long)Native.GetWindowLongPtr(Handle, GWL_EXSTYLE);
+        Native.SetWindowLongPtr(Handle, GWL_EXSTYLE, (IntPtr)((ex & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW));
+        Bounds = new Rectangle(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2, size.Width, size.Height);
+        Visible = true;
+        Activate();
     }
 
     private void Status(string text) => _splash?.SetStatus(text);
@@ -66,7 +100,7 @@ public sealed class MainForm : Form
     {
         if (_readyRaised) return;
         _readyRaised = true;
-        await Task.Delay(150); // let the page draw
+        await Task.Delay(300); // let the page finish drawing
         Ready?.Invoke();
     }
 
@@ -231,6 +265,78 @@ public sealed class MainForm : Form
                 }
                 break;
 
+            case "listDir":
+            {
+                var jobRoot = _settings.JobFolder;
+                var want = (string?)m["path"] ?? "";
+                if (string.IsNullOrWhiteSpace(jobRoot)) { Post(new { type = "dir", error = "Pick the prints and layouts folder in Configuration." }); break; }
+                try
+                {
+                    var (dirPath, entries, truncated) = await Task.Run(() => JobFiles.List(jobRoot, want));
+                    var top = Path.GetFullPath(jobRoot.Trim()).TrimEnd('\\', '/');
+                    // Breadcrumbs from the job folder down to this folder.
+                    var crumbs = new List<object> { new { name = Path.GetFileName(top) is { Length: > 0 } tn ? tn : top, path = "" } };
+                    var rel = Path.GetRelativePath(top, dirPath);
+                    if (rel != ".")
+                    {
+                        var acc = top;
+                        foreach (var part in rel.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+                        { acc = Path.Combine(acc, part); crumbs.Add(new { name = part, path = acc }); }
+                    }
+                    Post(new
+                    {
+                        type = "dir", path = rel == "." ? "" : dirPath, crumbs, truncated, network = JobFiles.IsNetwork(dirPath),
+                        entries = entries.Select(e => new { e.Name, e.IsFolder, e.Path, e.Size, modified = RecentFiles.When(e.Modified), ticks = e.Modified.Ticks }),
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"Prints and layouts: couldn't list {want}", ex);
+                    Post(new { type = "dir", path = want, error = Friendly(ex) });
+                }
+                break;
+            }
+
+            case "renameEntry":
+            {
+                var from = (string?)m["path"] ?? "";
+                try
+                {
+                    var to = await Task.Run(() => JobFiles.Rename(_settings.JobFolder, from, (string?)m["name"] ?? ""));
+                    Log.Info($"Prints and layouts: renamed {from} to {Path.GetFileName(to)}");
+                    var recent = RecentFiles.Load().Select(r => string.Equals(r.Path, from, StringComparison.OrdinalIgnoreCase) ? r with { Path = to, Name = Path.GetFileName(to) } : r).ToList();
+                    RecentFiles.Save(recent);
+                    Post(new { type = "recent", recent = RecentForPage() });
+                    Post(new { type = "entryChanged", toast = "Renamed to " + Path.GetFileName(to) });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"Prints and layouts: rename of {from} failed", ex);
+                    Post(new { type = "toast", text = "Couldn't rename: " + Friendly(ex) });
+                }
+                break;
+            }
+
+            case "deleteEntry":
+            {
+                var victim = (string?)m["path"] ?? "";
+                try
+                {
+                    await Task.Run(() => JobFiles.Delete(_settings.JobFolder, victim));
+                    Log.Info($"Prints and layouts: deleted {victim}");
+                    RecentFiles.Save(RecentFiles.Load().Where(r => !string.Equals(r.Path, victim, StringComparison.OrdinalIgnoreCase)).ToList());
+                    Post(new { type = "recent", recent = RecentForPage() });
+                    Post(new { type = "entryChanged", toast = "Deleted " + Path.GetFileName(victim) });
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    Log.Error($"Prints and layouts: delete of {victim} failed", ex);
+                    Post(new { type = "toast", text = "Couldn't delete: " + Friendly(ex) });
+                }
+                break;
+            }
+
             case "openJobFile":
                 var target = (string?)m["path"] ?? "";
                 if (JobFiles.IsInside(_settings.JobFolder, target) && (File.Exists(target) || Directory.Exists(target)))
@@ -333,6 +439,21 @@ public sealed class MainForm : Form
                 SettingsStore.Save(_settings);
                 break;
 
+            case "clearActivity":
+                ActivityLog.Clear();
+                PostState();
+                break;
+
+            case "saveNavLabels":
+                _settings.NavLabels = m["labels"].Deserialize<Dictionary<string, string>>(Web) ?? new();
+                SettingsStore.Save(_settings);
+                break;
+
+            case "saveHome":
+                _settings.Home = m["home"].Deserialize<HomeOptions>(Web) ?? new();
+                SettingsStore.Save(_settings);
+                break;
+
             case "saveScheduleZoom":
                 _settings.ScheduleZoom = Math.Clamp((double?)m["zoom"] ?? 1, 0, 2);
                 SettingsStore.Save(_settings);
@@ -409,6 +530,10 @@ public sealed class MainForm : Form
             case "openScheduleCopy":
                 OpenScheduleCopy();
                 break;
+
+            case "printSchedule":
+                PrintScheduleInExcel();
+                break;
         }
     }
 
@@ -429,6 +554,7 @@ public sealed class MainForm : Form
             var result = await Task.Run(() => ScheduleWriter.Save(_settings, loaded, new ScheduleChanges(edits, newRows)));
             Log.Info($"Schedule: saved {result.CellsChanged} cell(s) and {result.RowsAdded} new row(s) to {loaded.FilePath}. Backup: {result.BackupPath}");
             _loadingSchedule = false;
+            _skipNextDiff = true;
             await ReloadScheduleAsync();
             Post(new { type = "scheduleSaved", cells = result.CellsChanged, rows = result.RowsAdded });
         }
@@ -576,6 +702,14 @@ public sealed class MainForm : Form
         {
             _schedule = await Task.Run(() => ScheduleReader.Load(settings));
             _scheduleError = null;
+            var loadedNow = _schedule;
+            var own = _skipNextDiff; _skipNextDiff = false;
+            try
+            {
+                if (await Task.Run(() => ActivityLog.Record(loadedNow, own)))
+                    Post(new { type = "toast", text = $"The schedule was changed{(string.IsNullOrWhiteSpace(loadedNow.LastModifiedBy) ? "" : " by " + loadedNow.LastModifiedBy)}. See Recent changes on Home." });
+            }
+            catch (Exception ex) { Log.Warn("Recent changes: couldn't compare the schedule: " + ex.Message); }
         }
         catch (Exception ex)
         {
@@ -618,7 +752,8 @@ public sealed class MainForm : Form
             rowNumbers = _schedule.RowNumbers,
             looks = _schedule.Looks is null ? null : _schedule.RowNumbers.Select(rn => Enumerable.Range(0, _schedule.Table.Columns.Count).Select(c => LookForPage(_schedule.Looks.Get(rn, c)))),
             headerLooks = _schedule.Looks is null ? null : Enumerable.Range(0, _schedule.Table.Columns.Count).Select(c => LookForPage(_schedule.Looks.Get(_schedule.HeaderRow, c))),
-            colorKey = _schedule.Key.Select(k => new { text = k.Text, fill = k.Fill }),
+            colorKey = _schedule.Key.Select(k => new { text = k.Text, fill = k.Fill, col = k.Column, color = k.Color, title = k.Title }),
+            footer = _schedule.Footer.Select(f => new { text = f.Text, fill = f.Fill, color = f.Color, bold = f.Bold }),
             editable = ScheduleWriter.CanEdit(_schedule.FilePath),
             sheetNames = _schedule.SheetNames,
             sheetName = _schedule.SheetName,
@@ -640,6 +775,7 @@ public sealed class MainForm : Form
             recent = RecentForPage(),
             imageBase = $"https://{ImageHost}/",
             version = AppVersion.Display,
+            activity = ActivityLog.Load().Take(20).Select(a => new { when = RecentFiles.When(a.When), a.Who, a.File, a.Changes }),
             hasUpdateToken = Updater.HasToken,
         });
     }
@@ -836,6 +972,62 @@ public sealed class MainForm : Form
     }
 
     /// <summary>Opens a read-only temporary copy, so nothing typed in Excel can be saved over the shop's file.</summary>
+    /// <summary>
+    /// Prints the schedule the way Excel prints it: a read-only copy opens in Excel on the schedule's sheet, straight
+    /// to Excel's own Print screen (printer, copies, preview). The shop's file itself is never opened.
+    /// </summary>
+    private void PrintScheduleInExcel()
+    {
+        var path = _settings.ScheduleFilePath;
+        if (!File.Exists(path)) { Post(new { type = "toast", text = "Can't find the schedule file." }); return; }
+        string copy;
+        try
+        {
+            copy = Path.Combine(Path.GetTempPath(), $"Foreman - schedule to print {DateTime.Now:HHmmss}" + Path.GetExtension(path));
+            using (var src = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var dst = new FileStream(copy, FileMode.Create, FileAccess.Write))
+                src.CopyTo(dst);
+        }
+        catch (Exception ex) { Log.Error("Print: couldn't copy the schedule", ex); Post(new { type = "toast", text = "Couldn't read the schedule to print it: " + Friendly(ex) }); return; }
+
+        var sheet = _schedule?.SheetName ?? "";
+        Post(new { type = "toast", text = "Opening Excel's Print screen…" });
+        // Excel is driven from its own thread so Foreman doesn't freeze while Excel starts.
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var type = Type.GetTypeFromProgID("Excel.Application") ?? throw new InvalidOperationException("Excel isn't installed on this PC.");
+                dynamic xl = Activator.CreateInstance(type)!;
+                xl.Visible = true;
+                dynamic wb = xl.Workbooks.Open(copy, 0, true); // don't update links, read-only
+                if (sheet.Length > 0) { try { wb.Worksheets[sheet].Activate(); } catch { } }
+                try { xl.WindowState = -4137; } catch { } // maximized
+                try { Native.SetForegroundWindow(new IntPtr((long)xl.Hwnd)); } catch { }
+                Thread.Sleep(400);
+                try { xl.CommandBars.ExecuteMso("PrintPreviewAndPrint"); }
+                catch { BeginInvoke(() => Post(new { type = "toast", text = "The schedule is open in Excel. Press Ctrl+P to print." })); }
+                Log.Info("Print: schedule opened in Excel's Print screen");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Print: couldn't drive Excel, using Windows' print command instead", ex);
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(copy) { UseShellExecute = true, Verb = "print" });
+                    BeginInvoke(() => Post(new { type = "toast", text = "Sent the schedule to the default printer through Excel." }));
+                }
+                catch (Exception ex2)
+                {
+                    Log.Error("Print failed", ex2);
+                    BeginInvoke(() => Post(new { type = "toast", text = "Couldn't print: " + ex2.Message }));
+                }
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
+
     private void OpenScheduleCopy()
     {
         var path = _settings.ScheduleFilePath;
