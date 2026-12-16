@@ -497,6 +497,7 @@
   .jt-job { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 700; font-size: 14px; background: var(--fill); padding: 3px 9px; border-radius: 7px; }
   .jt-job.big { font-size: 22px; padding: 6px 14px; border-radius: 10px; color: var(--accent); }
   .jt-on { font-size: 12px; color: var(--green); font-weight: 600; }
+  .jt-pic { width: 58px; padding-right: 0 !important; } .jt-pic .thumb { width: 40px; height: 40px; }
   .jt-none { color: var(--secondary); padding: 8px 2px; }
   .jt-list tbody tr { cursor: pointer; }
   .sup-note { font-size: 12px; font-weight: 400; margin-top: 2px; }
@@ -1940,8 +1941,8 @@ function jtCard(j, i, s) {
       <div class="jt-desc"><b>${esc(j.description || "Job " + j.job)}</b>${s ? `<span class="jt-on">Running on ${esc(s.machine)}</span>` : ""}</div><span class="grow"></span>
       <button class="btn" data-jcopyall="${i}" title="Copies every part number with its qty, one per line">${COPY_ICON}Copy all part #s</button>
       <button class="btn" data-jedit="${i}">Edit job</button><button class="btn primary" data-jadd="${i}">${PLUS_ICON}Add tool</button></div>
-    ${tools.length ? `<table class="parts sup"><thead><tr><th>Tool</th><th style="width:150px">MSC # / Part #</th><th style="width:150px">Mfr #</th><th style="width:70px">Qty</th><th style="width:150px">Website</th><th style="width:96px"></th></tr></thead><tbody>
-      ${tools.map((t, ti) => `<tr data-jt="${i}:${ti}"><td class="strong">${esc(t.name)}${t.notes ? `<div class="muted sup-note">${esc(t.notes)}</div>` : ""}</td>
+    ${tools.length ? `<table class="parts sup"><thead><tr><th style="width:58px"></th><th>Tool</th><th style="width:150px">MSC # / Part #</th><th style="width:150px">Mfr #</th><th style="width:70px">Qty</th><th style="width:150px">Website</th><th style="width:96px"></th></tr></thead><tbody>
+      ${tools.map((t, ti) => `<tr data-jt="${i}:${ti}"><td class="jt-pic">${thumb(t, "thumb")}</td><td class="strong">${esc(t.name)}${t.notes ? `<div class="muted sup-note">${esc(t.notes)}</div>` : ""}</td>
         <td>${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}</td><td>${t.mfrNumber ? `<span class="muted">${esc(t.mfrNumber)}</span>` : ""}</td><td>${esc(t.qty)}</td><td>${supplyChip(t)}</td>
         <td class="sup-acts">${t.partNumber ? `<button class="btn icon" data-jtcopy="${i}:${ti}" title="Copy part number">${COPY_ICON}</button>` : ""}${t.url ? `<button class="btn icon" data-jtopen="${i}:${ti}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
       : `<div class="jt-none">No tools on this job yet. Press Add tool, or open MSC in Tooling and use Add to Foreman on a product page.</div>`}</div>`;
@@ -1952,9 +1953,9 @@ function openJobTool(j, t) {
   S.web = { from: "jobtools", job: j.job, site: { name: t.name, url, color: st ? st.color : "", logo: "" }, query: "", startUrl: url, go: true, title: "", url: "", canBack: false, canForward: false, loading: true };
   S.view = "jobtools"; render();
 }
-function saveJobTooling(list, toastText) {
+function saveJobTooling(list, toastText, pictureFor) {
   list.sort((a, b) => a.job.localeCompare(b.job, undefined, { numeric: true }));
-  S.jobTooling = list; send({ type: "saveJobTooling", jobs: list, toast: toastText || "" });
+  S.jobTooling = list; send({ type: "saveJobTooling", jobs: list, toast: toastText || "", pictureFor: pictureFor || null });
   if (!host) { if (toastText) toast(toastText); render(); }
 }
 function editJob(index, startJob) {
@@ -1988,8 +1989,10 @@ function editTool(ji, ti) {
   const all = S.jobTooling || [], j = all[ji], t = ti === null ? { website: "MSC Direct" } : j.tools[ti];
   const siteNames = sites().map(s => s.name), cur = ti === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(t);
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
+  S.sheetPicture = t.picture || ""; S.fetchingFor = "";
   openSheet(ti === null ? `Add a tool to job ${esc(j.job)}` : esc(t.name),
-    `<div class="group" style="margin-top:12px">
+    `<div class="part-sheet"><div class="photo-col"><div class="photo" id="photo" title="Click to choose a picture, or paste one with Ctrl+V"></div></div>
+    <div class="group">
       ${field("tName", "Tool", t.name, 'placeholder="e.g. #7 drill, 1/4-20 form tap, cutoff blade"')}
       ${field("tPn", "MSC # / Part #", t.partNumber, 'placeholder="The website\'s item number, e.g. the MSC #"')}
       ${field("tMfr", "Mfr #", t.mfrNumber, 'placeholder="The maker\'s part number (optional)"')}
@@ -1997,16 +2000,18 @@ function editTool(ji, ti) {
       <div class="row"><label>Website</label><div class="field"><select id="tSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
       ${field("tUrl", "Product link", t.url, 'placeholder="Paste the product page address (optional)"')}
       ${field("tNotes", "Notes", t.notes, 'placeholder="Which operation, coating, who to ask…"')}
-    </div>`,
+    </div></div>`,
     `${ti === null ? "" : `<button class="btn danger" id="delTool">Delete</button>`}<span class="grow"></span>
      <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveTool">Save</button>`);
   $("sheet").classList.add("wide");
+  renderSheetPhoto();
+  $("photo").onclick = () => send({ type: "choosePicture" });
   $("tUrl").onchange = () => { const st = supplySite({ url: $("tUrl").value }); if (st) $("tSite").value = st.name; };
   $("cancel").onclick = closeSheet;
   const update = fn => { const list = all.slice(), jj = { ...j, tools: (j.tools || []).slice() }; fn(jj.tools); list[ji] = jj; return list; };
   $("saveTool").onclick = () => {
     const n = { ...t, name: $("tName").value.trim(), partNumber: $("tPn").value.trim(), mfrNumber: $("tMfr").value.trim(), qty: $("tQty").value.trim(),
-      website: $("tSite").value, url: $("tUrl").value.trim(), notes: $("tNotes").value.trim() };
+      website: $("tSite").value, url: $("tUrl").value.trim(), notes: $("tNotes").value.trim(), picture: S.sheetPicture || "" };
     if (!n.name && !n.partNumber) { toast("Type the tool or its part number"); $("tName").focus(); return; }
     if (!n.name) n.name = n.partNumber;
     saveJobTooling(update(tools => ti === null ? tools.push(n) : (tools[ti] = n)), ti === null ? `Added to job ${j.job}` : "Saved"); closeSheet();
@@ -2102,11 +2107,11 @@ function onProductGrabbed(m) {
       if (ji < 0) { list.push({ job, description: "", tools: [] }); ji = list.length - 1; }
       const jj = list[ji] = { ...list[ji], tools: (list[ji].tools || []).slice() };
       const mfr = pr.mpn && pr.mpn !== pn ? pr.mpn : (pr.sku && pr.sku !== pn ? pr.sku : "");
-      const tool = { name: name || pn, partNumber: pn, mfrNumber: mfr, website: st ? st.name : "", url: pr.url, qty: $("aQty").value.trim(), notes: $("aJNotes").value.trim() };
+      const tool = { name: name || pn, partNumber: pn, mfrNumber: mfr, website: st ? st.name : "", url: pr.url, qty: $("aQty").value.trim(), notes: $("aJNotes").value.trim(), picture: host ? "" : pr.image || "" };
       const ti = jj.tools.findIndex(t => pn && t.partNumber.trim().toLowerCase() === pn.toLowerCase());
-      if (ti >= 0) jj.tools[ti] = { ...jj.tools[ti], ...tool, qty: tool.qty || jj.tools[ti].qty, notes: tool.notes || jj.tools[ti].notes }; else jj.tools.push(tool);
+      if (ti >= 0) jj.tools[ti] = { ...jj.tools[ti], ...tool, qty: tool.qty || jj.tools[ti].qty, notes: tool.notes || jj.tools[ti].notes, picture: jj.tools[ti].picture || tool.picture }; else jj.tools.push(tool);
       S.jtLastJob = jj.job;
-      saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} on job ${jj.job}`);
+      saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} on job ${jj.job}`, pr.image && pn ? { job: jj.job, partNumber: pn, imageUrl: pr.image } : null);
     } else {
       if (!name) { toast("Type what the item is"); $("aName").focus(); return; }
       const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim() };
@@ -3224,6 +3229,9 @@ function demoPic(kind) {
     pad: '<rect x="20" y="34" width="60" height="32" rx="6" fill="url(#g)"/><rect x="28" y="42" width="44" height="6" rx="3" fill="#f4f5f6"/>',
     roll: '<ellipse cx="50" cy="50" rx="30" ry="30" fill="url(#g)"/><rect x="45" y="14" width="10" height="72" rx="4" fill="#6c757d"/>',
     shoe: '<path d="M18 62 A34 34 0 0 1 82 62 L70 62 A22 22 0 0 0 30 62 Z" fill="url(#g)"/>',
+    drill: '<path d="M14 80 L66 28 L80 20 L72 34 L20 86 Z" fill="url(#g)"/><path d="M30 64l8 8M40 54l8 8M50 44l8 8" stroke="#5f6870" stroke-width="3"/>',
+    tap: '<rect x="44" y="12" width="12" height="30" fill="url(#g)"/><rect x="40" y="42" width="20" height="44" rx="3" fill="url(#g)"/><path d="M40 50h20M40 58h20M40 66h20M40 74h20" stroke="#5f6870" stroke-width="3"/>',
+    blade: '<path d="M12 44 L88 38 L88 52 L12 58 Z" fill="url(#g)"/><path d="M80 38 L88 30 L88 38 Z" fill="#5f6870"/>',
   };
   return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fafafa"/>${metal}${shapes[kind]}</svg>`);
 }
@@ -3305,12 +3313,12 @@ function demoHost(m) {
         { name: "Brake cleaner", partNumber: "05543210", website: "MSC Direct", url: "", category: "Cleaning", price: "58.80", notes: "" },
         { name: "Oil dry absorbent, 40 lb", partNumber: "8841-40", website: "", url: "", category: "Cleaning", price: "14.50", notes: "From the hardware store" }], jobTooling: [
         { job: "2682", description: "Brass fitting, 5/8 rd", tools: [
-          { name: "#7 jobber drill, cobalt", partNumber: "01234567", mfrNumber: "C7-JBR", website: "MSC Direct", url: "https://www.mscdirect.com/", qty: "12", notes: "Center drill op" },
-          { name: "1/4-20 form tap, H5", partNumber: "02345678", mfrNumber: "FT1420H5", website: "MSC Direct", url: "https://www.mscdirect.com/", qty: "6", notes: "" },
-          { name: "Cutoff blade, 1/16 wide", partNumber: "03456789", mfrNumber: "CB-062", website: "MSC Direct", url: "", qty: "4", notes: "" },
+          { picture: demoPic("drill"), name: "#7 jobber drill, cobalt", partNumber: "01234567", mfrNumber: "C7-JBR", website: "MSC Direct", url: "https://www.mscdirect.com/", qty: "12", notes: "Center drill op" },
+          { picture: demoPic("tap"), name: "1/4-20 form tap, H5", partNumber: "02345678", mfrNumber: "FT1420H5", website: "MSC Direct", url: "https://www.mscdirect.com/", qty: "6", notes: "" },
+          { picture: demoPic("blade"), name: "Cutoff blade, 1/16 wide", partNumber: "03456789", mfrNumber: "CB-062", website: "MSC Direct", url: "", qty: "4", notes: "" },
           { name: "1/2 radius form tool", partNumber: "FT-0500R", mfrNumber: "", website: "ISMS", url: "", qty: "1", notes: "Ask for the screw machine grind" }] },
         { job: "2189", description: "Steel spacer, 5/8 hex", tools: [
-          { name: "3/8 stub drill, TiN", partNumber: "04567890", mfrNumber: "SD-375", website: "MSC Direct", url: "", qty: "10", notes: "" },
+          { picture: demoPic("drill"), name: "3/8 stub drill, TiN", partNumber: "04567890", mfrNumber: "SD-375", website: "MSC Direct", url: "", qty: "10", notes: "" },
           { name: "Chamfer tool, 90°", partNumber: "05678901", mfrNumber: "", website: "MSC Direct", url: "", qty: "2", notes: "" }] },
         { job: "1596", description: "Bushing", tools: [] }], links: [{ name: "Shop schedule", ok: true }, { name: "Vacation calendar", ok: true }, { name: "Job prints and layouts", ok: true },
         { name: "Blank layout", ok: !new URLSearchParams(location.search).get("links"), problem: "not set" }, ...(new URLSearchParams(location.search).get("links") === "2" ? [{ name: "Foreman's own lists", ok: false, problem: "folder not found" }] : [])] });

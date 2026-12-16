@@ -23,6 +23,8 @@ public sealed class JobTool
     /// <summary>How many the job uses or usually orders.</summary>
     public string Qty { get; set; } = "";
     public string Notes { get; set; } = "";
+    /// <summary>Small product picture, saved in the data folder's images folder like the parts pictures.</summary>
+    public string Picture { get; set; } = "";
 }
 
 /// <summary>Keeps the job tooling list in jobtooling.json inside Foreman's data folder, next to the parts and supplies lists.</summary>

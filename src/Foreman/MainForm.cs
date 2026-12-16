@@ -214,6 +214,22 @@ public sealed class MainForm : Form
 
             case "saveJobTooling":
                 _jobTooling = m["jobs"].Deserialize<List<JobTools>>(Web) ?? new();
+                // A tool added from a product page: save its picture next to the parts pictures.
+                if (m["pictureFor"] is { } pf && (string?)pf["imageUrl"] is { Length: > 0 } jtImg && Uri.TryCreate(jtImg, UriKind.Absolute, out var jtUri) && jtUri.Scheme is "http" or "https")
+                {
+                    var jtJob = ((string?)pf["job"] ?? "").Trim();
+                    var jtPn = ((string?)pf["partNumber"] ?? "").Trim();
+                    var tool = _jobTooling.FirstOrDefault(j => string.Equals(j.Job.Trim(), jtJob, StringComparison.OrdinalIgnoreCase))?
+                        .Tools.FirstOrDefault(t => string.Equals(t.PartNumber.Trim(), jtPn, StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(t.Picture));
+                    if (tool is not null && await WebSearchPanel.DownloadPictureAsync(jtImg, _webSearch?.CurrentUrl) is { } got)
+                    {
+                        var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
+                        Directory.CreateDirectory(dir);
+                        var name = Guid.NewGuid().ToString("N")[..12] + got.Ext;
+                        await File.WriteAllBytesAsync(Path.Combine(dir, name), got.Bytes);
+                        tool.Picture = "images/" + name;
+                    }
+                }
                 new JobToolingStore(_settings.EffectiveDataFolder).Save(_jobTooling);
                 PostState();
                 if ((string?)m["toast"] is { Length: > 0 } jtText) Post(new { type = "toast", text = jtText });
