@@ -25,6 +25,7 @@ public sealed class MainForm : Form
     private AppSettings _settings = SettingsStore.Load();
     private List<Part> _parts = new();
     private List<Supply> _supplies = new();
+    private List<JobTools> _jobTooling = new();
     private ScheduleData? _schedule;
     private string? _scheduleError;
     private bool _loadingSchedule;
@@ -110,8 +111,17 @@ public sealed class MainForm : Form
         Ready?.Invoke();
     }
 
+    private readonly System.Diagnostics.Stopwatch _boot = System.Diagnostics.Stopwatch.StartNew();
+
     private async Task StartAsync()
     {
+        // Read the page out of Foreman.exe while the browser part starts, instead of after.
+        var pageHtml = Task.Run(() =>
+        {
+            using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.index.html")!;
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        });
         try
         {
             Status("Starting up…");
@@ -121,7 +131,7 @@ public sealed class MainForm : Form
             _browserFetcher = new BrowserFetcher(this, env);
             _webSearch = new WebSearchPanel(this, env, Post);
             _webSearch.LogoFound += (tile, bytes, ext) => BeginInvoke(() => SaveSiteLogo(tile, bytes, ext, auto: true));
-            Log.Info($"Foreman {AppVersion.Current} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString}");
+            Log.Info($"Foreman {AppVersion.Current} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString} (browser ready in {_boot.Elapsed.TotalSeconds:0.0}s)");
         }
         catch (Exception ex)
         {
@@ -155,9 +165,7 @@ public sealed class MainForm : Form
 
         _files.Attach(core);
 
-        using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("Foreman.index.html")!;
-        using var reader = new StreamReader(stream);
-        core.NavigateToString(await reader.ReadToEndAsync());
+        core.NavigateToString(await pageHtml);
 
         Status("Loading your parts…");
         MapDataFolder();
@@ -178,12 +186,14 @@ public sealed class MainForm : Form
                 if (!string.IsNullOrEmpty(_settings.ScheduleFilePath))
                 {
                     Status("Reading the schedule…");
-                    // Show the window once the schedule is in, or after a few seconds if the share is slow.
-                    await Task.WhenAny(ReloadScheduleAsync(), Task.Delay(6000));
+                    // Show the window once the schedule is in, or after a moment if the share is slow.
+                    // The page says "Reading the schedule…" until it arrives, so nobody waits on the boot screen for it.
+                    await Task.WhenAny(ReloadScheduleAsync(), Task.Delay(1500));
                 }
                 _ = ReloadVacationAsync();
                 _ = CheckLinksAsync();
                 RaiseReady();
+                Log.Info($"Boot: window ready in {_boot.Elapsed.TotalSeconds:0.0}s");
                 if (_settings.AutoUpdate) _ = Task.Delay(4000).ContinueWith(_ => BeginInvoke(async () => await CheckForUpdateAsync(quiet: true)));
                 break;
 
@@ -209,6 +219,29 @@ public sealed class MainForm : Form
             case "copyText":
                 Clipboard.SetText((string?)m["text"] is { Length: > 0 } copyText ? copyText : " ");
                 Post(new { type = "toast", text = (string?)m["toast"] ?? "Copied" });
+                break;
+
+            case "saveJobTooling":
+                _jobTooling = m["jobs"].Deserialize<List<JobTools>>(Web) ?? new();
+                // A tool added from a product page: save its picture next to the parts pictures.
+                if (m["pictureFor"] is { } pf && (string?)pf["imageUrl"] is { Length: > 0 } jtImg && Uri.TryCreate(jtImg, UriKind.Absolute, out var jtUri) && jtUri.Scheme is "http" or "https")
+                {
+                    var jtJob = ((string?)pf["job"] ?? "").Trim();
+                    var jtPn = ((string?)pf["partNumber"] ?? "").Trim();
+                    var tool = _jobTooling.FirstOrDefault(j => string.Equals(j.Job.Trim(), jtJob, StringComparison.OrdinalIgnoreCase))?
+                        .Tools.FirstOrDefault(t => string.Equals(t.PartNumber.Trim(), jtPn, StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(t.Picture));
+                    if (tool is not null && await WebSearchPanel.DownloadPictureAsync(jtImg, _webSearch?.CurrentUrl) is { } got)
+                    {
+                        var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
+                        Directory.CreateDirectory(dir);
+                        var name = Guid.NewGuid().ToString("N")[..12] + got.Ext;
+                        await File.WriteAllBytesAsync(Path.Combine(dir, name), got.Bytes);
+                        tool.Picture = "images/" + name;
+                    }
+                }
+                new JobToolingStore(_settings.EffectiveDataFolder).Save(_jobTooling);
+                PostState();
+                if ((string?)m["toast"] is { Length: > 0 } jtText) Post(new { type = "toast", text = jtText });
                 break;
 
             case "saveSupplies":
@@ -922,6 +955,8 @@ public sealed class MainForm : Form
         catch (Exception ex) { _parts = new(); Post(new { type = "toast", text = "Couldn't read parts: " + ex.Message }); }
         try { _supplies = new SuppliesStore(_settings.EffectiveDataFolder).Load(); }
         catch (Exception ex) { _supplies = new(); Log.Error("Couldn't read the shop supplies list", ex); Post(new { type = "toast", text = "Couldn't read shop supplies: " + ex.Message }); }
+        try { _jobTooling = new JobToolingStore(_settings.EffectiveDataFolder).Load(); }
+        catch (Exception ex) { _jobTooling = new(); Log.Error("Couldn't read the job tooling list", ex); Post(new { type = "toast", text = "Couldn't read job tooling: " + ex.Message }); }
         PostState();
     }
 
@@ -1139,7 +1174,32 @@ public sealed class MainForm : Form
         finally { _checkingLinks = false; }
     }
 
+    // Many things finish at once while Foreman starts (parts, schedule, vacation calendar, shared file checks), and each
+    // used to send the whole state and redraw the page. Now they're gathered and sent once, a moment later.
+    private bool _statePending, _stateFirstRun;
+
     private void PostState(bool firstRun = false)
+    {
+        _stateFirstRun |= firstRun;
+        if (_statePending || _web.CoreWebView2 is null) return;
+        _statePending = true;
+        _ = Task.Delay(40).ContinueWith(_ =>
+        {
+            try
+            {
+                if (IsDisposed) return;
+                BeginInvoke(() =>
+                {
+                    _statePending = false;
+                    var fr = _stateFirstRun; _stateFirstRun = false;
+                    SendState(fr);
+                });
+            }
+            catch (InvalidOperationException) { /* closing */ }
+        }, TaskScheduler.Default);
+    }
+
+    private void SendState(bool firstRun)
     {
         object? schedule = _schedule is null ? null : new
         {
@@ -1166,8 +1226,10 @@ public sealed class MainForm : Form
             settings = _settings,
             parts = _parts,
             supplies = _supplies,
+            jobTooling = _jobTooling,
             schedule,
             scheduleError = _scheduleError,
+            scheduleLoading = _loadingSchedule && _schedule is null,
             vacation = VacationForPage(),
             links = _links.Select(l => new { name = l.Name, ok = l.Ok, problem = l.Problem }),
             vacationError = _vacationError,

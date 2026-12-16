@@ -490,6 +490,24 @@
   #sheet [data-only][hidden] { display: none; }
   /* Shop Supplies */
   table.sup td { vertical-align: middle; } table.sup tr { cursor: default; }
+  .jt-card { background: white; border: 1px solid var(--separator); border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; }
+  .jt-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .jt-head .btn svg { width: 15px; height: 15px; }
+  .jt-desc { display: flex; flex-direction: column; gap: 3px; } .jt-desc b { font-size: 15px; }
+  .jt-job { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 700; font-size: 14px; background: var(--fill); padding: 3px 9px; border-radius: 7px; }
+  .jt-job.big { font-size: 22px; padding: 6px 14px; border-radius: 10px; color: var(--accent); }
+  .jt-on { font-size: 12px; color: var(--green); font-weight: 600; }
+  .jt-pic { width: 58px; padding-right: 0 !important; } .jt-pic .thumb { width: 40px; height: 40px; }
+  .jt-mark { display: inline-block; vertical-align: -2px; margin-left: 5px; color: inherit; opacity: .8; } .jt-mark svg { width: 13px; height: 13px; }
+  .out-pill { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px; border: 0; vertical-align: 1px; white-space: nowrap; }
+  td.is-out { text-decoration: line-through; text-decoration-color: rgba(229,72,77,.6); } td.is-out .out-pill { text-decoration: none; }
+  .out-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; } .out-banner > b { margin-right: 4px; }
+  .out-mach { font-weight: 400; opacity: .8; }
+  .row-tools { margin-top: 14px; } .row-tools-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .row-tools-h > svg { width: 16px; height: 16px; color: var(--accent); }
+  .row-tools-h .btn svg { width: 15px; height: 15px; }
+  .rt-row { gap: 12px; align-items: center; } .rt-row .thumb { width: 36px; height: 36px; flex: none; } .rt-row .v { flex: 1; } .rt-qty { width: 60px; text-align: right; font-size: 13px; }
+  .jt-none { color: var(--secondary); padding: 8px 2px; }
+  .jt-list tbody tr { cursor: pointer; }
   .sup-note { font-size: 12px; font-weight: 400; margin-top: 2px; }
   .sup-pn { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; background: var(--fill); padding: 2px 7px; border-radius: 6px; user-select: text; }
   .sup-site { display: inline-block; font-size: 12px; font-weight: 600; color: white; padding: 3px 9px; border-radius: 7px; background: linear-gradient(135deg, var(--c1), var(--c2)); white-space: nowrap; }
@@ -724,6 +742,7 @@ const NAV = {
   schedule: { label: 'Schedule', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>' },
   vacation: { label: 'Vacation Calendar', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8.5 15l2.5 2.5 4.5-5"/></svg>' },
   supplies: { label: 'Shop Supplies', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8l8.5-4.5L20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8L12 12.5 20.5 8M12 12.5v8"/><path d="M7.8 5.8l8.4 4.5"/></svg>' },
+  jobtools: { label: 'Job Tooling', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.8 1.8 0 0 0 2.6 2.6l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.3-.5-.5-2.3z"/></svg>' },
   lookup: { label: 'Job Prints and Layouts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>' },
   charts: { label: 'Charts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M3 14.5h18M9.5 9v11.5"/></svg>' },
   tools: { label: 'Tooling', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v5H9z"/><path d="M10 8h4l-.5 3h-3z"/><path d="M11 11l2 2-2 2 2 2-2 2 1 2"/></svg>' }
@@ -744,7 +763,7 @@ if (host) host.addEventListener("message", e => receive(e.data));
 
 function receive(m) {
   if (m.type === "state") {
-    Object.assign(S, { settings: m.settings, parts: m.parts, supplies: m.supplies || [], schedule: m.schedule, scheduleError: m.scheduleError, vacation: m.vacation || null, vacationError: m.vacationError || null, links: m.links || [], defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
+    Object.assign(S, { settings: m.settings, parts: m.parts, supplies: m.supplies || [], jobTooling: m.jobTooling || [], schedule: m.schedule, scheduleError: m.scheduleError, scheduleLoading: !!m.scheduleLoading, vacation: m.vacation || null, vacationError: m.vacationError || null, links: m.links || [], defaultDataFolder: m.defaultDataFolder, recent: m.recent || [], imageBase: m.imageBase || "", version: m.version || "", hasUpdateToken: !!m.hasUpdateToken, activity: m.activity || [] });
     if (m.firstRun && !S.welcomed) { S.welcomed = true; setTimeout(showWelcome, 0); }
     // Load the MSC list in the background right away so Tooling search is ready when it's opened.
     if (S.view === "schedule" && S.schedEdit) return; // don't redraw under someone who's typing
@@ -883,7 +902,7 @@ function render() {
   renderShopDot();
   $("content").className = "content";
   if (S.webShown && (!S.web || S.view !== S.web.from)) { S.webShown = false; send({ type: "webHide" }); }
-  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, vacation: renderVacation, supplies: renderSupplies, lookup: renderLookup, charts: renderCharts, config: renderConfig })[S.view]);
+  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, vacation: renderVacation, supplies: renderSupplies, jobtools: renderJobTooling, lookup: renderLookup, charts: renderCharts, config: renderConfig })[S.view]);
 }
 
 /* The dot at the bottom of the sidebar covers every shared file and folder in Configuration:
@@ -1051,6 +1070,7 @@ const HOME_CARDS = {
   },
   schedule() {
     const sc = S.schedule;
+    if (!sc && S.scheduleLoading) return `<div class="home-stat"><span class="spinner" style="display:inline-block;vertical-align:-3px;width:14px;height:14px;border-width:2px;margin:0 6px 0 0"></span>Reading the schedule…</div><div class="home-empty">It shows up here in a moment.</div>`;
     if (!sc) return `<div class="home-stat"><span class="dot ${S.scheduleError ? "err" : ""}"></span>${S.scheduleError ? "Can't read the schedule" : "No schedule set yet"}</div><div class="home-empty">${S.scheduleError ? "Check the folder in Configuration." : "Pick the shop schedule in Configuration."}</div>`;
     const ji = sc.columns.indexOf(sc.jobColumn);
     const line = (r, i) => {
@@ -1066,6 +1086,12 @@ const HOME_CARDS = {
     return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>item${list.length === 1 ? "" : "s"} the shop orders</div>` + (list.length
       ? `<div class="home-list">${list.slice(0, 4).map(it => `<div class="home-line"><span class="t">${esc(it.name)}</span><span class="d">${esc(it.partNumber)}</span>${supplyChip(it)}</div>`).join("")}</div>`
       : `<div class="home-empty">Add the things the shop orders, with their part numbers.</div>`);
+  },
+  jobtools() {
+    const list = (S.jobTooling || []).slice().sort((a, b) => b.job.localeCompare(a.job, undefined, { numeric: true }));
+    return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>job${list.length === 1 ? "" : "s"} with tooling saved</div>` + (list.length
+      ? `<div class="home-list">${list.slice(0, 4).map(j => `<div class="home-line"><span class="t">${esc(j.job)}</span><span class="d">${esc(j.description)}</span><span class="r">${(j.tools || []).length} tools</span></div>`).join("")}</div>`
+      : `<div class="home-empty">Save the tools each job uses, then look them up by job number.</div>`);
   },
   vacation() {
     const v = S.vacation;
@@ -1601,8 +1627,8 @@ function renderWeb() {
     `<button class="btn icon" id="webReload" title="Reload">${RELOAD_ICON}</button>` +
     (site ? `<button class="btn icon" id="webHome" title="${esc(site.name)} home page">${HOME_ICON}</button>` : "") +
     `<div class="search wide">${GLOBE_ICON}<input id="webSearch" placeholder="${site ? "Web address, or search Google" : "Search the web"}" value="${esc(site ? "" : S.web.query)}" spellcheck="false"></div>` +
-    `<button class="btn" id="webAdd" title="Add the product on this page to Davenport Parts or Shop Supplies">${PLUS_ICON}Add to Foreman</button>` +
-    (S.web.from === "supplies" ? `<button class="btn primary" id="webDone">${BACK_ICON}Shop Supplies</button>` : site ? `<button class="btn primary" id="webDone">${TILES_ICON}All websites</button>` : `<button class="btn primary" id="webDone">Done</button>`));
+    `<button class="btn" id="webAdd" title="Add the product on this page to Davenport Parts, Shop Supplies or Job Tooling">${PLUS_ICON}Add to Foreman</button>` +
+    (S.web.from === "supplies" || S.web.from === "jobtools" ? `<button class="btn primary" id="webDone">${BACK_ICON}${esc(navLabel(S.web.from))}</button>` : site ? `<button class="btn primary" id="webDone">${TILES_ICON}All websites</button>` : `<button class="btn primary" id="webDone">Done</button>`));
   $("content").className = "content web";
   $("content").innerHTML = `<div class="webhint" id="webHint"></div><div id="webHost">${host ? "" : site ? demoSitePage(site) : demoWebPage(S.web.query)}</div>`;
   $("webBack").onclick = () => send({ type: "webBack" });
@@ -1844,6 +1870,168 @@ function editSupply(index) {
   setTimeout(() => $("sName").focus(), 30);
 }
 
+/* ---------- Job Tooling: the tools each job uses, with the MSC # (or other website's number), so a reorder is just the job number ----------
+   Kept in jobtooling.json in Foreman's own lists folder, next to the parts and supplies lists. */
+const WRENCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.8 1.8 0 0 0 2.6 2.6l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.3-.5-.5-2.3z"/></svg>';
+function jtKey(j) { return String(j || "").trim().toLowerCase().replace(/\s+/g, ""); }
+function jtFind(job) { const k = jtKey(job); return (S.jobTooling || []).findIndex(j => jtKey(j.job) === k); }
+/* Job numbers on the schedule, with the machine they're on, so a job can be picked instead of typed. */
+function jtScheduleJobs() {
+  const sc = S.schedule, out = new Map(); if (!sc) return out;
+  const ji = sc.columns.indexOf(sc.jobColumn); if (ji < 0) return out;
+  sc.rows.forEach(r => { const j = String(r[ji] || "").trim(); if (j && /\d/.test(j) && !out.has(jtKey(j))) out.set(jtKey(j), { job: j, machine: "machine " + String(r[0] || "").replace(/[()\-\s]/g, "") }); });
+  return out;
+}
+function jtJobOptions() {
+  const all = [...(S.jobTooling || []).map(j => j.job), ...[...jtScheduleJobs().values()].map(x => x.job)];
+  return [...new Set(all)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(j => `<option>${esc(j)}</option>`).join("");
+}
+function jtCount(list) { return list.reduce((n, j) => n + (j.tools || []).length, 0); }
+function renderJobTooling() {
+  $("content").className = "content";
+  if (S.web && S.web.from === "jobtools") return renderWeb();
+  const list = S.jobTooling || [], n = jtCount(list);
+  head(navLabel("jobtools"), `${list.length.toLocaleString()} job${list.length === 1 ? "" : "s"} · ${n.toLocaleString()} tool${n === 1 ? "" : "s"}`,
+    searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
+  $("newJob").onclick = () => editJob(null, S.jtQuery);
+  bindSearch("jtSearch", "jtQuery", renderJobToolingList);
+  renderJobToolingList();
+  if (!S.jtQuery) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
+}
+function renderJobToolingList() {
+  const all = S.jobTooling || [], q = (S.jtQuery || "").trim(), k = jtKey(q), sched = jtScheduleJobs();
+  if (!all.length && !q) {
+    $("content").innerHTML = `<div class="empty">${WRENCH_ICON}<b>No job tooling yet</b>Save the tools each job uses, with their MSC numbers. Then type the job number here to see everything it needs.
+      <div style="margin-top:14px"><button class="btn primary" id="firstJob">${PLUS_ICON}Add the first job</button></div></div>`;
+    $("firstJob").onclick = () => editJob(null, "");
+    return;
+  }
+  const idx = all.map((j, i) => ({ j, i }));
+  if (!q) {
+    // Every job, newest job numbers first. Click one to see its tools.
+    const rows = idx.sort((a, b) => b.j.job.localeCompare(a.j.job, undefined, { numeric: true }));
+    $("content").innerHTML = `<table class="parts jt-list"><thead><tr><th style="width:140px">Job</th><th>What it is</th><th style="width:110px">Tools</th><th style="width:200px"></th></tr></thead><tbody>
+      ${rows.map(({ j, i }) => { const s = sched.get(jtKey(j.job)); return `<tr data-jopen="${i}"><td><span class="jt-job">${esc(j.job)}</span></td><td>${esc(j.description)}</td>
+        <td>${(j.tools || []).length}</td><td style="text-align:right">${s ? `<span class="jt-on">Running on ${esc(s.machine)}</span>` : ""}</td></tr>`; }).join("")}</tbody></table>`;
+    $("content").querySelectorAll("[data-jopen]").forEach(tr => tr.onclick = () => { S.jtQuery = all[+tr.dataset.jopen].job; renderJobTooling(); });
+    return;
+  }
+  // An exact job number shows just that job. Otherwise any job whose number, description or tools match.
+  const exact = idx.filter(({ j }) => jtKey(j.job) === k);
+  const hits = exact.length ? exact : idx.filter(({ j }) => jtKey(j.job).includes(k) || has(j.description, q) ||
+    (j.tools || []).some(t => [t.name, t.partNumber, t.mfrNumber, t.notes].some(v => has(v, q))))
+    .sort((a, b) => a.j.job.localeCompare(b.j.job, undefined, { numeric: true }));
+  if (!hits.length) {
+    const s = sched.get(k);
+    $("content").innerHTML = `<div class="empty">${WRENCH_ICON}<b>No tooling saved for “${esc(q)}”</b>${s ? `Job ${esc(s.job)} is running on ${esc(s.machine)}. ` : ""}Start it and add the tools it uses, so next time they come right up.
+      <div style="margin-top:14px"><button class="btn primary" id="startJob">${PLUS_ICON}Start job ${esc(q)}</button></div></div>`;
+    $("startJob").onclick = () => editJob(null, q);
+    return;
+  }
+  $("content").innerHTML = hits.slice(0, 20).map(({ j, i }) => jtCard(j, i, sched.get(jtKey(j.job)))).join("") +
+    (hits.length > 20 ? `<div class="hint">${hits.length - 20} more jobs match. Type more of the job number.</div>` : "");
+  const c = $("content");
+  c.querySelectorAll("[data-jedit]").forEach(b => b.onclick = () => editJob(+b.dataset.jedit));
+  c.querySelectorAll("[data-jadd]").forEach(b => b.onclick = () => editTool(+b.dataset.jadd, null));
+  c.querySelectorAll("[data-jcopyall]").forEach(b => b.onclick = () => {
+    const j = all[+b.dataset.jcopyall], lines = (j.tools || []).filter(t => t.partNumber).map(t => t.qty ? `${t.partNumber}\t${t.qty}` : t.partNumber);
+    if (!lines.length) { toast("No part numbers on this job yet"); return; }
+    send({ type: "copyText", text: lines.join("\r\n"), toast: `Copied ${lines.length} part number${lines.length === 1 ? "" : "s"} for job ${j.job}` });
+    if (!host) toast(`Copied ${lines.length} part numbers for job ${j.job}`);
+  });
+  c.querySelectorAll("tr[data-jt]").forEach(tr => tr.onclick = () => { const [ji, ti] = tr.dataset.jt.split(":").map(Number); editTool(ji, ti); });
+  c.querySelectorAll("[data-jtcopy]").forEach(b => b.onclick = e => { e.stopPropagation(); const [ji, ti] = b.dataset.jtcopy.split(":").map(Number), t = all[ji].tools[ti];
+    send({ type: "copyText", text: t.partNumber, toast: `Copied ${t.partNumber}` }); if (!host) toast(`Copied ${t.partNumber}`); });
+  c.querySelectorAll("[data-jtopen]").forEach(b => b.onclick = e => { e.stopPropagation(); const [ji, ti] = b.dataset.jtopen.split(":").map(Number); openJobTool(all[ji], all[ji].tools[ti]); });
+}
+function jtCard(j, i, s) {
+  const tools = j.tools || [];
+  return `<div class="jt-card"><div class="jt-head"><span class="jt-job big">${esc(j.job)}</span>
+      <div class="jt-desc"><b>${esc(j.description || "Job " + j.job)}</b>${s ? `<span class="jt-on">Running on ${esc(s.machine)}</span>` : ""}</div><span class="grow"></span>
+      <button class="btn" data-jcopyall="${i}" title="Copies every part number with its qty, one per line">${COPY_ICON}Copy all part #s</button>
+      <button class="btn" data-jedit="${i}">Edit job</button><button class="btn primary" data-jadd="${i}">${PLUS_ICON}Add tool</button></div>
+    ${tools.length ? `<table class="parts sup"><thead><tr><th style="width:58px"></th><th>Tool</th><th style="width:150px">MSC # / Part #</th><th style="width:150px">Mfr #</th><th style="width:70px">Qty</th><th style="width:150px">Website</th><th style="width:96px"></th></tr></thead><tbody>
+      ${tools.map((t, ti) => `<tr data-jt="${i}:${ti}"><td class="jt-pic">${thumb(t, "thumb")}</td><td class="strong">${esc(t.name)}${t.notes ? `<div class="muted sup-note">${esc(t.notes)}</div>` : ""}</td>
+        <td>${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}</td><td>${t.mfrNumber ? `<span class="muted">${esc(t.mfrNumber)}</span>` : ""}</td><td>${esc(t.qty)}</td><td>${supplyChip(t)}</td>
+        <td class="sup-acts">${t.partNumber ? `<button class="btn icon" data-jtcopy="${i}:${ti}" title="Copy part number">${COPY_ICON}</button>` : ""}${t.url ? `<button class="btn icon" data-jtopen="${i}:${ti}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="jt-none">No tools on this job yet. Press Add tool, or open MSC in Tooling and use Add to Foreman on a product page.</div>`}</div>`;
+}
+function openJobTool(j, t) {
+  const url = normalizeUrl(t.url); if (!url) { toast("That link doesn't look like a web address."); return; }
+  const st = supplySite(t);
+  S.web = { from: "jobtools", job: j.job, site: { name: t.name, url, color: st ? st.color : "", logo: "" }, query: "", startUrl: url, go: true, title: "", url: "", canBack: false, canForward: false, loading: true };
+  S.view = "jobtools"; render();
+}
+function saveJobTooling(list, toastText, pictureFor) {
+  list.sort((a, b) => a.job.localeCompare(b.job, undefined, { numeric: true }));
+  S.jobTooling = list; send({ type: "saveJobTooling", jobs: list, toast: toastText || "", pictureFor: pictureFor || null });
+  if (!host) { if (toastText) toast(toastText); render(); }
+}
+function editJob(index, startJob) {
+  const all = S.jobTooling || [], j = index === null ? { job: startJob || "", description: "", tools: [] } : all[index];
+  openSheet(index === null ? "New job" : "Job " + esc(j.job),
+    `<div class="group" style="margin-top:12px">
+      <div class="row"><label>Job #</label><div class="field"><input id="jNum" value="${esc(j.job)}" spellcheck="false" list="jtJobs" placeholder="The job number"></div></div><datalist id="jtJobs">${jtJobOptions()}</datalist>
+      <div class="row"><label>What it is</label><div class="field"><input id="jDesc" value="${esc(j.description)}" spellcheck="false" placeholder="Part name or customer (optional)"></div></div>
+    </div>${index === null ? "" : `<div class="hint">${(j.tools || []).length} tool${(j.tools || []).length === 1 ? "" : "s"} on this job. Deleting the job deletes its tool list too.</div>`}`,
+    `${index === null ? "" : `<button class="btn danger" id="delJob">Delete</button>`}<span class="grow"></span>
+     <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveJob">${index === null ? "Start job" : "Save"}</button>`);
+  $("cancel").onclick = closeSheet;
+  $("saveJob").onclick = () => {
+    const job = $("jNum").value.trim();
+    if (!job) { toast("Type the job number"); $("jNum").focus(); return; }
+    const other = jtFind(job);
+    if (other >= 0 && other !== index) { toast(`Job ${all[other].job} is already saved`); $("jNum").focus(); return; }
+    const list = all.slice(), n = { ...j, job, description: $("jDesc").value.trim(), tools: j.tools || [] };
+    if (index === null) list.push(n); else list[index] = n;
+    S.jtQuery = job; saveJobTooling(list, index === null ? `Started job ${job}` : "Saved"); closeSheet();
+    if (host) renderJobTooling();
+  };
+  if ($("delJob")) $("delJob").onclick = () => {
+    if (!confirmInline($("delJob"))) return;
+    const list = all.slice(); list.splice(index, 1); S.jtQuery = ""; saveJobTooling(list, `Deleted job ${j.job}`); closeSheet();
+    if (host) renderJobTooling();
+  };
+  setTimeout(() => $(index === null && startJob ? "jDesc" : "jNum").focus(), 30);
+}
+function editTool(ji, ti) {
+  const all = S.jobTooling || [], j = all[ji], t = ti === null ? { website: "MSC Direct" } : j.tools[ti];
+  const siteNames = sites().map(s => s.name), cur = ti === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(t);
+  const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
+  S.sheetPicture = t.picture || ""; S.fetchingFor = "";
+  openSheet(ti === null ? `Add a tool to job ${esc(j.job)}` : esc(t.name),
+    `<div class="part-sheet"><div class="photo-col"><div class="photo" id="photo" title="Click to choose a picture, or paste one with Ctrl+V"></div></div>
+    <div class="group">
+      ${field("tName", "Tool", t.name, 'placeholder="e.g. #7 drill, 1/4-20 form tap, cutoff blade"')}
+      ${field("tPn", "MSC # / Part #", t.partNumber, 'placeholder="The website\'s item number, e.g. the MSC #"')}
+      ${field("tMfr", "Mfr #", t.mfrNumber, 'placeholder="The maker\'s part number (optional)"')}
+      ${field("tQty", "Qty", t.qty, 'inputmode="numeric" placeholder="How many to order"')}
+      <div class="row"><label>Website</label><div class="field"><select id="tSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
+      ${field("tUrl", "Product link", t.url, 'placeholder="Paste the product page address (optional)"')}
+      ${field("tNotes", "Notes", t.notes, 'placeholder="Which operation, coating, who to ask…"')}
+    </div></div>`,
+    `${ti === null ? "" : `<button class="btn danger" id="delTool">Delete</button>`}<span class="grow"></span>
+     <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveTool">Save</button>`);
+  $("sheet").classList.add("wide");
+  renderSheetPhoto();
+  $("photo").onclick = () => send({ type: "choosePicture" });
+  $("tUrl").onchange = () => { const st = supplySite({ url: $("tUrl").value }); if (st) $("tSite").value = st.name; };
+  $("cancel").onclick = closeSheet;
+  const update = fn => { const list = all.slice(), jj = { ...j, tools: (j.tools || []).slice() }; fn(jj.tools); list[ji] = jj; return list; };
+  $("saveTool").onclick = () => {
+    const n = { ...t, name: $("tName").value.trim(), partNumber: $("tPn").value.trim(), mfrNumber: $("tMfr").value.trim(), qty: $("tQty").value.trim(),
+      website: $("tSite").value, url: $("tUrl").value.trim(), notes: $("tNotes").value.trim(), picture: S.sheetPicture || "" };
+    if (!n.name && !n.partNumber) { toast("Type the tool or its part number"); $("tName").focus(); return; }
+    if (!n.name) n.name = n.partNumber;
+    saveJobTooling(update(tools => ti === null ? tools.push(n) : (tools[ti] = n)), ti === null ? `Added to job ${j.job}` : "Saved"); closeSheet();
+  };
+  if ($("delTool")) $("delTool").onclick = () => {
+    if (!confirmInline($("delTool"))) return;
+    saveJobTooling(update(tools => tools.splice(ti, 1)), "Deleted"); closeSheet();
+  };
+  setTimeout(() => $("tName").focus(), 30);
+}
+
 /* ---------- Add from the web: put the product that's open in Foreman's browser into Davenport Parts or Shop Supplies ----------
    Foreman reads the page (name, the site's item number, the maker's part number, price, picture) and shows it in a
    pop-up first, so it can be checked and fixed, and the list picked, before anything is added. */
@@ -1860,14 +2048,17 @@ function onProductGrabbed(m) {
   if (!pr) { openSheet("Add to Foreman", `<div style="margin-top:12px">Foreman couldn't read this page. Open the product's own page and try again.</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`); $("cancel").onclick = closeSheet; return; }
   const st = supplySite({ url: pr.url }), siteNames = sites().map(s => s.name);
   const cats = [...new Set((S.supplies || []).map(x => x.category).filter(Boolean))].sort();
-  S.addTo = S.addTo || (S.web && S.web.from === "parts" ? "parts" : "supplies");
+  const from = S.web && S.web.from;
+  S.addTo = from === "parts" || from === "jobtools" ? from : from === "supplies" ? "supplies" : S.addTo || "supplies";
+  const jobGuess = (S.web && S.web.job) || S.jtLastJob || "";
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   const pnHint = [pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.mpn)}" title="Use the maker's part number instead">Mfr # ${esc(pr.mpn)}</button>` : "",
     pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.sku)}" title="Use the website's item number">${esc(st ? st.name : "Site")} # ${esc(pr.sku)}</button>` : ""].join("");
   openSheet("Add to Foreman", `
     <div class="add-to"><span class="muted">Add it to</span><div class="seg">
       <button data-addto="parts" class="${S.addTo === "parts" ? "on" : ""}">${NAV.parts.icon}${esc(navLabel("parts"))}</button>
-      <button data-addto="supplies" class="${S.addTo === "supplies" ? "on" : ""}">${NAV.supplies.icon}${esc(navLabel("supplies"))}</button></div></div>
+      <button data-addto="supplies" class="${S.addTo === "supplies" ? "on" : ""}">${NAV.supplies.icon}${esc(navLabel("supplies"))}</button>
+      <button data-addto="jobtools" class="${S.addTo === "jobtools" ? "on" : ""}">${NAV.jobtools.icon}${esc(navLabel("jobtools"))}</button></div></div>
     <div class="part-sheet">
       <div class="photo-col"><div class="photo">${pr.image ? `<img src="${esc(pr.image)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'photo-empty',textContent:'No picture'}))">` : `<div class="photo-empty">${PHOTO_ICON}<span>No picture on the page</span></div>`}</div>
         <div class="muted" style="font-size:12px;margin-top:6px;word-break:break-all">${esc(pr.host || "")}</div></div>
@@ -1875,7 +2066,12 @@ function onProductGrabbed(m) {
         ${field("aName", "Name", pr.name)}
         ${field("aPn", "Part #", pr.sku || pr.mpn)}
         ${pnHint ? `<div class="row add-pn"><label></label><div class="field" style="flex-wrap:wrap;gap:6px">${pnHint}</div></div>` : ""}
-        ${field("aPrice", "Price", pr.price, 'placeholder="$0.00"')}
+        <div id="aPriceRow">${field("aPrice", "Price", pr.price, 'placeholder="$0.00"')}</div>
+        <div data-only="jobtools">
+          ${field("aJob", "Job #", jobGuess, 'list="aJobs" placeholder="Which job uses it"')}<datalist id="aJobs">${jtJobOptions()}</datalist>
+          ${field("aQty", "Qty", "", 'inputmode="numeric" placeholder="How many to order"')}
+          ${field("aJNotes", "Notes", "", 'placeholder="Which operation, coating…"')}
+        </div>
         <div data-only="supplies">
           <div class="row"><label>Website</label><div class="field"><select id="aSite">${siteNames.map(n => `<option ${st && st.name === n ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${st ? "" : "selected"}>Other or none</option></select></div></div>
           ${field("aCat", "Category", "", 'list="aCats" placeholder="e.g. Cleaning, Safety, Coolant"')}<datalist id="aCats">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</datalist>
@@ -1890,16 +2086,20 @@ function onProductGrabbed(m) {
   $("sheet").classList.add("wide");
   const sync = () => {
     document.querySelectorAll("#sheet [data-only]").forEach(e => e.hidden = e.dataset.only !== S.addTo);
+    $("aPriceRow").hidden = S.addTo === "jobtools";
     document.querySelectorAll("[data-addto]").forEach(b => b.classList.toggle("on", b.dataset.addto === S.addTo));
     const pn = $("aPn").value.trim().toLowerCase(), name = $("aName").value.trim().toLowerCase();
+    const jIdx = jtFind($("aJob").value), jRec = jIdx >= 0 ? S.jobTooling[jIdx] : null;
     const dup = S.addTo === "parts" ? pn && S.parts.find(p => p.partNumber.trim().toLowerCase() === pn)
+      : S.addTo === "jobtools" ? jRec && pn && (jRec.tools || []).find(t => t.partNumber.trim().toLowerCase() === pn)
       : (S.supplies || []).find(x => (pn && x.partNumber.trim().toLowerCase() === pn) || (!pn && name && x.name.trim().toLowerCase() === name));
-    $("aDup").innerHTML = dup ? `<span style="color:#b45309">Already in ${esc(navLabel(S.addTo))}${S.addTo === "parts" ? ` as ${esc(dup.partNumber)}` : ` as “${esc(dup.name)}”`}. Add will update it${S.addTo === "parts" ? " (blanks and the price)" : ""}.</span>` : "";
-    $("aAdd").textContent = dup ? "Update" : `Add to ${navLabel(S.addTo)}`;
+    $("aDup").innerHTML = dup ? `<span style="color:#b45309">Already in ${S.addTo === "jobtools" ? `job ${esc(jRec.job)}` : esc(navLabel(S.addTo))}${S.addTo === "parts" ? ` as ${esc(dup.partNumber)}` : ` as “${esc(dup.name)}”`}. Add will update it${S.addTo === "parts" ? " (blanks and the price)" : ""}.</span>`
+      : S.addTo === "jobtools" && $("aJob").value.trim() && !jRec ? `<span class="muted">Job ${esc($("aJob").value.trim())} isn't in ${esc(navLabel("jobtools"))} yet. Adding starts it.</span>` : "";
+    $("aAdd").textContent = dup ? "Update" : S.addTo === "jobtools" ? ($("aJob").value.trim() ? `Add to job ${$("aJob").value.trim()}` : "Add to a job") : `Add to ${navLabel(S.addTo)}`;
   };
   document.querySelectorAll("[data-addto]").forEach(b => b.onclick = () => { S.addTo = b.dataset.addto; sync(); });
   document.querySelectorAll("[data-usepn]").forEach(b => b.onclick = () => { $("aPn").value = b.dataset.usepn; sync(); });
-  $("aPn").oninput = $("aName").oninput = sync;
+  $("aPn").oninput = $("aName").oninput = $("aJob").oninput = sync;
   $("cancel").onclick = closeSheet;
   $("aAdd").onclick = () => {
     const name = $("aName").value.trim(), pn = $("aPn").value.trim(), price = $("aPrice").value.trim();
@@ -1908,6 +2108,19 @@ function onProductGrabbed(m) {
       const part = { partNumber: pn, description: name, inStock: $("aStock").value.trim(), price, picture: "", timesOrdered: 0, lastOrdered: "" };
       if (host) send({ type: "addPartFromWeb", part, imageUrl: pr.image || "", label: navLabel("parts") });
       else { const i = S.parts.findIndex(p => p.partNumber.toLowerCase() === pn.toLowerCase()); if (i >= 0) Object.assign(S.parts[i], { price }); else S.parts.push(Object.assign(part, { picture: pr.image || "" })); toast(`Added ${pn} to ${navLabel("parts")}`); }
+    } else if (S.addTo === "jobtools") {
+      const job = $("aJob").value.trim();
+      if (!job) { toast("Type the job number"); $("aJob").focus(); return; }
+      if (!name && !pn) { toast("Type the tool or its part number"); $("aName").focus(); return; }
+      const list = (S.jobTooling || []).slice(); let ji = jtFind(job);
+      if (ji < 0) { list.push({ job, description: "", tools: [] }); ji = list.length - 1; }
+      const jj = list[ji] = { ...list[ji], tools: (list[ji].tools || []).slice() };
+      const mfr = pr.mpn && pr.mpn !== pn ? pr.mpn : (pr.sku && pr.sku !== pn ? pr.sku : "");
+      const tool = { name: name || pn, partNumber: pn, mfrNumber: mfr, website: st ? st.name : "", url: pr.url, qty: $("aQty").value.trim(), notes: $("aJNotes").value.trim(), picture: host ? "" : pr.image || "" };
+      const ti = jj.tools.findIndex(t => pn && t.partNumber.trim().toLowerCase() === pn.toLowerCase());
+      if (ti >= 0) jj.tools[ti] = { ...jj.tools[ti], ...tool, qty: tool.qty || jj.tools[ti].qty, notes: tool.notes || jj.tools[ti].notes, picture: jj.tools[ti].picture || tool.picture }; else jj.tools.push(tool);
+      S.jtLastJob = jj.job;
+      saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} on job ${jj.job}`, pr.image && pn ? { job: jj.job, partNumber: pn, imageUrl: pr.image } : null);
     } else {
       if (!name) { toast("Type what the item is"); $("aName").focus(); return; }
       const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim() };
@@ -1926,7 +2139,7 @@ const PRINT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 function renderSchedule() {
   const sc = S.schedule;
   const sub = sc ? `${esc(sc.fileName)} &middot; ${esc(sc.sheetName)} &middot; File saved ${esc(sc.fileLastWrite)}`
-                 : "Not connected";
+                 : S.scheduleLoading ? "Reading the schedule…" : "Not connected";
   const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
   head(navLabel("schedule"), sub, searchBox("schedSearch", "Filter the schedule", S.scheduleQuery) + (S.schedEdit
     ? `<button class="btn" id="addJob">${PLUS_ICON}Add job</button><button class="btn" id="cancelEdit">Cancel</button><button class="btn primary" id="saveSched"></button>`
@@ -1970,8 +2183,31 @@ function printSchedule() {
   setTimeout(() => window.print(), 30);
 }
 function scheduleProblem() {
+  if (S.scheduleLoading) return `<div class="photo-empty" style="padding:60px 0"><div class="spinner"></div><span>Reading the schedule…</span></div>`;
   return empty(S.scheduleError ? "Can't read the schedule" : "No schedule yet",
     esc(S.scheduleError || "Set the schedule folder and file on the Configuration tab."));
+}
+/* Who's out today, from the vacation calendar (read only). "Sam-vac" → Sam, "Casey-dr appt 10am" → Casey. "Shop closed" lines are skipped. */
+function outToday() {
+  const td = vacToday(S.vacation); if (!td) return [];
+  return td.lines.filter(l => vacKind(l.text) !== "closed").map(l => {
+    const m = l.text.match(/^\s*([A-Za-z][A-Za-z.' ]*?)\s*[-–:]\s*(.*)$/), name = (m ? m[1] : l.text.split(/\s+/)[0]).trim();
+    return { name, why: m ? m[2].trim() : "", text: l.text, kind: vacKind(l.text), tokens: name.toLowerCase().match(/[a-z]+/g) || [] };
+  }).filter(o => o.tokens.length);
+}
+/* The person out today that a schedule cell names, if any. First names must match; a last name or initial must match too when the calendar has one. */
+function outFor(cell, outs) {
+  const t = String(cell || "").toLowerCase().match(/[a-z]+/g); if (!t) return null;
+  return outs.find(o => o.tokens[0] === t[0] && o.tokens.slice(1).every(x => t.slice(1).some(c => c.startsWith(x) || x.startsWith(c)))) || null;
+}
+/* Columns on the schedule that hold people's names: the ones headed name, shift, operator or set up. */
+function nameCols(sc) { return sc.columns.map((c, i) => /name|shift|operator|set ?up man|setup man/i.test(c) && i !== sc.columns.indexOf(sc.jobColumn) ? i : -1).filter(i => i >= 0); }
+function outPill(o) { return `<span class="out-pill k-${o.kind}" title="${esc(o.text)} (from the vacation calendar)">OUT${o.why ? " · " + esc(o.why) : ""}</span>`; }
+function outBanner(sc, outs) {
+  if (!outs.length) return "";
+  const nc = nameCols(sc), on = new Map();
+  sc.rows.forEach(r => nc.forEach(ci => { const o = outFor(r[ci], outs); if (o) (on.get(o) || on.set(o, []).get(o)).push(r[0]); }));
+  return `<div class="out-banner"><b>Out today</b>${outs.map(o => `<span class="vac-chip k-${o.kind}" title="${esc(o.text)}">${esc(o.text)}${on.get(o) ? ` <span class="out-mach">· on ${on.get(o).map(m => esc(String(m).replace(/[()\-\s]/g, ""))).join(", ")}</span>` : ""}</span>`).join("")}</div>`;
 }
 function renderScheduleTable() {
   const sc = S.schedule;
@@ -1981,10 +2217,15 @@ function renderScheduleTable() {
   $("subtitle").innerHTML = `${esc(sc.fileName)} &middot; ${esc(sc.sheetName)} &middot; ${q ? `${rows.length} of ` : ""}${sc.rows.length} rows &middot; File saved ${esc(sc.fileLastWrite)}`;
   const jc = sc.columns.indexOf(sc.jobColumn), sc2 = sc.looks ? -1 : statusCol(sc);
   if (S.schedEdit) return renderScheduleEditor(sc, rows, jc);
-  $("content").innerHTML = schedBar(sc) + `<div class="sched-zoom" id="schedZoom"><table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
+  // Extras on top of the shop's cells: a wrench on jobs with saved tooling, and OUT on people the vacation calendar has out today.
+  const outs = outToday(), nc = new Set(nameCols(sc));
+  const extra = (v, ci) => ci === jc && v && jtFind(v) >= 0 ? `<span class="jt-mark" title="Tooling saved for this job">${WRENCH_ICON}</span>`
+    : nc.has(ci) && outs.length ? (o => o ? outPill(o) : "")(outFor(v, outs)) : "";
+  const outCls = (v, ci) => nc.has(ci) && outs.length && outFor(v, outs) ? " is-out" : "";
+  $("content").innerHTML = outBanner(sc, outs) + schedBar(sc) + `<div class="sched-zoom" id="schedZoom"><table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
     ${rows.map(({ r, i }) => `<tr data-i="${i}">${r.map((v, ci) => sc.looks
-      ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}</td>`
-      : `<td class="${ci === jc ? "strong" : ""}">${ci === sc2 ? statusPill(v) : esc(v)}</td>`).join("")}</tr>`).join("")}
+      ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}${outCls(v, ci)}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}${extra(v, ci)}</td>`
+      : `<td class="${ci === jc ? "strong" : ""}${outCls(v, ci)}">${ci === sc2 ? statusPill(v) : esc(v)}${extra(v, ci)}</td>`).join("")}</tr>`).join("")}
     </tbody></table>${q ? "" : footerHtml(sc)}</div>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
   $("content").querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => showRow(sc.rows[+tr.dataset.i]));
   bindSchedZoom();
@@ -2191,9 +2432,22 @@ function statusPill(v) {
   return `<span class="pill ${cls}">${esc(v)}</span>`;
 }
 function showRow(r) {
-  const sc = S.schedule;
-  openSheet(`Job ${esc(r[sc.columns.indexOf(sc.jobColumn)] ?? "")}`, `<div style="margin-top:12px">${rowGroup(sc.columns, r)}</div>`,
+  const sc = S.schedule, job = String(r[sc.columns.indexOf(sc.jobColumn)] ?? "").trim(), ji = job ? jtFind(job) : -1, jt = ji >= 0 ? S.jobTooling[ji] : null;
+  const outs = outToday(), who = nameCols(sc).map(ci => outFor(r[ci], outs)).filter(Boolean);
+  const tools = jt ? jt.tools || [] : [];
+  const toolHtml = !job ? "" : `<div class="row-tools"><div class="row-tools-h">${WRENCH_ICON}<b>Tooling for job ${esc(job)}</b><span class="grow"></span>
+      ${jt ? `${tools.some(t => t.partNumber) ? `<button class="btn" id="rtCopy">${COPY_ICON}Copy all part #s</button>` : ""}<button class="btn" id="rtOpen">Open in ${esc(navLabel("jobtools"))}</button>` : `<button class="btn" id="rtStart">${PLUS_ICON}Start job ${esc(job)}</button>`}</div>
+    ${tools.length ? `<div class="group">${tools.map(t => `<div class="row rt-row">${thumb(t, "thumb")}<span class="v"><b>${esc(t.name)}</b>${t.notes ? `<div class="muted" style="font-size:12px">${esc(t.notes)}</div>` : ""}</span>
+        ${t.partNumber ? `<span class="sup-pn">${esc(t.partNumber)}</span>` : ""}<span class="muted rt-qty">${t.qty ? "Qty " + esc(t.qty) : ""}</span></div>`).join("")}</div>`
+      : `<div class="muted" style="font-size:13px;padding:2px 2px 4px">${jt ? "No tools saved on this job yet." : "No tooling saved for this job yet."}</div>`}</div>`;
+  openSheet(`Job ${esc(job)}`, `${who.length ? `<div class="out-banner" style="margin:12px 0 0">${who.map(o => `<span class="vac-chip k-${o.kind}">${esc(o.text)}</span>`).join("")}<span class="muted">from the vacation calendar</span></div>` : ""}
+    ${toolHtml}<div style="margin-top:12px">${rowGroup(sc.columns, r)}</div>`,
     `<span class="grow"></span><button class="btn" id="lookupBtn">Show prints and layouts</button><button class="btn primary" id="cancel">Done</button>`);
+  $("sheet").classList.add("wide");
+  if ($("rtCopy")) $("rtCopy").onclick = () => { const lines = tools.filter(t => t.partNumber).map(t => t.qty ? `${t.partNumber}\t${t.qty}` : t.partNumber);
+    send({ type: "copyText", text: lines.join("\r\n"), toast: `Copied ${lines.length} part number${lines.length === 1 ? "" : "s"} for job ${job}` }); if (!host) toast(`Copied ${lines.length} part numbers for job ${job}`); };
+  if ($("rtOpen")) $("rtOpen").onclick = () => { closeSheet(); S.jtQuery = jt.job; go("jobtools"); };
+  if ($("rtStart")) $("rtStart").onclick = () => { closeSheet(); S.jtQuery = job; go("jobtools"); setTimeout(() => editJob(null, job), 50); };
   $("cancel").onclick = closeSheet;
   $("lookupBtn").onclick = () => { closeSheet(); S.lookupQuery = r[sc.columns.indexOf(sc.jobColumn)] || ""; S.view = "lookup"; render(); };
 }
@@ -3025,6 +3279,9 @@ function demoPic(kind) {
     pad: '<rect x="20" y="34" width="60" height="32" rx="6" fill="url(#g)"/><rect x="28" y="42" width="44" height="6" rx="3" fill="#f4f5f6"/>',
     roll: '<ellipse cx="50" cy="50" rx="30" ry="30" fill="url(#g)"/><rect x="45" y="14" width="10" height="72" rx="4" fill="#6c757d"/>',
     shoe: '<path d="M18 62 A34 34 0 0 1 82 62 L70 62 A22 22 0 0 0 30 62 Z" fill="url(#g)"/>',
+    drill: '<path d="M14 80 L66 28 L80 20 L72 34 L20 86 Z" fill="url(#g)"/><path d="M30 64l8 8M40 54l8 8M50 44l8 8" stroke="#5f6870" stroke-width="3"/>',
+    tap: '<rect x="44" y="12" width="12" height="30" fill="url(#g)"/><rect x="40" y="42" width="20" height="44" rx="3" fill="url(#g)"/><path d="M40 50h20M40 58h20M40 66h20M40 74h20" stroke="#5f6870" stroke-width="3"/>',
+    blade: '<path d="M12 44 L88 38 L88 52 L12 58 Z" fill="url(#g)"/><path d="M80 38 L88 30 L88 38 Z" fill="#5f6870"/>',
   };
   return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fafafa"/>${metal}${shapes[kind]}</svg>`);
 }
@@ -3104,7 +3361,16 @@ function demoHost(m) {
         { name: "Safety glasses, clear", partNumber: "00341917", website: "MSC Direct", url: "", category: "Safety", price: "36.00", notes: "" },
         { name: "Cutting oil, 5 gal", partNumber: "CO-5G", website: "ISMS", url: "", category: "Coolant and oil", price: "", notes: "Ask for the screw machine blend" },
         { name: "Brake cleaner", partNumber: "05543210", website: "MSC Direct", url: "", category: "Cleaning", price: "58.80", notes: "" },
-        { name: "Oil dry absorbent, 40 lb", partNumber: "8841-40", website: "", url: "", category: "Cleaning", price: "14.50", notes: "From the hardware store" }], links: [{ name: "Shop schedule", ok: true }, { name: "Vacation calendar", ok: true }, { name: "Job prints and layouts", ok: true },
+        { name: "Oil dry absorbent, 40 lb", partNumber: "8841-40", website: "", url: "", category: "Cleaning", price: "14.50", notes: "From the hardware store" }], jobTooling: [
+        { job: "2682", description: "Brass fitting, 5/8 rd", tools: [
+          { picture: demoPic("drill"), name: "#7 jobber drill, cobalt", partNumber: "01234567", mfrNumber: "C7-JBR", website: "MSC Direct", url: "https://www.mscdirect.com/", qty: "12", notes: "Center drill op" },
+          { picture: demoPic("tap"), name: "1/4-20 form tap, H5", partNumber: "02345678", mfrNumber: "FT1420H5", website: "MSC Direct", url: "https://www.mscdirect.com/", qty: "6", notes: "" },
+          { picture: demoPic("blade"), name: "Cutoff blade, 1/16 wide", partNumber: "03456789", mfrNumber: "CB-062", website: "MSC Direct", url: "", qty: "4", notes: "" },
+          { name: "1/2 radius form tool", partNumber: "FT-0500R", mfrNumber: "", website: "ISMS", url: "", qty: "1", notes: "Ask for the screw machine grind" }] },
+        { job: "2189", description: "Steel spacer, 5/8 hex", tools: [
+          { picture: demoPic("drill"), name: "3/8 stub drill, TiN", partNumber: "04567890", mfrNumber: "SD-375", website: "MSC Direct", url: "", qty: "10", notes: "" },
+          { name: "Chamfer tool, 90°", partNumber: "05678901", mfrNumber: "", website: "MSC Direct", url: "", qty: "2", notes: "" }] },
+        { job: "1596", description: "Bushing", tools: [] }], links: [{ name: "Shop schedule", ok: true }, { name: "Vacation calendar", ok: true }, { name: "Job prints and layouts", ok: true },
         { name: "Blank layout", ok: !new URLSearchParams(location.search).get("links"), problem: "not set" }, ...(new URLSearchParams(location.search).get("links") === "2" ? [{ name: "Foreman's own lists", ok: false, problem: "folder not found" }] : [])] });
     S.settings.vacationFile = "\\\\SHOPSERVER\\Shared\\Office\\Vacation Calendar.xlsx";
     S.activity = [
