@@ -1298,7 +1298,7 @@ function renderCharts() {
   const tile = CHART_TILES.find(t => t.key === tab);
   const back = `<button class="btn" id="chartBack" title="Back to all charts">${BACK_ICON}All charts</button>`;
   const sub = { tap: "Tap drill sizes for cut and form taps: inch, metric and pipe threads", drill: "Every drill size: fraction, number, letter and metric", speeds: "Where to start for SFM, RPM and feed per rev",
-    cycle: "Davenport seconds per piece, pieces per hour and effective revs" }[tab];
+    cycle: "Davenport seconds per piece and pieces per hour from the feed gears" }[tab];
   const calcTab = tab === "speeds" || tab === "cycle";
   head(tile.name, sub, `${back}${calcTab ? "" : searchBox("chartSearch", tab === "tap" ? "Find a thread: 1/4-20, #10, M6, 1/8 NPT" : "Find a size: .201, #7, F, 5.5 mm, 17/32", S.chartQuery || "")}
      <button class="btn" id="chartPrint" title="Print this chart">${PRINT_ICON}Print</button>`);
@@ -1564,6 +1564,8 @@ function cycleHtml(c, print) {
       <td class="strong">${cycFmt(x.er, 1)}</td><td>${cycFmt(x.s, 2)}</td>
       <td class="${over ? "sf-warn" : ""}">${isFinite(x.share) ? Math.round(x.share * 100) + "%" + (over ? " · too long" : "") : ""}</td>
       <td>${print ? "" : `<button class="icon-btn danger" data-opdel="${i}" title="Remove this operation">${TRASH_ICON}</button>`}</td></tr>`; }).join("");
+  // Most layouts never fill in the tool feeds, so the operations part stays tucked away until someone asks for it.
+  const opsShown = !c.noOps && (print ? c.ops.length > 0 : !!c.showOps);
   const L = r.longest >= 0 ? r.ops[r.longest] : null, lname = L ? (c.ops[r.longest].name || "the longest operation") : "";
   const need = L ? `<div class="cy-need"><div><b>${esc(lname)}</b> takes ${cycFmt(L.s, 2)} seconds at ${cycFmt(r.rpm, 0)} RPM. With 0.4 second to index, the shortest cycle that fits is <b>${cycFmt(r.need, 2)} seconds</b>, ${cycFmt(Math.floor(3600 / r.need * r.eff / 100), 0)} an hour${r.eff < 100 ? ` at ${r.eff}%` : ""}.
       ${r.fit ? `Closest feed gears on your chart: <b>${esc(r.fit.label)}</b> at ${cycFmt(r.fit.seconds, 2)} seconds.` : gears.length ? "Nothing on your feed gear chart is that slow." : ""}</div>
@@ -1574,10 +1576,11 @@ function cycleHtml(c, print) {
       <td>${g.seconds > 0 ? cycFmt(Math.floor(3600 / g.seconds), 0) : ""}</td><td>${print ? "" : `<button class="icon-btn danger" data-gdel="${i}" title="Remove this line">${TRASH_ICON}</button>`}</td></tr>`).join("");
   return `${print ? "" : calc}
     ${print && r.sec > 0 ? `<div class="cy-print-sum"><b>${cycFmt(r.sec, 2)} seconds a piece</b>${c.gear ? ` on feed gears ${esc(c.gear)}` : ""} · ${cycFmt(Math.floor(r.net), 0)} an hour${r.eff < 100 ? ` at ${r.eff}%` : ""}${isFinite(r.revs) ? ` · ${cycFmt(r.rpm, 0)} RPM, ${cycFmt(r.revs, 0)} spindle revs a piece` : ""}</div>` : ""}
-    <h3 class="chart-h"${print && !c.ops.length ? ' hidden' : ""}>Operations</h3>
+    ${!opsShown ? (c.noOps || print ? "" : `<button class="flinkbtn" id="cyShowOps">${PLUS_ICON} Work out the cycle from each tool's feed</button>`) : `
+    <h3 class="chart-h">Operations${print ? "" : ` <button class="flinkbtn" id="cyHideOps" style="font-size:12.5px;margin-left:6px">Hide</button>`}</h3>
     <table class="sched cy-tab cy-ops"${print && !c.ops.length ? ' hidden' : ""}><thead><tr><th>Operation</th><th>Feed of tool (in)</th><th>Feed per rev</th><th>Effective revs</th><th>Seconds</th><th>Of the cutting time</th><th></th></tr></thead><tbody>${opRows}</tbody></table>
     ${print ? "" : `<button class="flinkbtn" id="cyAddOp">${PLUS_ICON} Add operation</button>`}
-    ${need}
+    ${need}`}
     <h3 class="chart-h">Your feed gear chart</h3>
     ${o.gears.length ? `<table class="sched cy-tab cy-gears"><thead><tr><th>Feed gears</th><th>Seconds a piece</th><th>Pieces an hour</th><th></th></tr></thead><tbody>${gearRows}</tbody></table>` : `<div class="muted chart-foot">No feed gears yet.</div>`}
     ${print ? "" : `<button class="flinkbtn" id="cyAddGear">${PLUS_ICON} Add feed gears</button>`}
@@ -1599,7 +1602,9 @@ function bindCycle(c, root, after) {
   q("cyEff").oninput = () => { const n = Math.round(cycNum(q("cyEff").value)); if (n >= 1 && n <= 100) { const o = cycOpts(); o.efficiency = n; saveCycOpts(o); redraw(); } };
   root.querySelectorAll("[data-op]").forEach(i => i.oninput = () => { c.ops[+i.dataset.op][i.dataset.k] = i.value; redraw(); });
   root.querySelectorAll("[data-opdel]").forEach(b => b.onclick = () => { c.ops.splice(+b.dataset.opdel, 1); if (!c.ops.length) c.ops.push({ name: "", feed: "", fpr: "" }); redraw(); });
-  q("cyAddOp").onclick = () => { c.ops.push({ name: "", feed: "", fpr: "" }); redraw(); const n = q(`cyOp${c.ops.length - 1}n`); if (n) n.focus(); };
+  if (q("cyShowOps")) q("cyShowOps").onclick = () => { c.showOps = true; redraw(); };
+  if (q("cyHideOps")) q("cyHideOps").onclick = () => { c.showOps = false; redraw(); };
+  if (q("cyAddOp")) q("cyAddOp").onclick = () => { c.ops.push({ name: "", feed: "", fpr: "" }); redraw(); const n = q(`cyOp${c.ops.length - 1}n`); if (n) n.focus(); };
   root.querySelectorAll("[data-gear]").forEach(i => i.oninput = () => { const o = cycOpts(), g = Object.assign({}, o.gears[+i.dataset.gear]);
     if (i.dataset.k === "label") g.label = i.value; else g.seconds = cycNum(i.value) || 0;
     o.gears[+i.dataset.gear] = g; saveCycOpts(o); redraw(); });
@@ -1608,22 +1613,20 @@ function bindCycle(c, root, after) {
   if (q("cyUseNeed")) q("cyUseNeed").onclick = () => { const r = cycleCalc(c); if (r.fit) { c.gear = r.fit.label; c.sec = String(r.fit.seconds); } else { c.gear = ""; c.sec = String(Math.ceil(r.need * 10) / 10); } c.pph = ""; redraw(); };
   if (after) after();
 }
-// From the layout editor: start from what's on the sheet, and write the answers back.
-const LF_OPS = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "E1", "E2"];
+// From the layout editor: start from the sheet's spindle and feed gears, and write Seconds per Piece, Net Production per Hour,
+// Spindle and Feed Gears back.
 function cycleFromLayout() {
   const L = S.layout, f = L.fields, o = cycOpts(), c = newCycle();
   const rpm = cycNum(f.spindle); if (rpm > 0) c.rpm = String(rpm);
   const fg = (f.feedGears || "").trim(), g = fg && o.gears.find(x => x.label.replace(/\s+/g, "").toLowerCase() === fg.replace(/\s+/g, "").toLowerCase());
   if (g) { c.gear = g.label; c.sec = String(g.seconds); } else if (cycNum(f.secPerPiece) > 0) c.sec = String(cycNum(f.secPerPiece));
-  const ops = LF_OPS.filter(k => (f[`op.${k}.3`] || "").trim() || (f[`op.${k}.4`] || "").trim())
-    .map(k => ({ key: k, name: [f[`op.${k}.0`], f[`op.${k}.1`]].map(s => (s || "").trim()).filter(Boolean).join(" · ") || k, feed: f[`op.${k}.3`] || "", fpr: f[`op.${k}.4`] || "" }));
-  if (ops.length) c.ops = ops;
+  c.noOps = true; // the shop doesn't fill in Feed of Tool, Feed per Rev or Effective Rev's, so the sheet sticks to the cycle
   return c;
 }
 function openLayoutCycle() {
   const L = S.layout; if (!L) return;
   const c = cycleFromLayout();
-  openSheet("Cycle time", `<div class="muted" style="margin:6px 0 12px;line-height:1.45">Started from this layout: the spindle speed, feed gears and each operation's feed. Change anything here, then fill the layout.</div><div id="cyRoot" class="cy-in-sheet">${cycleHtml(c, false)}</div>`,
+  openSheet("Cycle time", `<div class="muted" style="margin:6px 0 12px;line-height:1.45">Started from this layout's spindle speed and feed gears. Change anything here, then fill the layout.</div><div id="cyRoot" class="cy-in-sheet">${cycleHtml(c, false)}</div>`,
     `<span class="muted" id="cyFillNote"></span><span class="grow"></span><button class="btn" id="cyCancel">Cancel</button><button class="btn primary" id="cyFill">Fill the layout</button>`);
   $("sheet").classList.add("wide");
   const note = () => { const r = cycleCalc(c), n = $("cyFillNote"); if (n) n.textContent = r.sec > 0 ? `${cycFmt(r.sec, 2)} seconds per piece · ${cycFmt(Math.floor(r.net), 0)} per hour` : "Needs the seconds per piece."; };
@@ -1636,10 +1639,8 @@ function openLayoutCycle() {
     f.secPerPiece = cycFmt(r.sec, 2).replace(/,/g, ""); f.perHour = String(Math.floor(r.net));
     if (r.rpm > 0 && !(cycNum(f.spindle) === r.rpm)) f.spindle = String(r.rpm);
     if (c.gear) f.feedGears = c.gear;
-    let revs = 0;
-    c.ops.forEach((op, i) => { if (op.key && isFinite(r.ops[i].er)) { f[`op.${op.key}.5`] = cycFmt(r.ops[i].er, 1).replace(/,/g, ""); revs++; } });
     closeSheet(); layoutDirty(); drawLayout();
-    toast(`Filled seconds per piece and production per hour${revs ? ` and ${revs} effective revs` : ""}.`);
+    toast("Filled seconds per piece and production per hour.");
   };
 }
 
