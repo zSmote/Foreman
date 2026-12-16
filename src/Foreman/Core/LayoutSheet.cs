@@ -31,6 +31,25 @@ public static class LayoutSheet
         public Dictionary<string, string> Fields { get; set; } = new();
         /// <summary>The sketch picture as a data URL (data:image/png;base64,...), or empty.</summary>
         public string Sketch { get; set; } = "";
+        /// <summary>The approvals box from the page footer, row by row (shown and printed, never edited).</summary>
+        public List<List<string>> Approvals { get; set; } = new();
+    }
+
+    /// <summary>The approvals table in the document's page footer, as rows of cell text. Empty when there isn't one.</summary>
+    public static List<List<string>> ReadApprovals(byte[] docx)
+    {
+        try
+        {
+            using var doc = WordprocessingDocument.Open(new MemoryStream(docx), false);
+            foreach (var part in doc.MainDocumentPart?.FooterParts ?? Enumerable.Empty<FooterPart>())
+            {
+                var table = part.Footer?.Descendants<Table>().FirstOrDefault(t => t.InnerText.Contains("Approvals", StringComparison.OrdinalIgnoreCase));
+                if (table is null) continue;
+                return table.Elements<TableRow>().Select(r => r.Elements<TableCell>().Select(c => Norm(CellText(c))).ToList()).ToList();
+            }
+        }
+        catch { }
+        return new();
     }
 
     /// <summary>True when the bytes are a .docx that looks like the set-up sheet.</summary>
@@ -65,6 +84,7 @@ public static class LayoutSheet
             s.CopyTo(ms);
             data.Sketch = $"data:{img.ContentType};base64,{Convert.ToBase64String(ms.ToArray())}";
         }
+        data.Approvals = ReadApprovals(docx);
         return data;
     }
 

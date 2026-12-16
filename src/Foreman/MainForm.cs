@@ -380,12 +380,12 @@ public sealed class MainForm : Form
                 { Post(new { type = "toast", text = "Set the prints and layouts folder in Configuration first." }); break; }
                 try
                 {
-                    await WordConvert.TemplateBytesAsync(_settings.LayoutTemplate); // makes sure the blank can be read before anyone types
+                    var blank = await WordConvert.TemplateBytesAsync(_settings.LayoutTemplate); // makes sure the blank can be read before anyone types
                     var job = (string?)m["job"] ?? "";
                     var fields = new Dictionary<string, string> { ["job"] = job, ["date"] = DateTime.Now.ToString("M/d/yyyy") };
                     var row = ScheduleRowFor(job);
                     if (row.TryGetValue("rod", out var rod)) fields["material"] = rod;
-                    Post(new { type = "layoutOpen", path = (string?)null, folder = folderPath, name = (job.Length > 0 ? job + " " : "") + "Layout.docx", fields, sketch = "" });
+                    Post(new { type = "layoutOpen", path = (string?)null, folder = folderPath, name = (job.Length > 0 ? job + " " : "") + "Layout.docx", fields, sketch = "", approvals = Core.LayoutSheet.ReadApprovals(blank) });
                 }
                 catch (Exception ex)
                 {
@@ -483,7 +483,9 @@ public sealed class MainForm : Form
                     var bytes = Convert.FromBase64String(url[(comma + 1)..]);
                     var (words, angle, lang) = await ScanReader.ReadAsync(bytes);
                     Log.Info($"Clean Up: read {words.Count} words ({lang}), page turned {angle:0.0}°");
-                    Post(new { type = "scanRead", words = words.Select(w => new { text = w.Text, x = w.X, y = w.Y, w = w.W, h = w.H, line = w.Line }), angle });
+                    var approvals = new List<List<string>>();
+                    try { approvals = Core.LayoutSheet.ReadApprovals(await WordConvert.TemplateBytesAsync(_settings.LayoutTemplate)); } catch { /* the save step says what's wrong with the blank */ }
+                    Post(new { type = "scanRead", words = words.Select(w => new { text = w.Text, x = w.X, y = w.Y, w = w.W, h = w.H, line = w.Line }), angle, approvals });
                 }
                 catch (Exception ex)
                 {
@@ -552,7 +554,7 @@ public sealed class MainForm : Form
                     if (Core.LayoutSheet.IsLayout(bytes))
                     {
                         var sheet = Core.LayoutSheet.Read(bytes);
-                        Post(new { type = "layoutOpen", path, folder = Path.GetDirectoryName(path), name = Path.GetFileName(path), fields = sheet.Fields, sketch = sheet.Sketch });
+                        Post(new { type = "layoutOpen", path, folder = Path.GetDirectoryName(path), name = Path.GetFileName(path), fields = sheet.Fields, sketch = sheet.Sketch, approvals = sheet.Approvals });
                         break;
                     }
                 }
