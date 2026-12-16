@@ -43,7 +43,7 @@ public sealed class VacationMonth
 /// <summary>
 /// Reads the shop's vacation calendar: a workbook with one sheet per month, laid out like a wall calendar
 /// (WinCalendar's monthly template). Each week is a row of dates, Sunday to Saturday, with a few blank lines
-/// under every date where people write who's out. Foreman reads it the same careful way as the schedule:
+/// under every date where people write who's out. Foreman only reads it, the same careful way as the schedule:
 /// the file is copied into memory with sharing that lets Excel and everyone else keep it open and keep saving.
 /// </summary>
 public static class VacationReader
@@ -96,21 +96,6 @@ public static class VacationReader
             LastModifiedBy = LastSavedBy(bytes, path),
             SameMonthSheets = parsed.Where(p => p.Name != pick.Name).Select(p => p.Name).ToList(),
         };
-    }
-
-    /// <summary>The text of every cell on one sheet, by Excel row number and column, as Foreman shows it. Used to check for someone else's changes before saving.</summary>
-    public static Dictionary<(int Row, int Column), string> CellTexts(byte[] bytes, string sheetName)
-    {
-        var texts = new Dictionary<(int, int), string>();
-        foreach (var (name, grid) in ReadSheets(bytes))
-        {
-            if (!string.Equals(name, sheetName, StringComparison.OrdinalIgnoreCase)) continue;
-            for (int r = 0; r < grid.Count; r++)
-                for (int c = 0; c < grid[r].Length; c++)
-                    if (Text(grid[r][c]) is { Length: > 0 } t) texts[(r + 1, c)] = t;
-            break;
-        }
-        return texts;
     }
 
     // ---------- Reading ----------
@@ -235,47 +220,5 @@ public static class VacationReader
             return doc.PackageProperties.LastModifiedBy;
         }
         catch { return null; }
-    }
-}
-
-/// <summary>
-/// Writes changed lines into the vacation calendar with the same care as the schedule: backup first, never while
-/// someone has it open in Excel, and never over a line someone else changed since Foreman read it.
-/// </summary>
-public static class VacationWriter
-{
-    public static string BackupFolder { get; } = Path.Combine(SettingsStore.DefaultFolder, "Vacation backups");
-
-    public static string Save(VacationMonth loaded, IReadOnlyList<CellEdit> edits)
-    {
-        var path = loaded.FilePath;
-        if (!ScheduleWriter.CanEdit(path))
-            throw new ScheduleSaveException($"Foreman can only edit .xlsx and .xlsm files, and this calendar is {Path.GetExtension(path)}. " +
-                                            "If it's saved in Excel as .xlsx once, Foreman can edit it.");
-        if (edits.Count == 0) return "";
-
-        // Only the lines under a day, or in the Notes box, can be changed. Never the dates or the holidays.
-        var allowed = loaded.Days.Concat(loaded.NoteBoxes).SelectMany(d => d.SlotRows.Select(r => (r, d.Column))).ToHashSet();
-        if (edits.Any(e => !allowed.Contains((e.Row, e.Column))))
-            throw new ScheduleSaveException("Foreman only writes in the lines under each day. Nothing was saved.");
-
-        return ScheduleWriter.WriteSafely(path, "the vacation calendar", BackupFolder, original =>
-        {
-            var now = VacationReader.CellTexts(original, loaded.SheetName);
-            var clashes = edits.Where(e => (now.GetValueOrDefault((e.Row, e.Column)) ?? "") is var cur && cur != e.Old && cur != e.New)
-                .Select(e => $"\"{now.GetValueOrDefault((e.Row, e.Column))}\" (was \"{e.Old}\")").ToList();
-            if (clashes.Count > 0)
-                throw new ScheduleSaveException($"Someone changed {(clashes.Count == 1 ? "a line" : clashes.Count + " lines")} you edited since Foreman read the calendar, " +
-                                                $"so it didn't save over their work: {string.Join("; ", clashes.Take(3))}. Refresh and check.");
-
-            var updated = ScheduleWriter.ApplyCells(original, loaded.SheetName, edits);
-
-            // Read the result back before it goes anywhere near the shop's file.
-            var check = VacationReader.CellTexts(updated, loaded.SheetName);
-            foreach (var e in edits)
-                if ((check.GetValueOrDefault((e.Row, e.Column)) ?? "") != e.New.Trim())
-                    throw new ScheduleSaveException("Foreman stopped before saving because the result didn't read back correctly. The calendar wasn't changed.");
-            return updated;
-        });
     }
 }

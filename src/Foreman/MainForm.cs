@@ -735,15 +735,6 @@ public sealed class MainForm : Form
                 break;
             }
 
-            case "saveVacation":
-                await SaveVacationAsync(m);
-                break;
-
-            case "openVacationBackups":
-                Directory.CreateDirectory(VacationWriter.BackupFolder);
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(VacationWriter.BackupFolder) { UseShellExecute = true });
-                break;
-
             case "openBackups":
                 Directory.CreateDirectory(ScheduleWriter.BackupFolder);
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ScheduleWriter.BackupFolder) { UseShellExecute = true });
@@ -796,36 +787,6 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task SaveVacationAsync(JsonObject m)
-    {
-        var loaded = _vacation;
-        if (loaded is null) { Post(new { type = "vacationSaveFailed", message = "The vacation calendar isn't loaded." }); return; }
-        var edits = (m["edits"]?.AsArray() ?? new JsonArray())
-            .Select(e => new CellEdit((int)e!["row"]!, (int)e["column"]!, (string?)e["old"] ?? "", (string?)e["new"] ?? ""))
-            .Where(e => e.Old.Trim() != e.New.Trim())
-            .ToList();
-        _loadingVacation = true;
-        try
-        {
-            var backup = await Task.Run(() => VacationWriter.Save(loaded, edits));
-            Log.Info($"Vacation: saved {edits.Count} line(s) to {loaded.FilePath} ({loaded.SheetName}). Backup: {backup}");
-            _loadingVacation = false;
-            await ReloadVacationAsync();
-            Post(new { type = "vacationSaved", lines = edits.Count });
-        }
-        catch (ScheduleSaveException ex)
-        {
-            Log.Warn($"Vacation: didn't save. {ex.Message}");
-            Post(new { type = "vacationSaveFailed", message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            Log.Error($"Vacation: saving to {loaded.FilePath} failed", ex);
-            Post(new { type = "vacationSaveFailed", message = "Saving didn't work: " + Friendly(ex) + " The calendar wasn't changed. Details are in Configuration > Log." });
-        }
-        finally { _loadingVacation = false; }
-    }
-
     private async Task ReloadVacationAsync(bool onlyIfChanged = false)
     {
         if (_loadingVacation) return;
@@ -867,7 +828,7 @@ public sealed class MainForm : Form
         {
             year = v.Year, month = v.Month, sheetName = v.SheetName, fileName = Path.GetFileName(v.FilePath),
             days = v.Days.Select(Box), notes = v.NoteBoxes.Select(Box), sameMonthSheets = v.SameMonthSheets,
-            editable = ScheduleWriter.CanEdit(v.FilePath), loadedAt = v.LoadedAt.ToString("t"), fileLastWrite = v.FileLastWrite.ToString("g"), lastModifiedBy = v.LastModifiedBy,
+            loadedAt = v.LoadedAt.ToString("t"), fileLastWrite = v.FileLastWrite.ToString("g"), lastModifiedBy = v.LastModifiedBy,
         };
     }
 
