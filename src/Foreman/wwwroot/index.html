@@ -1534,7 +1534,35 @@ function cycNum(v) {
   const m = s.match(/\d*\.?\d+/); return m ? +m[0] : NaN;
 }
 const cycFmt = (x, d) => isFinite(x) ? (+x.toFixed(d)).toLocaleString(undefined, { maximumFractionDigits: d }) : "";
-function newCycle() { return { sec: "", pph: "", rpm: "", gear: "", spGear: "", est: { mat: 4, op: 0, dia: "", len: "", shape: "rd" }, ops: [{ name: "", feed: "", fpr: "" }] }; }
+/* Threading, from the Davenport book's Model B "6:1 Threading Method Table" (formerly the steel threading method), 75 cycle,
+   right hand inch threads. Threading change gears are always 32T driver and 32T driven. The book lists, for the spindle's
+   effective revs per piece (24 to 780, every 6) and threads per inch (12 to 40), the threading cam and where the block goes
+   on the threading cam lever. Every entry in the book follows block = K × revs ÷ TPI for its cam, with K measured from the
+   book's own pages below, and the book takes the cam with the fastest lead whose block stays at or under about 1.2.
+   Near that limit the book's pick can go either way, so Foreman shows the other cam too. */
+const THR_K = { 1: 1.331, 2: .792, 3: .504, 4: .3226, 5: .1995, 6: .1276, 7: .0831, 8: .0538, 9: .0353, 10: .0222, 11: .0141 };
+// The metric table (pages 142 on): the same cams, gears and rows, by pitch in mm (2.50 to .40). Block = K × revs × pitch.
+const THR_KM = { 1: .05556, 2: .0328, 3: .0207, 4: .0145, 5: .00917, 6: .00576, 7: .00376, 8: .00243, 9: .001615, 10: .00101, 11: .000556 };
+const THR_CAMS = { 1: [".118", "0 to 32½", ".137", "32½ to 50"], 2: [".200", "0 to 32½", ".232", "32½ to 50"], 3: [".317", "0 to 32½", ".366", "32½ to 50"],
+  4: [".452", "0 to 32½", ".540", "32½ to 50"], 5: [".715", "0 to 32½", ".825", "32½ to 50"], 6: ["1.140", "0 to 32½", "1.320", "32½ to 50"],
+  7: ["1.740", "0 to 32½", "2.100", "32½ to 50"], 8: ["2.000", "8½ to 32½", "2.000", "32½ to 43¼"], 9: ["2.000", "16½ to 32½", "2.000", "32½ to 39½"],
+  10: ["2.000", "22½ to 32½", "2.000", "32½ to 37"], 11: ["2.000", "27 to 32½", "2.000", "32½ to 35¼"] };
+const THR_GEARS = "32T driver, 32T driven";
+// The book's row for a number of effective revs: the nearest one, 24 to 780 by 6.
+const thrRow = revs => Math.max(24, Math.min(780, Math.round(revs / 6) * 6));
+function thrPick(E, tpi, pitch) {
+  // How far over 1.2 the book still lists each cam before it moves to the next one, read from its pages.
+  const b = c => pitch ? THR_KM[c] * E * pitch : THR_K[c] * E / tpi;
+  const lim = c => pitch ? ({ 1: 1.34, 9: 1.28 })[c] || 1.236 : ({ 1: 1.265, 2: 1.248, 3: 1.265, 4: 1.23, 5: 1.22, 8: 1.23, 9: 1.237, 10: 1.24 })[c] || 1.236;
+  let c = 1; while (c < 11 && b(c) > lim(c)) c++;
+  const show = x => Math.min(1.2, Math.round(b(x) * 100) / 100);
+  const main = { cam: c, block: show(c) };
+  // The other cam the book might list: the next one either side whose block is still within the lever's range.
+  const alt = [c - 1, c + 1].filter(x => x >= 1 && x <= 11).map(x => ({ cam: x, raw: b(x) })).find(x => x.raw >= .75 && x.raw <= 1.28);
+  return { main, alt: alt ? { cam: alt.cam, block: Math.min(1.2, Math.round(alt.raw * 100) / 100) } : null, under: b(11) > 1.28 || b(1) < (pitch ? .76 : .75) };
+}
+const blk = x => x.toFixed(2).replace(/^0/, "");
+function newCycle() { return { sec: "", pph: "", rpm: "", gear: "", spGear: "", est: { mat: 4, op: 0, dia: "", len: "", shape: "rd" }, thr: { tpi: "", pitch: "", mm: false, len: "" }, ops: [{ name: "", feed: "", fpr: "" }] }; }
 /* Quick estimate: from the material and the longest operation alone, the book speed gives the RPM (and the closest spindle
    gears on the shop's chart that don't run faster), the book feed gives the revs, and the revs give the seconds and the
    feed gears. Model B spindles run 500 to 4,500 RPM. */
@@ -1613,6 +1641,24 @@ function cycleHtml(c, print) {
       <div><span>Per 8-hour shift</span><b>${cycFmt(Math.floor(r.net * 8), 0)}</b><span>pieces</span></div>
       ${isFinite(r.revs) ? `<div><span>Spindle revs a piece</span><b>${cycFmt(r.revs, 0)}</b><span>${cycFmt(r.cutRevs, 0)} while cutting</span></div>` : ""}`
       : `<div><span>Pick the feed gears or type the seconds per piece.</span></div>`}</div></div>${range}`;
+  const th = c.thr || (c.thr = { tpi: "", pitch: "", mm: false, len: "" }), E = r.cutRevs, row = isFinite(E) && E > 0 ? thrRow(E) : NaN;
+  const tpi = th.mm ? NaN : cycNum(th.tpi), pitch = th.mm ? cycNum(th.pitch) : NaN, given = th.mm ? pitch > 0 : tpi > 0;
+  const pick = isFinite(row) && given ? thrPick(row, tpi, th.mm ? pitch : 0) : null, tlen = cycNum(th.len), canCut = isFinite(row) ? row / 6 : NaN;
+  // Threads to cut: the length times threads per inch, or the length in mm over the pitch.
+  const tneed = tlen > 0 && given ? (th.mm ? tlen / pitch : tlen * tpi) : NaN;
+  const camLine = x => { const k = THR_CAMS[x.cam]; return `Cam ${x.cam}: rise ${k[0]}" in ${k[1]}, drop ${k[2]}" in ${k[3]} hundredths`; };
+  const thrHtml = print && !pick ? "" : `<div class="group sf-calc cy-est cy-thr"><div class="cy-est-title"><b>Threading</b><span class="muted">Model B, 75 cycle, 6:1 threading method (steel method), right hand threads. From the Davenport book's threading tables.</span></div>
+    ${print ? "" : `<div class="sf-calc-in"><label>Thread<div class="seg">${[[false, "Inch"], [true, "Metric"]].map(([k, t]) => `<button data-thmm="${k ? 1 : 0}" class="${!!th.mm === k ? "on" : ""}">${t}</button>`).join("")}</div></label>
+      ${th.mm ? `<label>Pitch (mm)${v("cyPitch", th.pitch, "1.25", 90)}</label><label>Thread length (mm)${v("cyTLen", th.len, "optional", 110)}</label>`
+        : `<label>Threads per inch${v("cyTpi", th.tpi, "20", 90)}</label><label>Thread length (in)${v("cyTLen", th.len, "optional", 110)}</label>`}</div>`}
+    ${pick ? `<div class="cy-est-out"><div><span>Threading gears</span><b>32 / 32</b><span>${THR_GEARS}</span></div>
+      <div><span>Threading cam</span><b>${pick.under && pick.main.block < .76 ? "—" : pick.main.cam}</b><span>${pick.alt ? `or cam ${pick.alt.cam}` : "&nbsp;"}</span></div>
+      <div><span>Block on the cam lever</span><b>${blk(pick.main.block)}</b><span>${pick.alt ? `${blk(pick.alt.block)} with cam ${pick.alt.cam}` : "&nbsp;"}</span></div>
+      <div><span>Book row</span><b>${row}</b><span>${cycFmt(E, 0)} effective revs a piece</span></div></div>
+      <div class="muted chart-foot">${camLine(pick.main)}.${pick.alt ? ` ${camLine(pick.alt)}.` : ""}${pick.under ? " These revs are past the end of the book's table." : ""}
+        ${isFinite(tneed) ? (tneed > canCut ? `<span class="sf-warn"> ${cycFmt(tneed, 1)} threads is more than the ${cycFmt(canCut, 0)} this cycle can cut. Slow the cycle or speed up the spindle.</span>` : ` ${cycFmt(tneed, 1)} threads to cut; this cycle can cut up to ${cycFmt(canCut, 0)}.`) : ` This cycle can cut up to ${cycFmt(canCut, 0)} threads.`}
+        ${th.mm ? (pitch < .4 || pitch > 2.5 ? " The book's metric table runs .40 to 2.50 mm pitch." : "") : tpi < 12 || tpi > 40 ? " The book's table runs 12 to 40 threads per inch." : ""}</div>`
+      : `<div class="muted chart-foot">${!isFinite(E) || !(E > 0) ? "Needs the seconds per piece and the spindle RPM above, for the effective revs." : th.mm ? "Type the pitch." : "Type the threads per inch."}</div>`}</div>`;
   const opRows = c.ops.map((op, i) => { const x = r.ops[i], over = x.share > 1.0001;
     return `<tr class="${i === r.longest && c.ops.length > 1 ? "cy-long" : ""}"><td><input id="cyOp${i}n" data-op="${i}" data-k="name" value="${esc(op.name)}" placeholder="Drill, form, cutoff…" spellcheck="false"></td>
       <td><input id="cyOp${i}f" data-op="${i}" data-k="feed" value="${esc(op.feed)}" placeholder=".250" inputmode="decimal" spellcheck="false"></td>
@@ -1630,7 +1676,7 @@ function cycleHtml(c, print) {
   const gearRows = o.gears.map((g, i) => `<tr><td><input id="cyG${i}l" data-gear="${i}" data-k="label" value="${esc(g.label)}" placeholder="30-60" spellcheck="false"></td>
       <td><input id="cyG${i}s" data-gear="${i}" data-k="seconds" value="${g.seconds ? esc(String(g.seconds)) : ""}" placeholder="4.5" inputmode="decimal" spellcheck="false"></td>
       <td>${g.seconds > 0 ? cycFmt(Math.floor(3600 / g.seconds), 0) : ""}</td><td>${print ? "" : `<button class="icon-btn danger" data-gdel="${i}" title="Remove this line">${TRASH_ICON}</button>`}</td></tr>`).join("");
-  return `${estHtml}${print ? "" : calc}
+  return `${estHtml}${print ? "" : calc}${thrHtml}
     ${print && r.sec > 0 ? `<div class="cy-print-sum"><b>${cycFmt(r.sec, 2)} seconds a piece</b>${c.gear ? ` on feed gears ${esc(c.gear)}` : ""} · ${cycFmt(Math.floor(r.net), 0)} an hour${r.eff < 100 ? ` at ${r.eff}%` : ""}${isFinite(r.revs) ? ` · ${cycFmt(r.rpm, 0)} RPM, ${cycFmt(r.revs, 0)} spindle revs a piece` : ""}</div>` : ""}
     ${!opsShown ? (c.noOps || print ? "" : `<button class="flinkbtn" id="cyShowOps">${PLUS_ICON} Work out the cycle from each tool's feed</button>`) : `
     <h3 class="chart-h">Operations${print ? "" : ` <button class="flinkbtn" id="cyHideOps" style="font-size:12.5px;margin-left:6px">Hide</button>`}</h3>
@@ -1662,6 +1708,10 @@ function bindCycle(c, root, after) {
   q("cyEff").oninput = () => { const n = Math.round(cycNum(q("cyEff").value)); if (n >= 1 && n <= 100) { const o = cycOpts(); o.efficiency = n; saveCycOpts(o); redraw(); } };
   root.querySelectorAll("[data-op]").forEach(i => i.oninput = () => { c.ops[+i.dataset.op][i.dataset.k] = i.value; redraw(); });
   root.querySelectorAll("[data-opdel]").forEach(b => b.onclick = () => { c.ops.splice(+b.dataset.opdel, 1); if (!c.ops.length) c.ops.push({ name: "", feed: "", fpr: "" }); redraw(); });
+  if (q("cyTpi")) q("cyTpi").oninput = () => { c.thr.tpi = q("cyTpi").value; redraw(); };
+  if (q("cyPitch")) q("cyPitch").oninput = () => { c.thr.pitch = q("cyPitch").value; redraw(); };
+  if (q("cyTLen")) q("cyTLen").oninput = () => { c.thr.len = q("cyTLen").value; redraw(); };
+  root.querySelectorAll("[data-thmm]").forEach(bt => bt.onclick = () => { c.thr.mm = bt.dataset.thmm === "1"; c.thr.len = ""; redraw(); });
   if (q("cyEMat")) { q("cyEMat").onchange = () => { c.est.mat = +q("cyEMat").value; redraw(); }; q("cyEOp").onchange = () => { c.est.op = +q("cyEOp").value; redraw(); };
     q("cyEShape").onchange = () => { c.est.shape = q("cyEShape").value; redraw(); };
     q("cyEDia").oninput = () => { c.est.dia = q("cyEDia").value; redraw(); }; q("cyELen").oninput = () => { c.est.len = q("cyELen").value; redraw(); }; }
@@ -1713,8 +1763,10 @@ function openLayoutCycle() {
     if (r.rpm > 0 && !(cycNum(f.spindle) === r.rpm)) f.spindle = String(r.rpm);
     if (c.gear) f.feedGears = c.gear;
     if (c.spGear) f.gears = c.spGear;
+    const th = c.thr || {}, tp = th.mm ? 0 : cycNum(th.tpi), pm = th.mm ? cycNum(th.pitch) : 0;
+    if ((tp > 0 || pm > 0) && r.cutRevs > 0) { const k = thrPick(thrRow(r.cutRevs), tp, pm).main; f.threadGears = `32-32, cam ${k.cam}, block ${blk(k.block)}`; }
     closeSheet(); layoutDirty(); drawLayout();
-    toast("Filled seconds per piece and production per hour.");
+    toast(c.thr && (cycNum(c.thr.tpi) > 0 || cycNum(c.thr.pitch) > 0) ? "Filled the cycle, gears and threading." : "Filled seconds per piece and production per hour.");
   };
 }
 
