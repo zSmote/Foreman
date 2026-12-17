@@ -233,6 +233,11 @@
   }
   .search svg { width: 15px; height: 15px; color: var(--secondary); flex: none; }
   .search input { border: 0; background: transparent; outline: none; width: 100%; user-select: text; }
+  /* Big, plain Back button shown above search results */
+  .search-back { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
+  .btn.back-btn { height: 44px; padding: 0 20px 0 14px; font-size: 16px; font-weight: 600; background: white; border: 1px solid var(--separator); }
+  .btn.back-btn svg { width: 20px; height: 20px; }
+  .search-back .muted { font-size: 14px; }
   .search:focus-within { box-shadow: 0 0 0 3px rgba(var(--accent-rgb),.25); background: white; }
 
   .btn {
@@ -857,7 +862,18 @@ function receive(m) {
   } else if (m.type === "pictureSaved") {
     if (m.fromDavenport && m.fromDavenport !== S.fetchingFor) return;
     S.fetchingFor = ""; S.sheetPicture = m.picture; renderSheetPhoto();
-    if (m.fromDavenport) toast("Got the picture from Davenport. Press Save to keep it.");
+    if (m.fromDavenport) {
+      // A part already in the list with no picture gets it saved straight away (partPictureKept follows).
+      const kept = S.parts.find(p => String(p.partNumber).trim().toLowerCase() === m.fromDavenport.toLowerCase() && !p.picture);
+      toast(kept ? `Saved the picture for ${m.fromDavenport}` : "Got the picture from Davenport. Press Save to keep it.");
+    }
+  } else if (m.type === "partPictureKept") {
+    // Put the saved picture on the part here too, and on its row and tile, without redrawing the list.
+    const i = S.parts.findIndex(p => String(p.partNumber).trim().toLowerCase() === String(m.part).trim().toLowerCase());
+    if (i < 0) return;
+    S.parts[i] = { ...S.parts[i], picture: m.picture };
+    document.querySelectorAll(`#content tr[data-i="${i}"] td:first-child`).forEach(td => td.innerHTML = thumb(S.parts[i], "thumb"));
+    document.querySelectorAll(`#content .tile[data-i="${i}"] .tile-img`).forEach(el => el.outerHTML = thumb(S.parts[i], "tile-img"));
   } else if (m.type === "pictureNotFound") {
     if (m.part !== S.fetchingFor) return;
     S.fetchingFor = ""; renderSheetPhoto();
@@ -2223,12 +2239,18 @@ function renderPartsTable() {
     return;
   }
   const shown = list.slice(0, 300);
-  $("content").innerHTML = (q ? "" : commonHtml()) + (list.length ? `<table class="parts"><thead><tr><th style="width:64px"></th><th style="width:160px">Part #</th><th>Description</th></tr></thead><tbody>
+  const back = q ? `<div class="search-back"><button class="btn back-btn" id="partsBack">${BACK_ICON}Back to all parts</button>
+    <span class="muted">${list.length.toLocaleString()} part${list.length === 1 ? "" : "s"} found for “${esc(q)}”</span></div>` : "";
+  $("content").innerHTML = back + (q ? "" : commonHtml()) + (list.length ? `<table class="parts"><thead><tr><th style="width:64px"></th><th style="width:160px">Part #</th><th>Description</th></tr></thead><tbody>
     ${shown.map(({ p, i }) => `<tr data-i="${i}"><td>${thumb(p, "thumb")}</td><td class="strong">${esc(p.partNumber)}</td><td>${esc(p.description)}</td></tr>`).join("")}
     </tbody></table>${list.length > shown.length ? `<div class="hint" style="text-align:center;margin:14px">Showing the first ${shown.length} of ${list.length.toLocaleString()} parts. Search to narrow it down.</div>` : ""}` : `<div class="empty"><b>“${esc(q)}” isn't in your list yet</b>
       Not sure of the part number? Search the web for it without leaving Foreman.
       <div style="display:flex;gap:10px;justify-content:center;margin-top:14px"><button class="btn primary" id="webSearched">${GLOBE_ICON}Search the web for “${esc(q)}”</button><button class="btn" id="addSearched">${PLUS_ICON}Add it</button></div></div>`);
   $("content").querySelectorAll("tr[data-i], .tile[data-i]").forEach(tr => tr.onclick = () => editPart(+tr.dataset.i));
+  if ($("partsBack")) $("partsBack").onclick = () => {
+    S.partsQuery = ""; const box = $("partsSearch"); if (box) box.value = "";
+    renderPartsTable(); $("content").scrollTop = 0;
+  };
   if ($("webSearched")) $("webSearched").onclick = () => openWeb(q);
   if ($("addSearched")) $("addSearched").onclick = () => { editPart(null); $("pNum").value = q; };
 }
@@ -4106,7 +4128,11 @@ function demoHost(m) {
     "2026-12-15 17:42:05  INFO   Picture: looking up 5611 on Davenport's portal",
     "2026-12-15 17:40:31  ERROR  Schedule: couldn't read S:\\Schedule\\Shop Schedule.xlsx: IOException: The network path was not found.",
     "2026-12-15 17:40:30  INFO   Foreman 0.1.0 started on Microsoft Windows NT 10.0.22631.0, WebView2 131.0.2903.70" ] });
-  else if (m.type === "davenportPicture") setTimeout(() => receive(S.demoDav ? { type: "pictureSaved", picture: S.demoDav, fromDavenport: m.part } : { type: "pictureNotFound", part: m.part }), 400);
+  else if (m.type === "davenportPicture") setTimeout(() => {
+    if (!S.demoDav) return receive({ type: "pictureNotFound", part: m.part });
+    receive({ type: "pictureSaved", picture: S.demoDav, fromDavenport: m.part });
+    if (S.parts.some(p => p.partNumber === m.part && !p.picture)) receive({ type: "partPictureKept", part: m.part, picture: S.demoDav });
+  }, 400);
   else if (m.type === "findJobFiles") receive({ type: "jobFiles", query: m.query, items: [
     { name: m.query, where: "Jobs\\2026", isFolder: true, modified: "12/15/2026 9:12 AM", path: "J:\\Jobs\\2026\\" + m.query, network: true },
     { name: m.query + " Print Rev F.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/10/2026 1:22 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Print Rev F.pdf", network: true },
