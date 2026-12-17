@@ -1754,7 +1754,7 @@ function cycleHtml(c, print) {
       ${eth ? `<label>Thread length (${eth.mm ? "mm" : "in"})${v("cyETlen", e.tlen || "", "optional", 90)}</label>` : ""}
       <label title="Surface finish, Ra in microinches. 63 is standard.">Finish Ra (µin)${v("cyERa", e.ra == null ? "63" : e.ra, "63", 70)}</label></div>
     ${String(e.thread || "").trim() && !eth ? `<div class="cy-warn" style="margin:0">Type the thread like 1/4-20, #10-32 or M6x1.</div>` : ""}
-    ${est ? `<div class="cy-est-out"><div><span>Spindle</span><b>${cycFmt(est.rpm, 0)} RPM</b><span>${est.sg ? `gears ${esc(est.sg.label)}` : `book speed ${cycFmt(est.book, 0)}`}${est.capped === "max" ? " · held to the 4,500 top" : est.capped === "min" ? " · 500 is the slowest" : ""}</span></div>
+    ${est ? `<div class="cy-est-out"><div><span>Spindle gears</span><b>${est.sg ? esc(est.sg.label) : `${cycFmt(est.rpm, 0)} RPM`}</b><span>${est.sg ? `${cycFmt(est.rpm, 0)} RPM` : `book speed ${cycFmt(est.book, 0)}`}${est.capped === "max" ? " · held to the 4,500 top" : est.capped === "min" ? " · 500 is the slowest" : ""}</span></div>
       <div><span>Feed gears</span><b>${est.fit ? esc(est.fit.label) : "—"}</b><span>${cycFmt(est.sec, 2)} s a piece${est.fit ? "" : `, nothing on the chart`}</span></div>
       ${t ? `<div><span>Threading</span><b>${t.none ? "—" : `cam ${t.cam}, block ${blk(t.block)}`}</b><span>${t.none ? "not on the book's table" : `${t.gears} gears, ${t.brass ? "2:1 brass" : "6:1 steel"} method`}</span></div>` : ""}
       <div><span>Net per hour</span><b>${cycFmt(Math.floor(3600 / est.sec * r.eff / 100), 0)}</b><span>${r.eff < 100 ? `at ${r.eff}%` : "pieces"}</span></div>
