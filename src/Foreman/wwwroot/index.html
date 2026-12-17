@@ -1741,7 +1741,7 @@ function cycleHtml(c, print) {
   const e = c.est || (c.est = newCycle().est), est = cycleEstimate(c, o), eop = (EST_OPS[e.op] || [])[1], drillOp = eop === -1 || eop === 4 || eop === 5;
   const eth = threadParse(e.thread), sel = (id, opts, cur, w) => `<select id="${id}"${w ? ` style="min-width:0;width:${w}px"` : ""}>${opts.map(([k, t]) => `<option value="${k}" ${String(cur) === String(k) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
   const t = est && est.thr;
-  const estHtml = print ? "" : `<div class="group sf-calc cy-est"><div class="cy-est-title"><b>Work out the gears</b><span class="muted">Fill in the job. Foreman picks the fastest spindle gears the book speeds allow for the tools, then the feed and threading gears.</span></div>
+  const estHtml = print ? "" : `<div class="group sf-calc cy-est"><div class="cy-est-title"><b>Work out the gears</b><span class="muted">Fill in the job. Foreman picks the fastest spindle gears the book speeds allow for the tools, then the feed and threading gears, and puts them in the cycle below.</span></div>
     <div class="sf-calc-in">
       <label>Material${sel("cyEMat", SFM_TABLE.map((r, i) => [i, r[0]]), e.mat)}</label>
       <label>Tools${sel("cyETm", [["hss", "High speed steel"], ["carbide", "Carbide"]], e.tm || "hss", 170)}</label>
@@ -1758,7 +1758,7 @@ function cycleHtml(c, print) {
       <div><span>Feed gears</span><b>${est.fit ? esc(est.fit.label) : "—"}</b><span>${cycFmt(est.sec, 2)} s a piece${est.fit ? "" : `, nothing on the chart`}</span></div>
       ${t ? `<div><span>Threading</span><b>${t.none ? "—" : `cam ${t.cam}, block ${blk(t.block)}`}</b><span>${t.none ? "not on the book's table" : `${t.gears} gears, ${t.brass ? "2:1 brass" : "6:1 steel"} method`}</span></div>` : ""}
       <div><span>Net per hour</span><b>${cycFmt(Math.floor(3600 / est.sec * r.eff / 100), 0)}</b><span>${r.eff < 100 ? `at ${r.eff}%` : "pieces"}</span></div>
-      <button class="btn primary" id="cyEUse">Use these</button></div>
+</div>
       <div class="muted chart-foot">${esc(est.m[0])} with ${est.carbide ? "carbide" : "high speed steel"}: ${est.range[0]}–${est.range[1]} SFM, run at the top, ${est.range[1]} SFM${est.why === "tool" ? ` on the ${f4(est.tool)}" ${eop === 5 ? "reamer (at 2/3)" : "drill"}` : ` at the rod${est.corner > 1 ? `'s corners (${f4(est.dia * est.corner)}" across)` : ""}`}.
         Feed ${f4(est.fpr)} a rev (book ${f4(est.lo)}–${f4(est.hi)})${EST_FINISH_OPS.includes(eop) ? ` for ${cycFmt(est.ra, 0)} Ra` : ""}, ${cycFmt(est.revs, 0)} revs, so the cut needs ${cycFmt(est.need, 2)} s.${est.threads > 0 ? ` ${cycFmt(est.threads, 1)} threads to cut.` : ""}
         ${t && t.alt && !t.none ? ` The book may also list cam ${t.alt.cam}, block ${blk(t.alt.block)}.` : ""}</div>
@@ -1861,13 +1861,9 @@ function bindCycle(c, root, after) {
   root.querySelectorAll("[data-thbr]").forEach(bt => bt.onclick = () => { c.thr.brass = bt.dataset.thbr === "1"; redraw(); });
   root.querySelectorAll("[data-thmm]").forEach(bt => bt.onclick = () => { c.thr.mm = bt.dataset.thmm === "1"; c.thr.len = ""; redraw(); });
   if (q("cyEMat")) {
-    [["cyEMat", "mat", true], ["cyEOp", "op", true], ["cyEShape", "shape"], ["cyETm", "tm"]].forEach(([id, k, n]) => { q(id).onchange = () => { c.est[k] = n ? +q(id).value : q(id).value; redraw(); }; });
-    [["cyEDia", "dia"], ["cyELen", "len"], ["cyETool", "tool"], ["cyEThr", "thread"], ["cyETlen", "tlen"], ["cyERa", "ra"]].forEach(([id, k]) => { if (q(id)) q(id).oninput = () => { c.est[k] = q(id).value; redraw(); }; });
+    [["cyEMat", "mat", true], ["cyEOp", "op", true], ["cyEShape", "shape"], ["cyETm", "tm"]].forEach(([id, k, n]) => { q(id).onchange = () => { c.est[k] = n ? +q(id).value : q(id).value; applyEstimate(c); redraw(); }; });
+    [["cyEDia", "dia"], ["cyELen", "len"], ["cyETool", "tool"], ["cyEThr", "thread"], ["cyETlen", "tlen"], ["cyERa", "ra"]].forEach(([id, k]) => { if (q(id)) q(id).oninput = () => { c.est[k] = q(id).value; applyEstimate(c); redraw(); }; });
   }
-  if (q("cyEUse")) q("cyEUse").onclick = () => { const x = cycleEstimate(c, cycOpts()); if (!x) return; c.rpm = String(Math.round(x.rpm)); c.spGear = x.sg ? x.sg.label : "";
-    c.gear = x.fit ? x.fit.label : ""; c.sec = String(x.sec); c.pph = "";
-    if (x.thr) { const th = x.thr.th; c.thr = { tpi: th.mm ? "" : String(th.tpi), pitch: th.mm ? String(th.pitch) : "", mm: th.mm, brass: x.thr.brass, len: c.est.tlen || "" }; }
-    redraw(); toast("Filled in the cycle below."); };
   root.querySelectorAll("[data-sgear]").forEach(i => i.oninput = () => { const o = cycOpts(), g = Object.assign({}, o.spindleGears[+i.dataset.sgear]);
     if (i.dataset.k === "label") g.label = i.value; else g.rpm = cycNum(i.value) || 0;
     o.spindleGears[+i.dataset.sgear] = g; saveCycOpts(o); redraw(); });
@@ -1889,6 +1885,14 @@ function bindCycle(c, root, after) {
 }
 // From the layout editor: start from the sheet's spindle and feed gears, and write Seconds per Piece, Net Production per Hour,
 // Spindle and Feed Gears back.
+// The job's worked-out spindle gears, feed gears and threading go straight into the cycle as the job is typed.
+function applyEstimate(c) {
+  const x = cycleEstimate(c, cycOpts()); if (!x) return;
+  c.rpm = String(Math.round(x.rpm)); c.spGear = x.sg ? x.sg.label : ""; c.gear = x.fit ? x.fit.label : ""; c.sec = String(x.sec); c.pph = "";
+  const th = x.thr && x.thr.th, keep = c.thr || {};
+  c.thr = th ? { tpi: th.mm ? "" : String(th.tpi), pitch: th.mm ? String(th.pitch) : "", mm: th.mm, brass: x.thr.brass, len: c.est.tlen || "" }
+    : { tpi: "", pitch: "", mm: !!keep.mm, brass: !!keep.brass, len: "" };
+}
 function cycleFromLayout() {
   const L = S.layout, f = L.fields, o = cycOpts(), c = newCycle();
   const rpm = cycNum(f.spindle); if (rpm > 0) c.rpm = String(rpm);
