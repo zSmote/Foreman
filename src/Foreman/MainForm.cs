@@ -45,7 +45,7 @@ public sealed class MainForm : Form
     public MainForm(SplashForm? splash = null)
     {
         _splash = splash;
-        Text = AppChannel.Name;
+        Text = "Foreman";
         Width = 1280;
         Height = 800;
         MinimumSize = new Size(900, 560);
@@ -1021,7 +1021,7 @@ public sealed class MainForm : Form
             latest = r.Latest is null ? null : new
             {
                 version = AppVersion.Friendly(r.Latest.Version), name = r.Latest.Name, notes = r.Latest.Notes, date = r.Latest.PublishedAt,
-                beta = r.Latest.Prerelease, test = AppChannel.IsTest, sizeMb = Math.Round(r.Latest.AssetSize / 1048576.0, 1), url = r.Latest.PageUrl,
+                beta = r.Latest.Prerelease, sizeMb = Math.Round(r.Latest.AssetSize / 1048576.0, 1), url = r.Latest.PageUrl,
             },
             checkedAt = DateTime.Now.ToString("t"),
         });

@@ -21,7 +21,7 @@ public sealed class SplashForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = false; // only the real window goes on the taskbar
         TopMost = true;
-        Text = Core.AppChannel.Name;
+        Text = "Foreman";
         BackColor = Color.FromArgb(0x0D, 0x0C, 0x09);
         DoubleBuffered = true;
         var scale = DeviceDpi / 96f;
