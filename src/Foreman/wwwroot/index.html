@@ -2587,8 +2587,8 @@ function renderSuppliesTable() {
   const cats = Object.keys(groups).sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
   $("content").innerHTML = (q ? backBar("supBack", "Back to all supplies", foundText(rows.length, "item", q)) : "") + (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
     (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span><button class="cat-ren" data-rencat="${esc(c)}" title="${c ? "Rename this category" : "Give these items a category"}">${PEN_ICON}${c ? "Rename" : "Name it"}</button></h3>
-      <table class="parts sup"><thead><tr><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
-      ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
+      <table class="parts sup"><thead><tr><th class="jt-pic"></th><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
+      ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="jt-pic">${thumb(it, "thumb")}</td><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
         <td><span class="sup-pn">${esc(it.partNumber)}</span></td><td>${supplyChip(it)}</td><td>${it.price ? money(it.price) : ""}</td>
         <td class="sup-acts">${it.partNumber ? `<button class="btn icon" data-copy="${i}" title="Copy part number">${COPY_ICON}</button>` : ""}${it.url ? `<button class="btn icon" data-open="${i}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`).join("")
       : `<div class="empty"><b>Nothing matches “${esc(q || site)}”</b>Try another word, or add it with New item.</div>`);
@@ -2633,9 +2633,9 @@ function renameCategory(old) {
   };
   setTimeout(() => { $("catName").focus(); $("catName").select(); }, 30);
 }
-function saveSupplies(list, toastText) {
+function saveSupplies(list, toastText, pictureFor) {
   list.sort((a, b) => (a.category || "~").localeCompare(b.category || "~") || a.name.localeCompare(b.name));
-  S.supplies = list; send({ type: "saveSupplies", supplies: list, toast: toastText || "" });
+  S.supplies = list; send({ type: "saveSupplies", supplies: list, toast: toastText || "", pictureFor: pictureFor || null });
   if (!host) { if (toastText) toast(toastText); render(); }
 }
 function editSupply(index) {
@@ -2643,8 +2643,10 @@ function editSupply(index) {
   const cats = [...new Set(all.map(x => x.category).filter(Boolean))].sort();
   const siteNames = sites().map(s => s.name), cur = index === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(it);
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
+  S.sheetPicture = it.picture || ""; S.fetchingFor = "";
   openSheet(index === null ? "New item" : esc(it.name),
-    `<div class="group" style="margin-top:12px">
+    `<div class="part-sheet"><div class="photo-col"><div class="photo" id="photo" title="Click to choose a picture, or paste one with Ctrl+V"></div></div>
+    <div class="group">
       ${field("sName", "Item", it.name, 'placeholder="e.g. Shop rags, Nitrile gloves L, Cutting oil"')}
       ${field("sPn", "Part #", it.partNumber, 'placeholder="The website\'s part or item number"')}
       <div class="row"><label>Website</label><div class="field"><select id="sSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
@@ -2653,17 +2655,19 @@ function editSupply(index) {
       ${field("sCat", "Category", it.category, 'list="supCats" placeholder="e.g. Cleaning, Safety, Coolant, Inserts"')}<datalist id="supCats">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</datalist>
       ${field("sPrice", "Price", it.price, 'placeholder="$0.00"')}
       ${field("sNotes", "Notes", it.notes, 'placeholder="Size, color, who to ask…"')}
-    </div>`,
+    </div></div>`,
     `${index === null ? "" : `<button class="btn danger" id="delSupply">Delete</button>`}<span class="grow"></span>
      <button class="btn" id="cancel">Cancel</button><button class="btn" id="saveLookS" title="Saves the item and opens its link in Foreman's browser.">${GLOBE_ICON}Save and look it up</button><button class="btn primary" id="saveSupply">Save</button>`);
   $("sheet").classList.add("wide");
   bindAutoLink({ url: "sUrl", note: "sUrlNote", site: "sSite", pn: "sPn", name: "sName" }, it.url);
+  renderSheetPhoto();
+  $("photo").onclick = () => send({ type: "choosePicture" });
   // Pasting a product link picks the website when it's one of the Tooling sites.
   $("sUrl").onchange = () => { const st = supplySite({ url: $("sUrl").value }); if (st && !$("sSite").value) $("sSite").value = st.name; };
   $("cancel").onclick = closeSheet;
   $("saveSupply").onclick = () => {
     const n = { ...it, name: $("sName").value.trim(), partNumber: $("sPn").value.trim(), website: $("sSite").value, url: $("sUrl").value.trim(), category: $("sCat").value.trim(),
-      price: $("sPrice").value.trim(), notes: $("sNotes").value.trim() };
+      price: $("sPrice").value.trim(), notes: $("sNotes").value.trim(), picture: S.sheetPicture || "" };
     if (!n.name) { toast("Type what the item is"); $("sName").focus(); return; }
     const list = all.slice(); if (index === null) list.push(n); else list[index] = n;
     saveSupplies(list, "Saved"); closeSheet();
@@ -3013,10 +3017,10 @@ function onProductGrabbed(m) {
       saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} ${jtIsGeneral(jj) ? "in General tooling" : `on job ${jj.job}`}`, pr.image && pn ? { job: jj.job, partNumber: pn, imageUrl: pr.image } : null);
     } else {
       if (!name) { toast("Type what the item is"); $("aName").focus(); return; }
-      const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim() };
+      const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim(), picture: host ? "" : pr.image || "" };
       const i = list.findIndex(x => (pn && x.partNumber.trim().toLowerCase() === pn.toLowerCase()) || (!pn && x.name.trim().toLowerCase() === name.toLowerCase()));
-      if (i >= 0) list[i] = { ...list[i], ...item, category: item.category || list[i].category, notes: item.notes || list[i].notes }; else list.push(item);
-      saveSupplies(list, `${i >= 0 ? "Updated" : "Added"} ${name} in ${navLabel("supplies")}`);
+      if (i >= 0) list[i] = { ...list[i], ...item, category: item.category || list[i].category, notes: item.notes || list[i].notes, picture: list[i].picture || item.picture }; else list.push(item);
+      saveSupplies(list, `${i >= 0 ? "Updated" : "Added"} ${name} in ${navLabel("supplies")}`, pr.image ? { partNumber: pn, name, imageUrl: pr.image } : null);
     }
     closeSheet();
   };

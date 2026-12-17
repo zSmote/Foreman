@@ -14,6 +14,8 @@ public sealed class Supply
     public string Category { get; set; } = "";
     public string Price { get; set; } = "";
     public string Notes { get; set; } = "";
+    /// <summary>Small product picture, saved in the data folder's images folder like the parts and tooling pictures.</summary>
+    public string Picture { get; set; } = "";
 }
 
 /// <summary>Keeps the shop supplies list in supplies.json inside Foreman's data folder, next to the parts list.</summary>
