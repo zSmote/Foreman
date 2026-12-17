@@ -1647,31 +1647,68 @@ function brassPick(revs, x, mm) {
   if (!cell || cell === "-") return { row, none: true, listed: i >= 0 };
   const [cam, b] = cell.split(" "); return { row, cam: +cam, block: +b };
 }
-function newCycle() { return { sec: "", pph: "", rpm: "", gear: "", spGear: "", est: { mat: 4, op: 0, dia: "", len: "", shape: "rd" }, thr: { tpi: "", pitch: "", mm: false, brass: false, len: "" }, ops: [{ name: "", feed: "", fpr: "" }] }; }
-/* Quick estimate: from the material and the longest operation alone, the book speed gives the RPM (and the closest spindle
-   gears on the shop's chart that don't run faster), the book feed gives the revs, and the revs give the seconds and the
-   feed gears. Model B spindles run 500 to 4,500 RPM. */
+function newCycle() { return { sec: "", pph: "", rpm: "", gear: "", spGear: "", est: { mat: 4, op: 0, dia: "", len: "", shape: "rd", tm: "hss", tool: "", thread: "", tlen: "", ra: "63" }, thr: { tpi: "", pitch: "", mm: false, brass: false, len: "" }, ops: [{ name: "", feed: "", fpr: "" }] }; }
+/* Work out the gears: from the material, the tool material, the rod, the longest operation, the thread and the finish.
+   The spindle runs as fast as the book lets the tools go: the top of the surface speed range for the tool material, taken at
+   the rod's outside (across the corners on hex and square), then down to the spindle gear at or under it. The longest
+   operation's book feed, eased off for a finer finish, gives its revs; those and the thread give the seconds and the feed
+   gears. Model B spindles run 500 to 4,500 RPM. */
 const DAV_RPM = [500, 4500];
 const EST_OPS = [["Cutoff", 0], ["Form (under 1/2\" wide)", 1], ["Form (over 1/2\" wide)", 2], ["Turn (box tool)", 3], ["Drill", -1], ["Ream", 5], ["Center / spot drill", 4], ["Knurl (on end)", 6]];
+// Operations whose feed leaves the finish on the part, so a finer Ra slows their feed.
+const EST_FINISH_OPS = [0, 1, 2, 3, 5];
 // Which column of the screw machine feeds a material uses: 0 brass and aluminum, 1 steel, 2 stainless.
 function estFeedCol(m) { return /Brass|Aluminum/.test(m[1]) || /Plastics/.test(m[0]) ? 0 : /Stainless/.test(m[1]) || /Titanium/.test(m[0]) ? 2 : 1; }
+// Coarse metric pitches, for "M6" with no pitch.
+const MM_COARSE = { 1: .25, 1.2: .25, 1.4: .3, 1.6: .35, 2: .4, 2.5: .45, 3: .5, 3.5: .6, 4: .7, 5: .8, 6: 1, 8: 1.25, 10: 1.5, 12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3 };
+// A thread as typed: "1/4-20", "#10-32", ".190-32", "20" (threads per inch alone), "M6", "M6x1", "M8 x 1.25".
+function threadParse(t) {
+  const s = String(t || "").trim().toLowerCase().replace(/\s+/g, ""); if (!s) return null;
+  let m = s.match(/^m(\d+(?:\.\d+)?)(?:[x×*](\d*\.?\d+))?$/);
+  if (m) { const d = +m[1], pitch = m[2] ? +m[2] : MM_COARSE[d]; return pitch > 0 ? { mm: true, pitch, dia: d / 25.4, text: `M${d} x ${pitch}` } : null; }
+  m = s.match(/^(#\d+|\d+-\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)[-–x](\d+)(?:unc|unf|unef|un|ns)?$/);
+  if (m) { const d = m[1][0] === "#" ? .060 + .013 * +m[1].slice(1) : cycNum(m[1]), tpi = +m[2]; return d > 0 && tpi > 0 ? { mm: false, tpi, dia: d, text: `${m[1]}-${tpi}` } : null; }
+  m = s.match(/^(\d+)(?:tpi)?$/); if (m && +m[1] >= 4 && +m[1] <= 80) return { mm: false, tpi: +m[1], dia: NaN, text: `${m[1]} TPI` };
+  return null;
+}
 function cycleEstimate(c, o) {
-  const e = c.est || {}, m = SFM_TABLE[e.mat] || SFM_TABLE[0], op = EST_OPS[e.op] || EST_OPS[0], dia = cycNum(e.dia), len = cycNum(e.len);
-  if (!(dia > 0) || !(len > 0)) return null;
-  const col = estFeedCol(m), sfm = (m[2][0] + m[2][1]) / 2;
-  let fpr;
-  if (op[1] < 0) { const row = DRILL_FEEDS[dia < .125 ? 0 : dia < .25 ? 1 : dia < .5 ? 2 : dia < 1 ? 3 : 4]; fpr = (row[1] + row[2]) / 2 * [1.5, 1, .7][col]; }
-  else { const r = SM_FEEDS[op[1]][col + 1]; fpr = (r[0] + r[1]) / 2; }
-  // Hex and square bar: the corners set the surface speed for forming, turning and cutoff, so use the size across the corners.
-  const corner = op[1] >= 0 && op[1] !== 4 && op[1] !== 5 ? ({ hex: 2 / Math.sqrt(3), sq: Math.SQRT2 }[e.shape] || 1) : 1;
-  const book = rpmFor(sfm, dia * corner);
+  const e = c.est || {}, m = SFM_TABLE[e.mat] || SFM_TABLE[0], op = EST_OPS[e.op] || EST_OPS[0], rod = cycNum(e.dia), len = cycNum(e.len);
+  const drillOp = op[1] === -1 || op[1] === 4 || op[1] === 5, tool = drillOp ? cycNum(e.tool) : rod;
+  if (!(rod > 0) || !(len > 0) || !(tool > 0)) return null;
+  const carbide = e.tm === "carbide", col = estFeedCol(m), range = carbide ? m[3] : m[2], sfm = range[1];
+  // Feed: the middle of the book's range is taken as the standard 63 Ra finish. Finish goes with the square of the feed, so
+  // the feed moves with the square root of the Ra, kept inside the book's range (125 Ra comes out at about the top).
+  const ra = cycNum(e.ra) > 0 ? cycNum(e.ra) : 63;
+  let lo, hi;
+  if (op[1] < 0) { const row = DRILL_FEEDS[tool < .125 ? 0 : tool < .25 ? 1 : tool < .5 ? 2 : tool < 1 ? 3 : 4], k = [1.5, 1, .7][col]; lo = row[1] * k; hi = row[2] * k; }
+  else { const r = SM_FEEDS[op[1]][col + 1]; lo = r[0]; hi = r[1]; }
+  const finishOp = EST_FINISH_OPS.includes(op[1]), want = finishOp ? Math.min(hi, (lo + hi) / 2 * Math.sqrt(ra / 63)) : (lo + hi) / 2;
+  const fpr = Math.max(lo, want), tooFine = finishOp && want < lo - 1e-9;
+  // Speed: the rod's outside sets it for the forming tools and the cutoff, across the corners on hex and square. A drill or
+  // reamer bigger than that can't run faster than its own speed either (reaming at 2/3).
+  const corner = { hex: 2 / Math.sqrt(3), sq: Math.SQRT2 }[e.shape] || 1;
+  let book = rpmFor(sfm, rod * corner), why = "rod";
+  if (drillOp) { const t = rpmFor(sfm * (op[1] === 5 ? 2 / 3 : 1), tool); if (t < book) { book = t; why = "tool"; } }
   let rpm = Math.max(DAV_RPM[0], Math.min(DAV_RPM[1], book)), sg = null;
   const sgs = o.spindleGears.filter(g => g.rpm > 0).sort((a, b) => a.rpm - b.rpm);
   if (sgs.length) { sg = sgs.filter(g => g.rpm <= rpm + 1e-9).pop() || sgs[0]; rpm = sg.rpm; } else rpm = Math.round(rpm / 25) * 25;
-  const revs = len / fpr, need = revs / (rpm * DAV_EFF) * 60 + DAV_IDLE;
-  const fit = o.gears.filter(g => g.seconds >= need - 1e-9).sort((a, b) => a.seconds - b.seconds)[0] || null;
-  const sec = fit ? fit.seconds : Math.ceil(need * 10) / 10;
-  return { m, op, dia, len, sfm, book, rpm, sg, fpr, revs, need, fit, sec, corner, capped: book > DAV_RPM[1] ? "max" : book < DAV_RPM[0] ? "min" : "" };
+  const revs = len / fpr, opNeed = revs / (rpm * DAV_EFF) * 60 + DAV_IDLE;
+  // Thread: brass and copper use the 2:1 (brass) method, everything else the 6:1 (steel) method. With a thread length, the
+  // cycle also has to give enough revs for it: 6 effective revs a thread on 6:1, 2 on 2:1.
+  const th = threadParse(e.thread), brass = /Brass/.test(m[1]), tlen = cycNum(e.tlen);
+  const threads = th && tlen > 0 ? (th.mm ? tlen / th.pitch : tlen * th.tpi) : NaN;
+  const thrE = sec => brass ? brassRevs(sec, rpm, th.mm) : DAV_EFF * rpm * Math.max(0, sec - DAV_IDLE) / 60;
+  const fits = sec => sec >= opNeed - 1e-9 && (!(threads > 0) || thrE(sec) / (brass ? 2 : 6) >= threads - 1e-9);
+  const fit = o.gears.filter(g => g.seconds > 0 && fits(g.seconds)).sort((a, b) => a.seconds - b.seconds)[0] || null;
+  let sec = fit ? fit.seconds : Math.ceil(opNeed * 10) / 10; while (!fit && !fits(sec) && sec < 60) sec = Math.round((sec + .1) * 10) / 10;
+  let thr = null;
+  if (th) {
+    if (brass) { const k = brassPick(brassRevs(sec, rpm, th.mm), th.mm ? th.pitch : th.tpi, th.mm); thr = { th, brass, cam: k.cam, block: k.block, none: k.none || k.missing }; }
+    else { const k = thrPick(thrRow(DAV_EFF * rpm * (sec - DAV_IDLE) / 60), th.tpi, th.mm ? th.pitch : 0); thr = { th, brass, cam: k.main.cam, block: k.main.block, alt: k.alt, none: k.under }; }
+    thr.gears = brass ? "36-27" : "32-32";
+  }
+  return { m, op, dia: rod, tool, len, sfm, range, carbide, ra, book, why, rpm, sg, lo, hi, fpr, tooFine, revs, need: opNeed, threads, fit, sec, corner, thr,
+    capped: book > DAV_RPM[1] ? "max" : book < DAV_RPM[0] ? "min" : "" };
 }
 // A guess at the material and bar size from the layout's Material box, like "5/8 rd 12l14 crs" or "9/16 hex brass".
 function estFromMaterial(text) {
@@ -1701,22 +1738,33 @@ function cycleHtml(c, print) {
   const v = (id, val, ph, w) => `<input id="${id}" value="${esc(val)}"${ph ? ` placeholder="${ph}"` : ""} inputmode="decimal" spellcheck="false"${w ? ` style="width:${w}px"` : ""}>`;
   const pphShown = c.pph !== "" ? c.pph : isFinite(r.gross) ? String(Math.round(r.gross)) : "";
   const range = r.sec > 0 && (r.sec < DAV_MIN || r.sec > DAV_MAX) ? `<div class="cy-warn">${cycFmt(r.sec, 2)} seconds is outside the Model B feed gear range of ${DAV_MIN} to ${DAV_MAX} seconds.</div>` : "";
-  const e = c.est || (c.est = { mat: 4, op: 0, dia: "", len: "", shape: "rd" }), est = cycleEstimate(c, o);
-  const estHtml = print ? "" : `<div class="group sf-calc cy-est"><div class="cy-est-title"><b>Quick estimate</b><span class="muted">Pick the material and the longest operation. Foreman works out the rest from the book speeds and feeds.</span></div>
+  const e = c.est || (c.est = newCycle().est), est = cycleEstimate(c, o), eop = (EST_OPS[e.op] || [])[1], drillOp = eop === -1 || eop === 4 || eop === 5;
+  const eth = threadParse(e.thread), sel = (id, opts, cur, w) => `<select id="${id}"${w ? ` style="min-width:0;width:${w}px"` : ""}>${opts.map(([k, t]) => `<option value="${k}" ${String(cur) === String(k) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const t = est && est.thr;
+  const estHtml = print ? "" : `<div class="group sf-calc cy-est"><div class="cy-est-title"><b>Work out the gears</b><span class="muted">Fill in the job. Foreman picks the fastest spindle gears the book speeds allow for the tools, then the feed and threading gears.</span></div>
     <div class="sf-calc-in">
-      <label>Material<select id="cyEMat">${SFM_TABLE.map((r, i) => `<option value="${i}" ${i === +e.mat ? "selected" : ""}>${esc(r[0])}</option>`).join("")}</select></label>
-      <label>Longest operation<select id="cyEOp">${EST_OPS.map((x, i) => `<option value="${i}" ${i === +e.op ? "selected" : ""}>${esc(x[0])}</option>`).join("")}</select></label>
-      <label>${(EST_OPS[e.op] || [])[1] < 0 ? "Drill size (in)" : "Diameter (in)"}${v("cyEDia", e.dia, "5/8", 90)}</label>
-      <label>Bar<select id="cyEShape" style="min-width:0">${[["rd", "Round"], ["hex", "Hex"], ["sq", "Square"]].map(([k, t]) => `<option value="${k}" ${e.shape === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-      <label>Length of cut (in)${v("cyELen", e.len, ".250", 90)}</label></div>
+      <label>Material${sel("cyEMat", SFM_TABLE.map((r, i) => [i, r[0]]), e.mat)}</label>
+      <label>Tools${sel("cyETm", [["hss", "High speed steel"], ["carbide", "Carbide"]], e.tm || "hss", 170)}</label>
+      <label>Rod size (in)${v("cyEDia", e.dia, "5/8", 80)}</label>
+      <label>Rod${sel("cyEShape", [["rd", "Round"], ["hex", "Hex"], ["sq", "Square"]], e.shape, 100)}</label>
+      <label>Longest operation${sel("cyEOp", EST_OPS.map((x, i) => [i, x[0]]), e.op)}</label>
+      ${drillOp ? `<label>${eop === 5 ? "Reamer" : "Drill"} size (in)${v("cyETool", e.tool, "1/4", 80)}</label>` : ""}
+      <label>${drillOp ? "Depth" : "Length of cut"} (in)${v("cyELen", e.len, ".250", 80)}</label>
+      <label title="Like 1/4-20, #10-32 or M6x1. Leave it empty if the part has no thread.">Thread${v("cyEThr", e.thread || "", "if any", 100)}</label>
+      ${eth ? `<label>Thread length (${eth.mm ? "mm" : "in"})${v("cyETlen", e.tlen || "", "optional", 90)}</label>` : ""}
+      <label title="Surface finish, Ra in microinches. 63 is standard.">Finish Ra (µin)${v("cyERa", e.ra == null ? "63" : e.ra, "63", 70)}</label></div>
+    ${String(e.thread || "").trim() && !eth ? `<div class="cy-warn" style="margin:0">Type the thread like 1/4-20, #10-32 or M6x1.</div>` : ""}
     ${est ? `<div class="cy-est-out"><div><span>Spindle</span><b>${cycFmt(est.rpm, 0)} RPM</b><span>${est.sg ? `gears ${esc(est.sg.label)}` : `book speed ${cycFmt(est.book, 0)}`}${est.capped === "max" ? " · held to the 4,500 top" : est.capped === "min" ? " · 500 is the slowest" : ""}</span></div>
-      <div><span>Feed per rev</span><b>${f4(est.fpr)}</b><span>${cycFmt(est.revs, 0)} revs for the cut</span></div>
-      <div><span>Cycle</span><b>${cycFmt(est.sec, 2)} s</b><span>${est.fit ? `feed gears ${esc(est.fit.label)}` : `needs ${cycFmt(est.need, 2)} s`}</span></div>
+      <div><span>Feed gears</span><b>${est.fit ? esc(est.fit.label) : "—"}</b><span>${cycFmt(est.sec, 2)} s a piece${est.fit ? "" : `, nothing on the chart`}</span></div>
+      ${t ? `<div><span>Threading</span><b>${t.none ? "—" : `cam ${t.cam}, block ${blk(t.block)}`}</b><span>${t.none ? "not on the book's table" : `${t.gears} gears, ${t.brass ? "2:1 brass" : "6:1 steel"} method`}</span></div>` : ""}
       <div><span>Net per hour</span><b>${cycFmt(Math.floor(3600 / est.sec * r.eff / 100), 0)}</b><span>${r.eff < 100 ? `at ${r.eff}%` : "pieces"}</span></div>
       <button class="btn primary" id="cyEUse">Use these</button></div>
-      <div class="muted chart-foot">${est.m[2][0]}–${est.m[2][1]} SFM for ${esc(est.m[0])} on HSS, so about ${Math.round(est.sfm)} SFM${est.corner > 1 ? `, figured across the ${e.shape === "hex" ? "hex" : "square"}'s corners (${f4(est.dia * est.corner)}")` : ""}. Gears from the Model B 75 cycle charts. Put the thread below to get the threading cam and block.</div>`
-      : `<div class="muted chart-foot">Type the diameter and the length of cut.</div>`}
-    ${cycNum(e.dia) > 1 && (EST_OPS[e.op] || [])[1] >= 0 ? `<div class="cy-warn" style="margin:0">Bigger than the 1 inch bar the spindles take.</div>` : ""}</div>`;
+      <div class="muted chart-foot">${esc(est.m[0])} with ${est.carbide ? "carbide" : "high speed steel"}: ${est.range[0]}–${est.range[1]} SFM, run at the top, ${est.range[1]} SFM${est.why === "tool" ? ` on the ${f4(est.tool)}" ${eop === 5 ? "reamer (at 2/3)" : "drill"}` : ` at the rod${est.corner > 1 ? `'s corners (${f4(est.dia * est.corner)}" across)` : ""}`}.
+        Feed ${f4(est.fpr)} a rev (book ${f4(est.lo)}–${f4(est.hi)})${EST_FINISH_OPS.includes(eop) ? ` for ${cycFmt(est.ra, 0)} Ra` : ""}, ${cycFmt(est.revs, 0)} revs, so the cut needs ${cycFmt(est.need, 2)} s.${est.threads > 0 ? ` ${cycFmt(est.threads, 1)} threads to cut.` : ""}
+        ${t && t.alt && !t.none ? ` The book may also list cam ${t.alt.cam}, block ${blk(t.alt.block)}.` : ""}</div>
+      ${est.tooFine ? `<div class="cy-warn" style="margin:0">${cycFmt(est.ra, 0)} Ra is finer than the book's slowest feed gives. It's figured at the slowest feed; plan on a dwell or a shave tool.</div>` : ""}`
+      : `<div class="muted chart-foot">Type the rod size, the ${drillOp ? `${eop === 5 ? "reamer" : "drill"} size and depth` : "length of cut"}.</div>`}
+    ${cycNum(e.dia) > 1 ? `<div class="cy-warn" style="margin:0">Bigger than the 1 inch rod the spindles take.</div>` : ""}</div>`;
   const calc = `<div class="group sf-calc cy-calc"><div class="sf-calc-in">
       ${gears.length ? `<label>Feed gears<select id="cyGear"><option value="">Type the seconds</option>${gears.map(g => `<option value="${esc(g.label)}" ${g.label === c.gear ? "selected" : ""}>${esc(g.label)} · ${cycFmt(g.seconds, 2)} s</option>`).join("")}</select></label>` : ""}
       <label>Seconds per piece${v("cySec", c.sec, "4.5", 110)}</label>
@@ -1812,11 +1860,14 @@ function bindCycle(c, root, after) {
   if (q("cyTLen")) q("cyTLen").oninput = () => { c.thr.len = q("cyTLen").value; redraw(); };
   root.querySelectorAll("[data-thbr]").forEach(bt => bt.onclick = () => { c.thr.brass = bt.dataset.thbr === "1"; redraw(); });
   root.querySelectorAll("[data-thmm]").forEach(bt => bt.onclick = () => { c.thr.mm = bt.dataset.thmm === "1"; c.thr.len = ""; redraw(); });
-  if (q("cyEMat")) { q("cyEMat").onchange = () => { c.est.mat = +q("cyEMat").value; redraw(); }; q("cyEOp").onchange = () => { c.est.op = +q("cyEOp").value; redraw(); };
-    q("cyEShape").onchange = () => { c.est.shape = q("cyEShape").value; redraw(); };
-    q("cyEDia").oninput = () => { c.est.dia = q("cyEDia").value; redraw(); }; q("cyELen").oninput = () => { c.est.len = q("cyELen").value; redraw(); }; }
+  if (q("cyEMat")) {
+    [["cyEMat", "mat", true], ["cyEOp", "op", true], ["cyEShape", "shape"], ["cyETm", "tm"]].forEach(([id, k, n]) => { q(id).onchange = () => { c.est[k] = n ? +q(id).value : q(id).value; redraw(); }; });
+    [["cyEDia", "dia"], ["cyELen", "len"], ["cyETool", "tool"], ["cyEThr", "thread"], ["cyETlen", "tlen"], ["cyERa", "ra"]].forEach(([id, k]) => { if (q(id)) q(id).oninput = () => { c.est[k] = q(id).value; redraw(); }; });
+  }
   if (q("cyEUse")) q("cyEUse").onclick = () => { const x = cycleEstimate(c, cycOpts()); if (!x) return; c.rpm = String(Math.round(x.rpm)); c.spGear = x.sg ? x.sg.label : "";
-    c.gear = x.fit ? x.fit.label : ""; c.sec = String(x.sec); c.pph = ""; redraw(); toast("Filled in the cycle below."); };
+    c.gear = x.fit ? x.fit.label : ""; c.sec = String(x.sec); c.pph = "";
+    if (x.thr) { const th = x.thr.th; c.thr = { tpi: th.mm ? "" : String(th.tpi), pitch: th.mm ? String(th.pitch) : "", mm: th.mm, brass: x.thr.brass, len: c.est.tlen || "" }; }
+    redraw(); toast("Filled in the cycle below."); };
   root.querySelectorAll("[data-sgear]").forEach(i => i.oninput = () => { const o = cycOpts(), g = Object.assign({}, o.spindleGears[+i.dataset.sgear]);
     if (i.dataset.k === "label") g.label = i.value; else g.rpm = cycNum(i.value) || 0;
     o.spindleGears[+i.dataset.sgear] = g; saveCycOpts(o); redraw(); });
@@ -1852,7 +1903,7 @@ function cycleFromLayout() {
 function openLayoutCycle() {
   const L = S.layout; if (!L) return;
   const c = cycleFromLayout();
-  openSheet("Cycle time", `<div class="muted" style="margin:6px 0 12px;line-height:1.45">Started from this layout's material, spindle and feed gears. Use the quick estimate or type the cycle, then fill the layout.</div><div id="cyRoot" class="cy-in-sheet">${cycleHtml(c, false)}</div>`,
+  openSheet("Cycle time", `<div class="muted" style="margin:6px 0 12px;line-height:1.45">Started from this layout's material, spindle and feed gears. Fill in the job to work out the gears, or type the cycle, then fill the layout.</div><div id="cyRoot" class="cy-in-sheet">${cycleHtml(c, false)}</div>`,
     `<span class="muted" id="cyFillNote"></span><span class="grow"></span><button class="btn" id="cyCancel">Cancel</button><button class="btn primary" id="cyFill">Fill the layout</button>`);
   $("sheet").classList.add("wide");
   const note = () => { const r = cycleCalc(c), n = $("cyFillNote"); if (n) n.textContent = r.sec > 0 ? `${cycFmt(r.sec, 2)} seconds per piece · ${cycFmt(Math.floor(r.net), 0)} per hour` : "Needs the seconds per piece."; };
