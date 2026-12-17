@@ -114,6 +114,8 @@ public sealed class CycleOptions
     public List<FeedGear> Gears { get; set; } = new();
     /// <summary>The spindle gear chart: each gear set and the spindle RPM it gives.</summary>
     public List<SpindleGear> SpindleGears { get; set; } = new();
+    /// <summary>The calculator cards the shop has hidden ("est", "calc", "thr", "charts").</summary>
+    public List<string> Hidden { get; set; } = new();
     /// <summary>Percent of the gross rate the shop expects to make, for Net Production per Hour. 100 means no allowance.</summary>
     public int Efficiency { get; set; } = 100;
 }
