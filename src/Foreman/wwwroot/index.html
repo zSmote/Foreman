@@ -2912,7 +2912,16 @@ function renderScheduleTable() {
       ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}${outCls(v, ci)}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}${extra(v, ci)}</td>`
       : `<td class="${ci === jc ? "strong" : ""}${outCls(v, ci)}">${ci === sc2 ? statusPill(v) : esc(v)}${extra(v, ci)}</td>`).join("")}</tr>`).join("")}
     </tbody></table>${q ? "" : footerHtml(sc)}</div>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
-  $("content").querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => showRow(sc.rows[+tr.dataset.i]));
+  // One click shows the row's details. A double-click opens Edit with the cursor in that cell, so the
+  // single click waits a moment to see whether a second click is coming.
+  $("content").querySelectorAll("tr[data-i]").forEach(tr => {
+    tr.onclick = () => { clearTimeout(S.rowClickTimer); S.rowClickTimer = setTimeout(() => showRow(sc.rows[+tr.dataset.i]), sc.editable ? 260 : 0); };
+    tr.ondblclick = e => {
+      clearTimeout(S.rowClickTimer);
+      const td = e.target.closest("td"); if (!sc.editable || !td) return;
+      editScheduleCell(sc.rowNumbers[+tr.dataset.i], td.cellIndex);
+    };
+  });
   bindSchedZoom();
 }
 /* Schedule zoom: a slider from 50% to 150%, and Fit, which sizes the schedule to the window's width. */
@@ -3026,6 +3035,16 @@ function renderScheduleEditor(sc, rows, jc) {
       updateSchedSave();
     };
   });
+}
+// Switches the schedule to Edit and puts the cursor at the end of one cell's text.
+function editScheduleCell(row, ci) {
+  window.getSelection()?.removeAllRanges();
+  S.schedEdit = true; renderSchedule();
+  const td = $("content").querySelector(`td[data-row="${row}"][data-c="${ci}"]`); if (!td) return;
+  td.focus();
+  const r = document.createRange(); r.selectNodeContents(td); r.collapse(false);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  td.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function saveSchedule() {
   const edits = Object.values(S.schedEdits).filter(e => e.new !== e.old || e.fill !== undefined);
