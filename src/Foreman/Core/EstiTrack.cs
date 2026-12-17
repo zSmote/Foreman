@@ -19,6 +19,8 @@ public sealed class PoList
     public List<List<string>> Rows { get; init; } = new();
     public List<int> Records { get; init; } = new();
     public int Total { get; init; }
+    /// <summary>How many days back the list goes (31 for the past month), or 0 when it holds every PO.</summary>
+    public int Days { get; init; }
     public string ReadAt { get; init; } = "";
 }
 
@@ -166,7 +168,7 @@ public sealed class EstiTrackReader
         string.IsNullOrWhiteSpace(table) ? null : System.IO.Path.Combine(folder, table + ".dbf") is var p && File.Exists(p) ? p : null;
 
     /// <summary>The PO list: newest first, with the columns people look for.</summary>
-    public PoList Load(string folder, string headerTable, string lineTable)
+    public PoList Load(string folder, string headerTable, string lineTable, int days = 0)
     {
         folder = folder.Trim();
         if (string.IsNullOrWhiteSpace(folder)) throw new EstiTrackException("Pick EstiTrack's data folder first.");
@@ -200,12 +202,19 @@ public sealed class EstiTrackReader
         IEnumerable<FoxRecord> ordered = date is null
             ? recs.AsEnumerable().Reverse()
             : recs.OrderByDescending(r => r[date] as DateTime? ?? DateTime.MinValue).ThenByDescending(r => PoSortKey(r.Text(po))).ThenByDescending(r => r.Number);
+        // Only the recent ones unless the whole list is asked for: the page opens faster on a slow shop PC.
+        if (days > 0 && date is not null)
+        {
+            var since = DateTime.Today.AddDays(-days);
+            ordered = ordered.Where(r => r[date] is DateTime d && d >= since);
+        }
+        else days = 0;
         var shown = ordered.Take(MaxRows).ToList();
         return new PoList
         {
             Folder = folder, HeaderTable = headerTable, LineTable = lPath is null ? "" : lineTable, PoField = po,
             Columns = columns, Rows = shown.Select(r => columns.Select(c => r.Text(c.Field)).ToList()).ToList(),
-            Records = shown.Select(r => r.Number).ToList(), Total = recs.Count, ReadAt = DateTime.Now.ToString("h:mm tt"),
+            Records = shown.Select(r => r.Number).ToList(), Total = recs.Count, Days = days, ReadAt = DateTime.Now.ToString("h:mm tt"),
         };
     }
 
