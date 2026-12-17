@@ -273,7 +273,8 @@
   td.strong { font-weight: 600; }
   table.editing td { cursor: text; }
   table.editing td[contenteditable] { outline: none; }
-  table.editing td[contenteditable]:focus { box-shadow: inset 0 0 0 2px var(--accent); background: white !important; border-radius: 4px; }
+  /* The cell being typed in keeps its color (red stays red); only uncolored cells turn white. */
+  table.editing td[contenteditable]:focus { box-shadow: inset 0 0 0 2px var(--accent); background-color: white; border-radius: 4px; }
   table.editing tbody tr:hover td { background: transparent; }
   table.editing td.changed { box-shadow: inset 0 0 0 2px #f5b400; }
   /* The shop schedule: Excel colors shown as soft tags, not filled cells */
@@ -303,6 +304,7 @@
   body.glass table.sched:not(.editing) tbody tr:hover td { background-color: rgba(var(--accent-rgb), .16); }
   /* Schedule, Excel style: the color key over its columns, filled cells, the notes as bars underneath */
   table.sched thead { position: sticky; top: 0; z-index: 3; }
+  table.sched.editing thead { top: var(--editbar-h, 0px); }
   table.sched thead th { position: static; }
   table.sched thead tr:not(.xk-row) th { background-color: #fbf9f4; }
   table.sched tr.xk-row th { padding: 7px 8px; font-size: 11px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; text-align: center; white-space: nowrap; border-bottom: 0; border-left-color: rgba(255,255,255,.6); }
@@ -341,6 +343,8 @@
   .swatches button:hover { transform: scale(1.12); }
   table.editing tr.newrow td { background: var(--accent-soft); }
   .edit-bar { display: flex; align-items: center; gap: 10px; background: var(--accent-softer); border: 1px solid var(--accent-line); border-radius: 10px; padding: 9px 14px; margin: 0 0 12px; font-size: 13px; }
+  /* While editing, the bar with the cell colors and Bold stays at the top when the schedule scrolls. */
+  .edit-bar { position: sticky; top: 0; z-index: 6; box-shadow: 0 6px 16px -10px rgba(0,0,0,.35); }
   .edit-bar .grow { flex: 1; }
   .edit-bar a { color: var(--accent); cursor: default; }
   .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.08); }
@@ -3146,6 +3150,9 @@ function applySchedZoom() {
   const box = $("schedZoom"); if (!box) return;
   const want = schedZoomSetting(), z = want === 0 ? fitSchedZoom() : want;
   box.style.zoom = z;
+  // While editing, the headings stick just under the edit bar. The box is zoomed, so the gap is in its own (zoomed) units.
+  const bar = document.querySelector("#content .edit-bar");
+  box.style.setProperty("--editbar-h", bar ? (bar.offsetHeight / (z || 1)) + "px" : "0px");
   if ($("zPct")) $("zPct").textContent = Math.round(z * 100) + "%";
   if ($("zRange") && want === 0) $("zRange").value = Math.round(z * 100);
 }
