@@ -2427,13 +2427,15 @@ function poCell(c, v) {
 function poStatusName(v) { return ({ O: "Open", C: "Closed", X: "Cancelled", P: "Partial", H: "On hold" })[String(v).trim().toUpperCase()] || (v.length > 1 ? v.charAt(0) + v.slice(1).toLowerCase() : v); }
 // Dates from EstiTrack come as MM/DD/YYYY.
 function poDate(v) { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(v || ""); return m ? new Date(+m[3], m[1] - 1, +m[2]) : null; }
-const PO_SPANS = [["", "Any time"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["year", "This year"], ["last", "Last year"]];
+const PO_SPANS = [["", "Any time"], ["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["year", "This year"], ["last", "Last year"]];
 function poInSpan(v, span) {
   if (!span) return true;
   const d = poDate(v); if (!d) return false;
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (span === "year") return d.getFullYear() === now.getFullYear();
   if (span === "last") return d.getFullYear() === now.getFullYear() - 1;
+  // EstiTrack's PO dates have no time of day, so "last 24 hours" means made today or yesterday.
+  if (span === "1") return (today - d) / 86400000 <= 1;
   return (today - d) / 86400000 < +span;
 }
 function poSupplierCol() { const c = S.pos.columns; const i = c.findIndex(x => /^(supplier|vendor name|vendor|customer)$/i.test(x.label)); return i >= 0 ? i : c.findIndex(x => /supp|vend/i.test(x.label)); }
@@ -2441,22 +2443,28 @@ function poMadeCol() { const c = S.pos.columns; return c.findIndex((x, i) => i >
 // Draws the filter bar and the table's headings once; typing in a filter only redraws the rows, so the box keeps its cursor.
 function renderPosTable() {
   const p = S.pos; if (!p || !p.rows) return;
-  S.poF = S.poF || {}; S.poSort = S.poSort || null;
+  S.poSort = S.poSort || null;
   const si = poStatusCol(), sup = poSupplierCol(), made = poMadeCol();
   const statuses = si >= 0 ? [...new Set(p.rows.map(r => r[si]).filter(Boolean))].slice(0, 6) : [];
+  // Opens on open POs made in the last 24 hours.
+  if (!S.poF) {
+    S.poF = {};
+    if (made >= 0) S.poF[made] = "1";
+    const open = statuses.find(v => /^o/i.test(v)); if (open) S.poF[si] = open;
+  }
   const suppliers = sup >= 0 ? [...new Set(p.rows.map(r => r[sup]).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [];
   const num = c => c.kind === "money" || c.kind === "number";
   const few = k => { const set = new Set(); for (const r of p.rows) { if (r[k]) set.add(r[k]); if (set.size > 25) return null; } return set.size * 2 <= p.rows.length ? [...set].sort() : null; };
   const filterCell = (c, k) => {
     const v = S.poF[k] || "";
-    if (c.kind === "date") return `<select data-pof="${k}">${PO_SPANS.map(([x, l]) => `<option value="${x}" ${v === x ? "selected" : ""}>${x ? l : "Any"}</option>`).join("")}</select>`;
+    if (c.kind === "date") return `<select data-pof="${k}">${PO_SPANS.map(([x, l]) => `<option value="${x}" ${v === x ? "selected" : ""}>${x ? l.replace("Last ", "") : "Any"}</option>`).join("")}</select>`;
     const opts = k === si ? statuses : k !== sup && few(k);
     if (opts) return `<select data-pof="${k}"><option value="">All</option>${opts.map(o => `<option value="${esc(o)}" ${v === o ? "selected" : ""}>${esc(k === si ? poStatusName(o) : o)}</option>`).join("")}</select>`;
     return `<input data-pof="${k}" value="${esc(v)}" placeholder="Filter" spellcheck="false">`;
   };
   const sortMark = k => S.poSort && S.poSort.k === k ? (S.poSort.dir > 0 ? " ▲" : " ▼") : "";
   $("content").innerHTML = `<div class="po-bar">
-      ${made >= 0 ? `<div class="seg">${PO_SPANS.slice(0, 5).map(([x, l]) => `<button data-pomade="${x}" class="${(S.poF[made] || "") === x ? "on" : ""}">${x ? l.replace("Last ", "") : "Any time"}</button>`).join("")}</div>` : ""}
+      ${made >= 0 ? `<div class="seg">${PO_SPANS.slice(0, 6).map(([x, l]) => `<button data-pomade="${x}" class="${(S.poF[made] || "") === x ? "on" : ""}">${x ? l.replace("Last ", "") : "Any time"}</button>`).join("")}</div>` : ""}
       ${statuses.length > 1 ? `<div class="seg">${["", ...statuses].map(v => `<button data-postat="${esc(v)}" class="${(S.poF[si] || "") === v ? "on" : ""}">${v ? esc(poStatusName(v)) : "All"}</button>`).join("")}</div>` : ""}
       ${suppliers.length ? `<div class="field po-sup"><select id="poSup"><option value="">Every ${esc(p.columns[sup].label.toLowerCase())}</option>${suppliers.map(v => `<option ${S.poF[sup] === v ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>` : ""}
       <span class="grow"></span><span class="muted" id="poCount"></span><button class="btn" id="poClear">Clear filters</button></div>
