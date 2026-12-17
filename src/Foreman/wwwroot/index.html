@@ -3079,10 +3079,15 @@ function shade(hex) {
 }
 function tagStyle(l) { return l && l.f ? `background:${tint(l.f, 0.3)};color:${shade(l.f)};` : ""; }
 /* Schedule cells are filled with the Excel color itself, like the sheet. Text goes white on dark fills. */
+// Text in a colored schedule cell is black, even on red or blue, so job numbers stay easy to read.
+// A font color set in Excel is kept, unless it is white.
+function cellInk(l) {
+  const c = (l && l.c || "").toLowerCase();
+  return c && !["#000000", "#ffffff", "#fff"].includes(c) ? l.c : "#1d1d1f";
+}
 function cellFill(l) {
   if (!l || !l.f) return "";
-  const t = textOn(l.f) || (l.c && l.c.toLowerCase() !== "#000000" ? l.c : "#1d1d1f");
-  return `background-color:${l.f};color:${t};`;
+  return `background-color:${l.f};color:${cellInk(l)};`;
 }
 /* One schedule cell for viewing: colored cells become tags, the first column a machine badge, notes in gray. */
 function xlCell(sc, v, l, ci) {
@@ -3095,8 +3100,8 @@ function xlCell(sc, v, l, ci) {
 function lookStyle(l, header) {
   if (!l) return "";
   let st = "";
-  if (l.f) { st += `background:${l.f};`; const t = textOn(l.f); if (t && !l.c) st += `color:${t};`; if (header) st += "color:#1d1d1f;"; }
-  if (l.c && !header) st += `color:${l.c};`;
+  if (l.f) { st += `background:${l.f};`; if (header) st += "color:#1d1d1f;"; }
+  if (!header && (l.f || l.c)) st += `color:${cellInk(l)};`;
   if (l.b && !header) st += "font-weight:600;";
   return st;
 }
