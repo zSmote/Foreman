@@ -1235,7 +1235,7 @@ const HOME_CARDS = {
   },
   pos() {
     const p = S.pos;
-    if (!p && !S.posLoading && S.settings.estiTrackFolder) { S.posLoading = true; send({ type: "loadPos" }); }
+    if (!p && !S.posLoading && S.settings.estiTrackFolder) { S.posLoading = true; send({ type: "loadPos", all: !!S.posAll }); }
     if (!S.settings.estiTrackFolder) return `<div class="home-stat"><span class="dot"></span>Not connected to EstiTrack</div><div class="home-empty">Pick EstiTrack's data folder to see the shop's purchase orders here.</div>`;
     if (!p || p.error || p.notSet) return `<div class="home-stat"><span class="dot ${p && p.error ? "err" : ""}"></span>${p && p.error ? "Can't read EstiTrack" : "Reading EstiTrack…"}</div>`;
     const vi = p.columns.findIndex(c => /vendor name|^name$/i.test(c.label)), vj = vi >= 0 ? vi : p.columns.findIndex(c => /vendor/i.test(c.label));
@@ -2395,15 +2395,16 @@ function supplyChip(it) {
 const PO_SHOWN = 300;
 function renderPos() {
   const p = S.pos;
-  if (!p && !S.posLoading) { S.posLoading = true; send({ type: "loadPos" }); }
+  if (!p && !S.posLoading) { S.posLoading = true; send({ type: "loadPos", all: !!S.posAll }); }
   const ok = p && !p.error && !p.notSet;
-  const sub = ok ? `${p.total.toLocaleString()} PO${p.total === 1 ? "" : "s"} in EstiTrack &middot; read at ${esc(p.readAt)} &middot; view only`
+  const sub = ok ? `${p.total.toLocaleString()} PO${p.total === 1 ? "" : "s"} in EstiTrack${p.days ? ` &middot; showing the past month (${p.rows.length.toLocaleString()}) <a href="#" id="poAll">Load all</a>` : ""} &middot; read at ${esc(p.readAt)} &middot; view only`
     : p && p.notSet ? "Not connected to EstiTrack" : p && p.error ? "Can't read EstiTrack" : "Reading EstiTrack…";
   head(navLabel("pos"), sub, (ok ? searchBox("poSearch", "PO #, vendor, part or anything", S.poQuery || "") : "") +
     (ok ? `<button class="btn" id="poTables" title="Which EstiTrack tables hold the POs">Tables…</button>` : "") +
     `<button class="btn icon" id="poRefresh" title="Read EstiTrack again">${REFRESH_ICON}</button>`);
-  $("poRefresh").onclick = () => { S.posLoading = true; send({ type: "loadPos" }); toast("Reading EstiTrack…"); };
+  $("poRefresh").onclick = () => { S.posLoading = true; send({ type: "loadPos", all: !!S.posAll }); toast("Reading EstiTrack…"); };
   if ($("poTables")) $("poTables").onclick = openPoTables;
+  if ($("poAll")) $("poAll").onclick = e => { e.preventDefault(); poLoadAll(); };
   if (!p) { $("content").innerHTML = `<div class="pv-loading" style="margin-top:80px;justify-content:center"><span class="spin"></span>Reading EstiTrack…</div>`; return; }
   if (p.notSet || p.error) {
     $("content").innerHTML = empty(p.notSet ? "Connect Foreman to EstiTrack" : "Can't read the POs",
@@ -2427,36 +2428,50 @@ function poCell(c, v) {
 function poStatusName(v) { return ({ O: "Open", C: "Closed", X: "Cancelled", P: "Partial", H: "On hold" })[String(v).trim().toUpperCase()] || (v.length > 1 ? v.charAt(0) + v.slice(1).toLowerCase() : v); }
 // Dates from EstiTrack come as MM/DD/YYYY.
 function poDate(v) { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(v || ""); return m ? new Date(+m[3], m[1] - 1, +m[2]) : null; }
-const PO_SPANS = [["", "Any time"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["year", "This year"], ["last", "Last year"]];
+const PO_SPANS = [["", "Any time"], ["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["year", "This year"], ["last", "Last year"]];
 function poInSpan(v, span) {
   if (!span) return true;
   const d = poDate(v); if (!d) return false;
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (span === "year") return d.getFullYear() === now.getFullYear();
   if (span === "last") return d.getFullYear() === now.getFullYear() - 1;
+  // EstiTrack's PO dates have no time of day, so "last 24 hours" means made today or yesterday.
+  if (span === "1") return (today - d) / 86400000 <= 1;
   return (today - d) / 86400000 < +span;
+}
+// The list starts with the past month; picking a longer span, Any time or Clear filters reads every PO.
+function poLoadAll() {
+  if (S.posAll) return;
+  S.posAll = true; S.posLoading = true; send({ type: "loadPos", all: true }); toast("Loading every PO…");
 }
 function poSupplierCol() { const c = S.pos.columns; const i = c.findIndex(x => /^(supplier|vendor name|vendor|customer)$/i.test(x.label)); return i >= 0 ? i : c.findIndex(x => /supp|vend/i.test(x.label)); }
 function poMadeCol() { const c = S.pos.columns; return c.findIndex((x, i) => i > 0 && x.kind === "date"); }
 // Draws the filter bar and the table's headings once; typing in a filter only redraws the rows, so the box keeps its cursor.
 function renderPosTable() {
   const p = S.pos; if (!p || !p.rows) return;
-  S.poF = S.poF || {}; S.poSort = S.poSort || null;
+  S.poSort = S.poSort || null;
   const si = poStatusCol(), sup = poSupplierCol(), made = poMadeCol();
   const statuses = si >= 0 ? [...new Set(p.rows.map(r => r[si]).filter(Boolean))].slice(0, 6) : [];
+  // Opens on open POs made in the last 24 hours.
+  if (!S.poF) {
+    S.poF = {};
+    if (made >= 0) S.poF[made] = "1";
+    const open = statuses.find(v => /^o/i.test(v)); if (open) S.poF[si] = open;
+  }
+  if (p.days && made >= 0 && !["1", "7", "30"].includes(S.poF[made] || "")) poLoadAll();
   const suppliers = sup >= 0 ? [...new Set(p.rows.map(r => r[sup]).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [];
   const num = c => c.kind === "money" || c.kind === "number";
   const few = k => { const set = new Set(); for (const r of p.rows) { if (r[k]) set.add(r[k]); if (set.size > 25) return null; } return set.size * 2 <= p.rows.length ? [...set].sort() : null; };
   const filterCell = (c, k) => {
     const v = S.poF[k] || "";
-    if (c.kind === "date") return `<select data-pof="${k}">${PO_SPANS.map(([x, l]) => `<option value="${x}" ${v === x ? "selected" : ""}>${x ? l : "Any"}</option>`).join("")}</select>`;
+    if (c.kind === "date") return `<select data-pof="${k}">${PO_SPANS.map(([x, l]) => `<option value="${x}" ${v === x ? "selected" : ""}>${x ? l.replace("Last ", "") : "Any"}</option>`).join("")}</select>`;
     const opts = k === si ? statuses : k !== sup && few(k);
     if (opts) return `<select data-pof="${k}"><option value="">All</option>${opts.map(o => `<option value="${esc(o)}" ${v === o ? "selected" : ""}>${esc(k === si ? poStatusName(o) : o)}</option>`).join("")}</select>`;
     return `<input data-pof="${k}" value="${esc(v)}" placeholder="Filter" spellcheck="false">`;
   };
   const sortMark = k => S.poSort && S.poSort.k === k ? (S.poSort.dir > 0 ? " ▲" : " ▼") : "";
   $("content").innerHTML = `<div class="po-bar">
-      ${made >= 0 ? `<div class="seg">${PO_SPANS.slice(0, 5).map(([x, l]) => `<button data-pomade="${x}" class="${(S.poF[made] || "") === x ? "on" : ""}">${x ? l.replace("Last ", "") : "Any time"}</button>`).join("")}</div>` : ""}
+      ${made >= 0 ? `<div class="seg">${PO_SPANS.slice(0, 6).map(([x, l]) => `<button data-pomade="${x}" class="${(S.poF[made] || "") === x ? "on" : ""}">${x ? l.replace("Last ", "") : "Any time"}</button>`).join("")}</div>` : ""}
       ${statuses.length > 1 ? `<div class="seg">${["", ...statuses].map(v => `<button data-postat="${esc(v)}" class="${(S.poF[si] || "") === v ? "on" : ""}">${v ? esc(poStatusName(v)) : "All"}</button>`).join("")}</div>` : ""}
       ${suppliers.length ? `<div class="field po-sup"><select id="poSup"><option value="">Every ${esc(p.columns[sup].label.toLowerCase())}</option>${suppliers.map(v => `<option ${S.poF[sup] === v ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>` : ""}
       <span class="grow"></span><span class="muted" id="poCount"></span><button class="btn" id="poClear">Clear filters</button></div>
@@ -2505,9 +2520,10 @@ function renderPosRows() {
   const filtered = q || tests.length;
   $("poCount").textContent = filtered ? `${idx.length.toLocaleString()} of ${p.rows.length.toLocaleString()} POs` : "";
   $("poClear").style.display = filtered ? "" : "none";
-  $("poFoot").innerHTML = !idx.length ? `<div class="empty"><b>No PO matches these filters</b>Try fewer filters, or press Clear filters.</div>`
+  $("poFoot").innerHTML = !idx.length ? `<div class="empty"><b>No PO matches these filters</b>${p.days ? `Only the past month is loaded. <a href="#" id="poAllFoot">Look through every PO</a>` : "Try fewer filters, or press Clear filters."}</div>`
     : idx.length > PO_SHOWN ? `<div class="po-more">Showing ${PO_SHOWN} of ${idx.length.toLocaleString()}. Filter or search to narrow it down.</div>` : "";
   body.querySelectorAll("tr[data-po]").forEach(tr => tr.onclick = () => openPo(+tr.dataset.po));
+  if ($("poAllFoot")) $("poAllFoot").onclick = e => { e.preventDefault(); poLoadAll(); };
 }
 function openPo(i) {
   const p = S.pos, rec = p.records[i], po = p.rows[i][0];
@@ -2526,13 +2542,18 @@ function onPoDetail(m) {
   const long = f => f.value.length > 60 || f.value.includes("\n");
   const fields = m.fields.filter(f => f.value !== "0" && f.value !== "0.00").map(f => /^status$/i.test(f.label) ? { ...f, value: poStatusName(f.value) } : f);
   const num = c => c.kind === "money" || c.kind === "number";
+  // EstiTrack's bookkeeping columns (GL #, freight factor, ids…) stay hidden until asked for.
+  const all = !!S.poAllCols, extra = (m.lineColumns || []).filter(c => c.extra).length;
+  const shown = (m.lineColumns || []).map((c, k) => ({ c, k })).filter(x => all || !x.c.extra);
   body.innerHTML = `<div class="po-head">${fields.map(f => `<div class="${long(f) ? "long" : ""}" title="${esc(f.field)}"><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>` +
     (m.lineColumns && m.lineColumns.length
-      ? `<h3 class="chart-h" style="margin-top:18px">Lines <span class="muted" style="font-weight:400;font-size:13px">${m.lines.length}</span></h3>
-         <div class="po-lines"><table class="parts po"><thead><tr>${m.lineColumns.map(c => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead>
-         <tbody>${m.lines.map(r => `<tr>${m.lineColumns.map((c, k) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
-      : S.pos && S.pos.lineTable ? `<div class="muted" style="margin-top:16px">No lines on this PO.</div>` : `<div class="muted" style="margin-top:16px">Foreman hasn't found EstiTrack's PO lines table yet. Pick it under Tables… to see what was ordered.</div>`);
+      ? `<h3 class="chart-h" style="margin-top:18px">Items <span class="muted" style="font-weight:400;font-size:13px">${m.lines.length}</span>${extra ? `<button class="cat-ren" id="poAllCols">${all ? "Fewer columns" : `All columns (+${extra})`}</button>` : ""}</h3>
+         <div class="po-lines"><table class="parts po"><thead><tr>${shown.map(({ c }) => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead>
+         <tbody>${m.lines.map(r => `<tr>${shown.map(({ c, k }) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      : S.pos && S.pos.lineTable ? `<div class="muted" style="margin-top:16px">No items on this PO.</div>` : `<div class="muted" style="margin-top:16px">Foreman hasn't found EstiTrack's PO lines table yet. Pick it under Tables… to see what was ordered.</div>`);
+  if ($("poAllCols")) $("poAllCols").onclick = () => { S.poAllCols = !S.poAllCols; onPoDetail(m); };
 }
+
 function openPoTables() {
   S.estiTables = null;
   openSheet("Which tables hold the POs?", `<div class="pv-loading" style="margin:30px auto"><span class="spin"></span>Looking through EstiTrack's tables…</div>`,
@@ -4322,10 +4343,10 @@ const DEMO_POS = [
   ["24126", "12/05/2026", "Wieland Metal Services", "WIELAND", "12/19/2026", "ZASA", "CLOSED", "4420.00"], ["24125", "12/03/2026", "Industrial Screw Machine Supply", "ISMS", "12/13/2026", "MIKE", "CLOSED", "145.00"],
   ["24124", "12/01/2026", "MSC Industrial Supply", "MSC", "12/08/2026", "ZASA", "CLOSED", "81.60"], ["24123", "11/27/2026", "Davenport (Brinkman)", "DAV", "12/07/2026", "ZASA", "CLOSED", "177.28"],
   ["24122", "11/24/2026", "Earle M. Jorgensen", "EARLE", "12/02/2026", "MIKE", "CLOSED", "2940.00"], ["24121", "11/20/2026", "MSC Industrial Supply", "MSC", "11/27/2026", "ZASA", "CLOSED", "220.80"]];
-function demoPos() {
+function demoPos(all) {
   const cols = [["PONO", "PO #", "text"], ["PODATE", "PO date", "date"], ["VENDNAME", "Vendor name", "text"], ["VENDNO", "Vendor", "text"], ["DUEDATE", "Due", "date"], ["BUYER", "Buyer", "text"], ["STATUS", "Status", "text"], ["TOTAL", "Total", "money"]];
   return { type: "pos", folder: "\\\\SHOPSERVER\\EstiTrack\\Data", headerTable: "POHEAD", lineTable: "POLINE", poField: "PONO", columns: cols.map(([field, label, kind]) => ({ field, label, kind })),
-    rows: DEMO_POS, records: DEMO_POS.map((_, i) => 4820 - i), total: 4820, readAt: "2:41 PM" };
+    rows: all ? DEMO_POS : DEMO_POS.slice(0, 8), records: DEMO_POS.map((_, i) => 4820 - i), total: 4820, days: all ? 0 : 31, readAt: "2:41 PM" };
 }
 function demoPoDetail(rec) {
   const r = DEMO_POS[4820 - rec] || DEMO_POS[0];
@@ -4337,8 +4358,8 @@ function demoPoDetail(rec) {
   const f = (label, field, value) => ({ label, field, value });
   return { type: "poDetail", record: rec, po: r[0], fields: [f("PO #", "PONO", r[0]), f("PO date", "PODATE", r[1]), f("Vendor", "VENDNO", r[3]), f("Vendor name", "VENDNAME", r[2]), f("Due", "DUEDATE", r[4]),
       f("Buyer", "BUYER", r[5]), f("Status", "STATUS", r[6]), f("Total", "TOTAL", r[7]), f("Ship via", "SHIPVIA", "UPS Ground"), f("Terms", "TERMS", "Net 30"), f("Notes", "NOTES", "Call Dave before shipping. Certs required with the material.")],
-    lineColumns: [["LINENO", "Line", "number"], ["PARTNO", "Part #", "text"], ["DESCRIP", "Description", "text"], ["QTYORD", "Qty ordered", "number"], ["QTYREC", "Qty received", "number"], ["UM", "Unit", "text"], ["PRICE", "Price", "money"], ["EXTPRICE", "Extended", "money"], ["DUEDATE", "Due", "date"], ["JOBNO", "Job #", "text"]].map(([field, label, kind]) => ({ field, label, kind })),
-    lines };
+    lineColumns: [["LINENO", "Line", "number"], ["PARTNO", "Part #", "text"], ["DESCRIP", "Description", "text"], ["QTYORD", "Qty ordered", "number"], ["QTYREC", "Qty received", "number"], ["UM", "Unit", "text"], ["PRICE", "Price", "money"], ["EXTPRICE", "Extended", "money"], ["DUEDATE", "Due", "date"], ["JOBNO", "Job #", "text"], ["GLNUM", "GL #", "text", true]].map(([field, label, kind, extra]) => ({ field, label, kind, extra: !!extra })),
+    lines: lines.map(l => [...l, "6050"]) };
 }
 function demoHost(m) {
   if (m.type === "ready") {
@@ -4403,7 +4424,7 @@ function demoHost(m) {
   else if (m.type === "webGrab") setTimeout(() => receive({ type: "productGrabbed", ok: true, product: { url: "https://www.mscdirect.com/product/details/05327615", host: "mscdirect.com",
     name: "Disposable Foam Earplugs, Box of 200 Pairs", sku: "05327615", mpn: "312-1219", price: "41.25", image: demoPic("roll"), brand: "" } }), 500);
   else if (m.type === "copyText") toast(m.toast);
-  else if (m.type === "loadPos" || m.type === "pickPoTables") setTimeout(() => receive(demoPos()), 300);
+  else if (m.type === "loadPos" || m.type === "pickPoTables") setTimeout(() => receive(demoPos(m.all)), 300);
   else if (m.type === "poDetail") setTimeout(() => receive(demoPoDetail(m.record)), 200);
   else if (m.type === "estiTables") setTimeout(() => receive({ type: "estiTables", guessHeader: "POHEAD", guessLines: "POLINE", tables: [
     { name: "CUSTOMER", records: 212, fields: ["CUSTNO", "NAME", "ADDR1", "CITY", "STATE"] }, { name: "POHEAD", records: 4820, fields: ["PONO", "PODATE", "VENDNO", "VENDNAME", "DUEDATE", "BUYER", "STATUS", "TOTAL", "SHIPVIA", "TERMS", "NOTES"] },

@@ -308,6 +308,7 @@ public sealed class MainForm : Form
                 break;
 
             case "loadPos":
+                _posAll = (bool?)m["all"] ?? _posAll;
                 await LoadPosAsync();
                 break;
 
@@ -1148,6 +1149,9 @@ public sealed class MainForm : Form
     }
 
     /// <summary>Reads the PO list out of EstiTrack and sends it to the page. EstiTrack's files are only read, never changed.</summary>
+    /// <summary>True once someone asked for every PO; otherwise the list holds the past month.</summary>
+    private bool _posAll;
+
     private async Task LoadPosAsync()
     {
         var s = _settings;
@@ -1155,9 +1159,9 @@ public sealed class MainForm : Form
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var list = await Task.Run(() => _esti.Load(s.EstiTrackFolder, s.PoTable, s.PoLineTable));
+            var list = await Task.Run(() => _esti.Load(s.EstiTrackFolder, s.PoTable, s.PoLineTable, _posAll ? 0 : 31));
             Log.Info($"EstiTrack: read {list.Total:N0} POs from {list.HeaderTable} (lines: {(list.LineTable.Length > 0 ? list.LineTable : "none")}) in {sw.Elapsed.TotalSeconds:0.0}s");
-            Post(new { type = "pos", list.Folder, list.HeaderTable, list.LineTable, list.PoField, list.Columns, list.Rows, list.Records, list.Total, list.ReadAt });
+            Post(new { type = "pos", list.Folder, list.HeaderTable, list.LineTable, list.PoField, list.Columns, list.Rows, list.Records, list.Total, list.Days, list.ReadAt });
         }
         catch (Exception ex)
         {
