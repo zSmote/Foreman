@@ -87,11 +87,31 @@ public sealed class EstiTrackReader
     private static readonly Regex LineName = new(@"LIN|DET|DTL|ITEM|ITM|ITEMS?$", RegexOptions.IgnoreCase);
     private static readonly Regex PoName = new(@"^PO|PURCH|PURORD|^PUR", RegexOptions.IgnoreCase);
 
+    /// <summary>
+    /// EstiTrack starts every column of a table with the same few letters (PO_PO_NUM, PO_SUPP_NA, PO_DUE_DAT in the PO table).
+    /// Returns that start ("PO_") when most columns share it, so the rest of the name can be matched and shown.
+    /// </summary>
+    public static string Prefix(IEnumerable<string> fields)
+    {
+        var list = fields.ToList();
+        if (list.Count < 3) return "";
+        var best = list.Select(f => Regex.Match(f, @"^[A-Za-z0-9]{1,4}_")).Where(m => m.Success).GroupBy(m => m.Value.ToUpperInvariant())
+            .OrderByDescending(g => g.Count()).FirstOrDefault();
+        return best is not null && best.Count() >= list.Count * 0.6 ? best.Key : "";
+    }
+
+    /// <summary>A column's name without the table's shared start: PO_SUPP_NA → SUPP_NA.</summary>
+    public static string Core(string field, string prefix) =>
+        prefix.Length > 0 && field.Length > prefix.Length && field.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? field[prefix.Length..] : field;
+
     /// <summary>The field that holds the PO number, or null.</summary>
     public static string? FindPoField(IEnumerable<string> fields)
     {
         var list = fields.ToList();
-        return list.FirstOrDefault(f => PoNumber.IsMatch(f))
+        var prefix = Prefix(list);
+        return list.FirstOrDefault(f => PoNumber.IsMatch(Core(f, prefix)))
+            ?? list.FirstOrDefault(f => PoNumber.IsMatch(f))
+            ?? list.FirstOrDefault(f => Regex.IsMatch(f, @"PO_?(NUM|NO\b|NO$|NBR)", RegexOptions.IgnoreCase))
             ?? list.FirstOrDefault(f => f.StartsWith("PO", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(f, "NO|NUM|NBR|#", RegexOptions.IgnoreCase));
     }
 
@@ -167,12 +187,13 @@ public sealed class EstiTrackReader
         var fields = table.Fields.Select(f => f.Name).ToList();
         var po = FindPoField(fields) ?? fields.FirstOrDefault() ?? "";
         var columns = PickColumns(table.Fields, po);
-        var date = columns.FirstOrDefault(c => c.Kind == "date")?.Field;
+        // The PO's own date, not a due date: an old PO with a late due date shouldn't sit at the top.
+        var date = columns.Skip(1).Take(1).FirstOrDefault(c => c.Kind == "date")?.Field ?? columns.FirstOrDefault(c => c.Kind == "date")?.Field;
 
         // Newest first: by PO date when there is one, then by the order EstiTrack added them.
         IEnumerable<FoxRecord> ordered = date is null
             ? recs.AsEnumerable().Reverse()
-            : recs.OrderByDescending(r => r[date] as DateTime? ?? DateTime.MinValue).ThenByDescending(r => r.Number);
+            : recs.OrderByDescending(r => r[date] as DateTime? ?? DateTime.MinValue).ThenByDescending(r => PoSortKey(r.Text(po))).ThenByDescending(r => r.Number);
         var shown = ordered.Take(MaxRows).ToList();
         return new PoList
         {
@@ -190,21 +211,23 @@ public sealed class EstiTrackReader
         var rec = recs.FirstOrDefault(r => r.Number == record) ?? throw new EstiTrackException("That PO isn't in EstiTrack any more. Refresh the list.");
         var po = FindPoField(table.Fields.Select(f => f.Name)) ?? table.Fields[0].Name;
         var number = rec.Text(po);
+        var hp = Prefix(table.Fields.Select(f => f.Name));
 
         var detail = new PoDetail
         {
             Po = number,
-            Fields = table.Fields.Select(f => (Label(f.Name), f.Name, rec.Text(f.Name))).Where(x => x.Item3.Length > 0).ToList(),
+            Fields = table.Fields.Select(f => (Label(f.Name, hp), f.Name, rec.Text(f.Name))).Where(x => x.Item3.Length > 0).ToList(),
         };
 
         if (ResolvePath(folder.Trim(), lineTable) is { } lPath)
         {
             var lines = Records(lPath, out var lt);
             var lpo = FindPoField(lt.Fields.Select(f => f.Name)) ?? po;
-            var mine = lines.Where(r => string.Equals(r.Text(lpo), number, StringComparison.OrdinalIgnoreCase)).ToList();
+            var lp = Prefix(lt.Fields.Select(f => f.Name));
+            var mine = lines.Where(r => SamePo(r.Text(lpo), number)).ToList();
             // Only the columns that have something in them on this PO, without repeating the PO number.
             var cols = lt.Fields.Where(f => !f.Name.Equals(lpo, StringComparison.OrdinalIgnoreCase) && (Qty.IsMatch(f.Name) ? mine.Any(r => r.Text(f.Name).Length > 0) : mine.Any(r => r.Text(f.Name) is { Length: > 0 } v && v is not ("0" or "0.00"))))
-                .Select(f => new EstiColumn(f.Name, Label(f.Name), Kind(f))).ToList();
+                .Select(f => new EstiColumn(f.Name, Label(f.Name, lp), Kind(f))).ToList();
             detail.LineColumns.AddRange(cols);
             detail.Lines.AddRange(mine.Select(r => cols.Select(c => r.Text(c.Field)).ToList()));
         }
@@ -216,8 +239,8 @@ public sealed class EstiTrackReader
     private static readonly (Regex Match, string Kind)[] Wanted =
     {
         (new(@"^(PO|ORD|ORDER|ISSUE|ISS|ENTER|ENT)_?(DATE|DT)$|^PODATE$|^DATE$|^PO_?DT$", RegexOptions.IgnoreCase), "date"),
-        (new(@"^VEND.*NAME$|^VNAME$|^SUPP.*NAME$|^VENDNM$|^NAME$", RegexOptions.IgnoreCase), "text"),
-        (new(@"^(VEND|VENDOR|VNDR|SUPP|SUPPLIER)(_?(NO|NUM|ID|CODE|CD))?$|^VENNO$|^VENDNO$", RegexOptions.IgnoreCase), "text"),
+        (new(@"^VEND.*NAME$|^VNAME$|^SUPP.*NAME?$|^SUPP_?NA$|^VEND_?NA$|^VENDNM$|^NAME$", RegexOptions.IgnoreCase), "text"),
+        (new(@"^(VEND|VENDOR|VNDR|SUPP|SUPPLIER)(_?(NO|NUM|ID|CODE|CD|CO))?$|^VENNO$|^VENDNO$", RegexOptions.IgnoreCase), "text"),
         (new(@"^(DUE|REQ|REQD|PROM|NEED|DEL|DELIV|SHIP)_?(DATE|DT|BY)?$|DUE_?D", RegexOptions.IgnoreCase), "date"),
         (new(@"^(BUYER|ORDBY|ORDERED_?BY|PURCH_?BY|ENTBY|BY)$", RegexOptions.IgnoreCase), "text"),
         (new(@"^(STATUS|STAT|CLOSED|OPEN|COMPLETE|CLOSE_?FLG|POSTAT)$", RegexOptions.IgnoreCase), "text"),
@@ -226,16 +249,17 @@ public sealed class EstiTrackReader
 
     private static List<EstiColumn> PickColumns(IReadOnlyList<FoxField> fields, string po)
     {
+        var prefix = Prefix(fields.Select(f => f.Name));
         var cols = new List<EstiColumn> { new(po, "PO #", "text") };
         foreach (var (match, kind) in Wanted)
         {
-            var f = fields.FirstOrDefault(x => match.IsMatch(x.Name) && cols.All(c => !c.Field.Equals(x.Name, StringComparison.OrdinalIgnoreCase)));
-            if (f is not null) cols.Add(new EstiColumn(f.Name, Label(f.Name), kind == "text" ? Kind(f) : kind));
+            var f = fields.FirstOrDefault(x => match.IsMatch(Core(x.Name, prefix)) && cols.All(c => !c.Field.Equals(x.Name, StringComparison.OrdinalIgnoreCase)));
+            if (f is not null) cols.Add(new EstiColumn(f.Name, Label(f.Name, prefix), kind == "text" ? Kind(f) : kind));
         }
         // Nothing recognized: show the table's first few columns, so the list still means something.
         if (cols.Count < 3)
             foreach (var f in fields.Where(x => x.Type is 'C' or 'D' or 'T' or 'N' or 'Y' && cols.All(c => !c.Field.Equals(x.Name, StringComparison.OrdinalIgnoreCase))).Take(6 - cols.Count))
-                cols.Add(new EstiColumn(f.Name, Label(f.Name), Kind(f)));
+                cols.Add(new EstiColumn(f.Name, Label(f.Name, prefix), Kind(f)));
         return cols;
     }
 
@@ -256,16 +280,31 @@ public sealed class EstiTrackReader
         ["PRICE"] = "Price", ["UNITPRICE"] = "Unit price", ["UPRICE"] = "Unit price", ["COST"] = "Cost", ["UNIT"] = "Unit", ["UM"] = "Unit", ["UOM"] = "Unit",
         ["LINE"] = "Line", ["LINENO"] = "Line", ["LINE_NO"] = "Line", ["JOBNO"] = "Job #", ["JOB"] = "Job #", ["JOB_NO"] = "Job #", ["ORDERNO"] = "Order #",
         ["SONO"] = "Shop order", ["NOTES"] = "Notes", ["NOTE"] = "Notes", ["MEMO"] = "Notes", ["COMMENTS"] = "Comments", ["TERMS"] = "Terms", ["SHIPVIA"] = "Ship via",
+        ["PO_NUM"] = "PO #", ["PO_NO"] = "PO #", ["PO_DATE"] = "PO date", ["DUE_DAT"] = "Due", ["DUE_DATE"] = "Due", ["PRINT_D"] = "Printed",
+        ["SUPP_CO"] = "Supplier code", ["SUPP_NA"] = "Supplier", ["SUPP_NAM"] = "Supplier", ["SHIP_VI"] = "Ship via", ["PAY_TER"] = "Terms",
+        ["COMP_NA"] = "Ship to", ["ADDRESS"] = "Ship to address", ["ADDRES2"] = "Ship to city", ["SP_AD1"] = "Supplier address", ["SP_AD2"] = "Supplier city",
+        ["SP_AD3"] = "Supplier address 3", ["CUR_COD"] = "Currency", ["CUR_RAT"] = "Exchange rate", ["TAX_EXE"] = "Tax exempt", ["DOCKTOS"] = "Dock to stock",
+        ["BATCH"] = "Batch", ["QTY_ORD"] = "Qty ordered", ["QTY_REC"] = "Qty received", ["QTY_RCV"] = "Qty received", ["UNIT_PR"] = "Unit price", ["EXT_PR"] = "Extended",
+        ["PART_NO"] = "Part #", ["PART_NU"] = "Part #", ["DESC"] = "Description", ["LINE_NO"] = "Line", ["ITEM_NO"] = "Item #", ["JOB_NO"] = "Job #", ["REQ_DAT"] = "Required",
         ["FOB"] = "FOB", ["CONFIRM"] = "Confirm to", ["CONTACT"] = "Contact", ["PHONE"] = "Phone", ["EXTPRICE"] = "Extended", ["EXT"] = "Extended",
     };
 
-    /// <summary>A readable name for a field: PODATE → PO date, VEND_NAME → Vend name.</summary>
-    public static string Label(string field)
+    /// <summary>A readable name for a field: PODATE → PO date, PO_SUPP_NA → Supplier (with the table's "PO_" start left off).</summary>
+    public static string Label(string field, string prefix = "")
     {
-        if (Names.TryGetValue(field, out var n)) return n;
-        var s = field.Replace('_', ' ').Trim().ToLowerInvariant();
+        var core = Core(field, prefix);
+        if (Names.TryGetValue(core, out var n) || Names.TryGetValue(field, out n)) return n;
+        var s = core.Replace('_', ' ').Trim().ToLowerInvariant();
+        s = Regex.Replace(s, @"\bpo\b", "PO");
         return s.Length == 0 ? field : char.ToUpperInvariant(s[0]) + s[1..];
     }
+
+    /// <summary>PO numbers match whether or not one side has EstiTrack's leading zeros (0038395 and 38395).</summary>
+    private static bool SamePo(string a, string b) =>
+        string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase)
+        || (long.TryParse(a.Trim(), out var x) && long.TryParse(b.Trim(), out var y) && x == y);
+
+    private static string PoSortKey(string po) => long.TryParse(po.Trim(), out var n) ? n.ToString("D20") : po;
 }
 
 /// <summary>A problem with EstiTrack's data that the page shows as it is.</summary>

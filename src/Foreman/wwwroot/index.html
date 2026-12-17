@@ -2382,10 +2382,12 @@ function renderPos() {
 function poStatusCol() { const p = S.pos; return p ? p.columns.findIndex(c => /^(status|stat|closed|open|complete)$/i.test(c.label) || /^(STATUS|STAT|POSTAT)$/i.test(c.field)) : -1; }
 function poCell(c, v) {
   if (c.kind === "money" && v !== "") { const n = parseFloat(String(v).replace(/[$,]/g, "")); return isNaN(n) ? esc(v) : "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
-  if (/^(status)$/i.test(c.label) && v) return `<span class="po-status ${/^open/i.test(v) ? "open" : ""}">${esc(v)}</span>`;
+  if (/^(status)$/i.test(c.label) && v) return `<span class="po-status ${/^o/i.test(v) ? "open" : ""}">${esc(poStatusName(v))}</span>`;
   if (/^qty/i.test(c.label)) return esc(String(v).replace(/\.0+$/, ""));
   return esc(v);
 }
+// EstiTrack keeps the status as one letter.
+function poStatusName(v) { return ({ O: "Open", C: "Closed", X: "Cancelled", P: "Partial", H: "On hold" })[String(v).trim().toUpperCase()] || (v.length > 1 ? v.charAt(0) + v.slice(1).toLowerCase() : v); }
 function renderPosTable() {
   const p = S.pos; if (!p || !p.rows) return;
   const q = (S.poQuery || "").trim().toLowerCase(), si = poStatusCol(), st = S.poStatus || "";
@@ -2398,7 +2400,7 @@ function renderPosTable() {
     idx.push(i);
   }
   const num = c => c.kind === "money" || c.kind === "number";
-  $("content").innerHTML = (statuses.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...statuses].map(v => `<button data-postat="${esc(v)}" class="${st === v ? "on" : ""}">${v ? esc(v.charAt(0) + v.slice(1).toLowerCase()) : "All"}</button>`).join("")}</div></div>` : "") +
+  $("content").innerHTML = (statuses.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...statuses].map(v => `<button data-postat="${esc(v)}" class="${st === v ? "on" : ""}">${v ? esc(poStatusName(v)) : "All"}</button>`).join("")}</div></div>` : "") +
     (idx.length ? `<table class="parts po"><thead><tr>${p.columns.map(c => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>
       ${idx.slice(0, PO_SHOWN).map(i => `<tr data-po="${i}">${p.columns.map((c, k) => `<td class="${k === 0 ? "strong" : ""}${num(c) ? " num" : ""}">${poCell(c, p.rows[i][k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
       ${idx.length > PO_SHOWN ? `<div class="po-more">Showing the newest ${PO_SHOWN} of ${idx.length.toLocaleString()}. Search to find older POs.</div>` : ""}`
@@ -2421,7 +2423,7 @@ function onPoDetail(m) {
   const body = $("sheet").querySelector(".sheet-body"); if (!body) return;
   if (m.error) { body.innerHTML = `<div style="margin:20px 0;line-height:1.5">${esc(m.error)}</div>`; return; }
   const long = f => f.value.length > 60 || f.value.includes("\n");
-  const fields = m.fields.filter(f => f.value !== "0" && f.value !== "0.00");
+  const fields = m.fields.filter(f => f.value !== "0" && f.value !== "0.00").map(f => /^status$/i.test(f.label) ? { ...f, value: poStatusName(f.value) } : f);
   const num = c => c.kind === "money" || c.kind === "number";
   body.innerHTML = `<div class="po-head">${fields.map(f => `<div class="${long(f) ? "long" : ""}" title="${esc(f.field)}"><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>` +
     (m.lineColumns && m.lineColumns.length
@@ -2442,8 +2444,10 @@ function onEstiTables(m) {
   if (m.error || !m.tables.length) { body.innerHTML = `<div style="margin:20px 0;line-height:1.5">${esc(m.error || "There are no .dbf tables in EstiTrack's folder. Check the folder in Configuration.")}</div>`; return; }
   S.estiTables = m.tables;
   const p = S.pos || {}, cur = p.headerTable || m.guessHeader, curL = p.lineTable || m.guessLines;
-  const opts = (sel, none) => (none ? `<option value="">None</option>` : "") + m.tables.map(t => `<option value="${esc(t.name)}" ${t.name === sel ? "selected" : ""}>${esc(t.name)} (${t.records.toLocaleString()})</option>`).join("");
-  body.innerHTML = `<p style="margin:12px 0 10px;line-height:1.5">EstiTrack keeps each list in its own table. Foreman guessed from the names and columns; pick others if the POs look wrong. Numbers are how many records each table has.</p>
+  const poLike = t => t.fields.some(f => /PO_?(NUM|NO$|NBR)|^PONO|^PO_?#/i.test(f));
+  const sorted = [...m.tables.filter(poLike), ...m.tables.filter(t => !poLike(t))];
+  const opts = (sel, none) => (none ? `<option value="">None</option>` : "") + sorted.map(t => `<option value="${esc(t.name)}" ${t.name === sel ? "selected" : ""}>${esc(t.name)} (${t.records.toLocaleString()})</option>`).join("");
+  body.innerHTML = `<p style="margin:12px 0 10px;line-height:1.5">EstiTrack keeps each list in its own table. Foreman guessed from the names and columns; pick others if the POs look wrong. Tables with a PO number column are listed first, and the number is how many records each one has.</p>
     <div class="group po-pick"><div class="row"><label>POs (one per PO)</label><div class="field"><select id="ptHead">${opts(cur, false)}</select></div></div><div class="hint" id="ptHeadF"></div>
     <div class="row"><label>PO lines (items)</label><div class="field"><select id="ptLines">${opts(curL, true)}</select></div></div><div class="hint" id="ptLinesF"></div></div>`;
   const show = () => ["Head", "Lines"].forEach(k => { const t = m.tables.find(x => x.name === $("pt" + k).value); $("pt" + k + "F").textContent = t ? "Columns: " + t.fields.join(", ") : ""; });
