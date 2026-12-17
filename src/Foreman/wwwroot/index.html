@@ -544,6 +544,7 @@
   .cy-est-title { display: flex; flex-direction: column; gap: 2px; } .cy-est-title b { font-size: 15px; } .cy-est-title span { font-size: 12.5px; }
   .cy-est-out { display: flex; gap: 26px; align-items: center; flex-wrap: wrap; } .cy-est-out > div { display: flex; flex-direction: column; }
   .cy-est-out span { font-size: 12px; color: var(--secondary); } .cy-est-out b { font-size: 22px; letter-spacing: -.3px; margin: 2px 0; } .cy-est-out .btn { margin-left: auto; }
+  details.cy-chart > summary { cursor: pointer; } details.cy-chart { margin-bottom: 4px; }
   table.cy-tab { margin-bottom: 4px; } table.cy-tab td, table.cy-tab th { text-align: left; white-space: nowrap; }
   table.cy-tab td input { font: inherit; font-size: 13.5px; height: 28px; border-radius: 7px; border: 1px solid var(--separator); background: white; padding: 0 8px; color: var(--text); width: 110px; }
   table.cy-ops td:first-child input { width: 220px; } table.cy-gears td:first-child input { width: 160px; }
@@ -1520,11 +1521,34 @@ function printChart() {
 /* ---------- Cycle time: Davenport seconds per piece, pieces per hour and spindle revolutions ----------
    From Davenport's published Model B figures: the feed gears give cycles from 0.8 to 18.4 seconds a piece (60 changes),
    and indexing, feeding stock and the other non-cutting moves take a constant 0.4 second of every cycle. All the tools
-   cut at once, so the time for a piece is the longest operation plus 0.4 second. The gear-by-gear chart is each shop's
-   own (it's on the machines), so the shop types it in once and Foreman keeps it on this PC. */
+   cut at once, so the time for a piece is the longest operation plus 0.4 second. The feed and spindle gear charts start as
+   the book's (Model B, 75 cycle) and the shop can change any line; Foreman keeps its copy on this PC. */
 const DAV_IDLE = 0.4, DAV_MIN = 0.8, DAV_MAX = 18.4;
+// Davenport's feed gear table (Model B, 75 cycle, pages 116 and 117): the forming and turning cams work over .50 of the
+// cycle and keep .05 of it for a dwell at the end of the rise, so the book's "effective revolutions" are the revs during .45,
+// which is .9 of the revs while the tools cut.
+const DAV_EFF = 0.9;
+// Book feed change gears, Model B 75 cycle (pages 116-117): seconds a piece and the gears. Driver (200 RPM) / driven (compound),
+// driver (compound) / driven. From 1.8 to 6.4 seconds the book says to use a 60 tooth gear in place of the compound.
+const BOOK_FEED_GEARS = [[.8, "H.S. clutch"]]
+  .concat([[1.0, 99], [1.1, 86], [1.2, 75], [1.3, 67], [1.3, 64], [1.4, 60], [1.5, 54], [1.6, 52], [1.6, 50]].map(([t, d]) => [t, `${d}/30 60/80`]))
+  .concat([[1.8, 86], [2.0, 75], [2.2, 67], [2.3, 64], [2.4, 60], [2.6, 54], [2.7, 52], [2.8, 50], [2.9, 48], [3.1, 44], [3.2, 43], [3.4, 40], [3.5, 39], [3.6, 38],
+    [3.7, 36], [3.9, 34], [4.2, 32], [4.3, 31], [4.4, 30], [4.5, 29], [4.7, 28], [5.0, 26], [5.2, 25], [5.4, 24], [5.6, 23], [6.1, 21], [6.4, 20]].map(([t, d]) => [t, `${d}/80 (60 gear)`]))
+  .concat([[4.0, 99], [4.5, 86], [5.2, 75], [5.8, 67], [6.0, 64], [6.4, 60], [7.1, 54], [7.3, 52], [7.6, 50], [7.9, 48], [8.6, 44], [8.8, 43], [9.4, 40], [9.6, 39], [9.9, 38],
+    [10.4, 36], [11.0, 34], [11.6, 32], [12.0, 31], [12.4, 30], [12.8, 29], [13.3, 28], [14.2, 26], [14.8, 25], [15.4, 24], [16.0, 23], [17.5, 21], [18.4, 20]].map(([t, d]) => [t, `${d}/72 24/80`]))
+  .map(([seconds, label]) => ({ label, seconds })).sort((a, b) => a.seconds - b.seconds);
+// Book spindle change gears, Model B 75 cycle, drive shaft 1500 RPM (page 118): spindle RPM, driving gear / driven gear.
+const BOOK_SPINDLE_GEARS = [[500, 16, 48], [587, 18, 46], [682, 20, 44], [750, 21, 42], [841, 23, 41], [900, 24, 40], [962, 25, 39], [1026, 26, 38], [1125, 27, 36],
+  [1166, 28, 36], [1243, 29, 35], [1324, 30, 34], [1409, 31, 33], [1500, 32, 32], [1597, 33, 31], [1700, 34, 30], [1810, 35, 29], [1930, 36, 28], [2000, 36, 27],
+  [2192, 38, 26], [2340, 39, 25], [2500, 40, 24], [2674, 41, 23], [3000, 42, 21], [3300, 44, 20], [3833, 46, 18], [4500, 48, 16]].map(([rpm, a, b]) => ({ label: `${a}/${b}`, rpm }));
+const cycSame = (a, b, k) => a.length === b.length && a.every((x, i) => x.label === b[i].label && x[k] === b[i][k]);
 const CLOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 2"/><path d="M9.5 3h5"/></svg>';
-function cycOpts() { const o = Object.assign({ gears: [], spindleGears: [], efficiency: 100 }, S.settings.cycle || {}); o.gears = (o.gears || []).slice(); o.spindleGears = (o.spindleGears || []).slice(); return o; }
+// An empty chart means the book's; once the shop changes a line, its own copy is kept instead.
+function cycOpts() { const o = Object.assign({ gears: [], spindleGears: [], efficiency: 100 }, S.settings.cycle || {});
+  o.gears = (o.gears && o.gears.length ? o.gears : BOOK_FEED_GEARS).map(g => Object.assign({}, g));
+  o.spindleGears = (o.spindleGears && o.spindleGears.length ? o.spindleGears : BOOK_SPINDLE_GEARS).map(g => Object.assign({}, g)); return o; }
+// Feed or spindle gears as typed on a layout, matched to a chart line: "24-40", "24/40" and "24 / 40" are the same.
+const gearKey = t => String(t || "").replace(/\s+/g, "").replace(/-/g, "/").toLowerCase();
 let cycSaveTimer = 0;
 function saveCycOpts(o) { S.settings.cycle = o; clearTimeout(cycSaveTimer); cycSaveTimer = setTimeout(() => send({ type: "saveCycle", cycle: S.settings.cycle }), 400); }
 // A number from what someone typed: ".0015", "2400 RPM", "1/16", "1-1/4".
@@ -1644,7 +1668,7 @@ function cycleEstimate(c, o) {
   let rpm = Math.max(DAV_RPM[0], Math.min(DAV_RPM[1], book)), sg = null;
   const sgs = o.spindleGears.filter(g => g.rpm > 0).sort((a, b) => a.rpm - b.rpm);
   if (sgs.length) { sg = sgs.filter(g => g.rpm <= rpm + 1e-9).pop() || sgs[0]; rpm = sg.rpm; } else rpm = Math.round(rpm / 25) * 25;
-  const revs = len / fpr, need = revs / rpm * 60 + DAV_IDLE;
+  const revs = len / fpr, need = revs / (rpm * DAV_EFF) * 60 + DAV_IDLE;
   const fit = o.gears.filter(g => g.seconds >= need - 1e-9).sort((a, b) => a.seconds - b.seconds)[0] || null;
   const sec = fit ? fit.seconds : Math.ceil(need * 10) / 10;
   return { m, op, dia, len, sfm, book, rpm, sg, fpr, revs, need, fit, sec, corner, capped: book > DAV_RPM[1] ? "max" : book < DAV_RPM[0] ? "min" : "" };
@@ -1664,9 +1688,9 @@ function estFromMaterial(text) {
 function cycleCalc(c) {
   const o = cycOpts(), sec = cycNum(c.sec), rpm = cycNum(c.rpm), eff = Math.max(1, Math.min(100, +o.efficiency || 100));
   const gross = sec > 0 ? 3600 / sec : NaN, net = gross * eff / 100;
-  const revs = sec > 0 && rpm > 0 ? rpm * sec / 60 : NaN, cutRevs = sec > 0 && rpm > 0 ? rpm * Math.max(0, sec - DAV_IDLE) / 60 : NaN;
+  const revs = sec > 0 && rpm > 0 ? rpm * sec / 60 : NaN, cutRevs = sec > 0 && rpm > 0 ? DAV_EFF * rpm * Math.max(0, sec - DAV_IDLE) / 60 : NaN;
   const ops = c.ops.map(op => { const f = cycNum(op.feed), p = cycNum(op.fpr), er = f > 0 && p > 0 ? f / p : NaN;
-    return { er, s: rpm > 0 ? er / rpm * 60 : NaN, share: er / cutRevs }; });
+    return { er, s: rpm > 0 ? er / (rpm * DAV_EFF) * 60 : NaN, share: er / cutRevs }; });
   let longest = -1; ops.forEach((x, i) => { if (isFinite(x.s) && (longest < 0 || x.s > ops[longest].s)) longest = i; });
   const need = longest >= 0 ? ops[longest].s + DAV_IDLE : NaN;
   const fit = isFinite(need) ? o.gears.filter(g => g.seconds >= need - 1e-9).sort((a, b) => a.seconds - b.seconds)[0] : null;
@@ -1690,7 +1714,7 @@ function cycleHtml(c, print) {
       <div><span>Cycle</span><b>${cycFmt(est.sec, 2)} s</b><span>${est.fit ? `feed gears ${esc(est.fit.label)}` : `needs ${cycFmt(est.need, 2)} s`}</span></div>
       <div><span>Net per hour</span><b>${cycFmt(Math.floor(3600 / est.sec * r.eff / 100), 0)}</b><span>${r.eff < 100 ? `at ${r.eff}%` : "pieces"}</span></div>
       <button class="btn primary" id="cyEUse">Use these</button></div>
-      <div class="muted chart-foot">${est.m[2][0]}–${est.m[2][1]} SFM for ${esc(est.m[0])} on HSS, so about ${Math.round(est.sfm)} SFM${est.corner > 1 ? `, figured across the ${e.shape === "hex" ? "hex" : "square"}'s corners (${f4(est.dia * est.corner)}")` : ""}. ${!o.spindleGears.length ? "Add your spindle gear chart below to get the spindle gears too. " : ""}${!o.gears.length ? "Add your feed gear chart below to get the feed gears. " : ""}Threading gears aren't worked out.</div>`
+      <div class="muted chart-foot">${est.m[2][0]}–${est.m[2][1]} SFM for ${esc(est.m[0])} on HSS, so about ${Math.round(est.sfm)} SFM${est.corner > 1 ? `, figured across the ${e.shape === "hex" ? "hex" : "square"}'s corners (${f4(est.dia * est.corner)}")` : ""}. Gears from the Model B 75 cycle charts. Put the thread below to get the threading cam and block.</div>`
       : `<div class="muted chart-foot">Type the diameter and the length of cut.</div>`}
     ${cycNum(e.dia) > 1 && (EST_OPS[e.op] || [])[1] >= 0 ? `<div class="cy-warn" style="margin:0">Bigger than the 1 inch bar the spindles take.</div>` : ""}</div>`;
   const calc = `<div class="group sf-calc cy-calc"><div class="sf-calc-in">
@@ -1701,7 +1725,7 @@ function cycleHtml(c, print) {
       <label title="Net Production per Hour is the gross rate times this. 100% means no allowance for bar changes and stops.">Efficiency %${v("cyEff", String(o.efficiency), "100", 80)}</label></div>
     <div class="sf-out">${r.sec > 0 ? `<div><span>Net per hour</span><b>${cycFmt(Math.floor(r.net), 0)}</b><span>${r.eff < 100 ? `${cycFmt(Math.floor(r.gross), 0)} gross at ${r.eff}%` : "pieces"}</span></div>
       <div><span>Per 8-hour shift</span><b>${cycFmt(Math.floor(r.net * 8), 0)}</b><span>pieces</span></div>
-      ${isFinite(r.revs) ? `<div><span>Spindle revs a piece</span><b>${cycFmt(r.revs, 0)}</b><span>${cycFmt(r.cutRevs, 0)} while cutting</span></div>` : ""}`
+      ${isFinite(r.revs) ? `<div><span>Spindle revs a piece</span><b>${cycFmt(r.revs, 0)}</b><span>${cycFmt(r.cutRevs, 0)} effective</span></div>` : ""}`
       : `<div><span>Pick the feed gears or type the seconds per piece.</span></div>`}</div></div>${range}`;
   const th = c.thr || (c.thr = { tpi: "", pitch: "", mm: false, len: "" }), E = r.cutRevs, row = isFinite(E) && E > 0 ? thrRow(E) : NaN;
   const tpi = th.mm ? NaN : cycNum(th.tpi), pitch = th.mm ? cycNum(th.pitch) : NaN, given = th.mm ? pitch > 0 : tpi > 0;
@@ -1756,14 +1780,16 @@ function cycleHtml(c, print) {
     <table class="sched cy-tab cy-ops"${print && !c.ops.length ? ' hidden' : ""}><thead><tr><th>Operation</th><th>Feed of tool (in)</th><th>Feed per rev</th><th>Effective revs</th><th>Seconds</th><th>Of the cutting time</th><th></th></tr></thead><tbody>${opRows}</tbody></table>
     ${print ? "" : `<button class="flinkbtn" id="cyAddOp">${PLUS_ICON} Add operation</button>`}
     ${need}`}
-    <h3 class="chart-h">Your feed gear chart</h3>
-    ${o.gears.length ? `<table class="sched cy-tab cy-gears"><thead><tr><th>Feed gears</th><th>Seconds a piece</th><th>Pieces an hour</th><th></th></tr></thead><tbody>${gearRows}</tbody></table>` : `<div class="muted chart-foot">No feed gears yet.</div>`}
-    ${print ? "" : `<button class="flinkbtn" id="cyAddGear">${PLUS_ICON} Add feed gears</button>`}
-    <h3 class="chart-h">Your spindle gear chart</h3>
-    ${o.spindleGears.length ? `<table class="sched cy-tab cy-gears"><thead><tr><th>Spindle gears</th><th>Spindle RPM</th><th></th></tr></thead><tbody>${o.spindleGears.map((g, i) => `<tr><td><input id="cyS${i}l" data-sgear="${i}" data-k="label" value="${esc(g.label)}" placeholder="24-36" spellcheck="false"></td>
-      <td><input id="cyS${i}r" data-sgear="${i}" data-k="rpm" value="${g.rpm ? esc(String(g.rpm)) : ""}" placeholder="2400" inputmode="decimal" spellcheck="false"></td><td>${print ? "" : `<button class="icon-btn danger" data-sgdel="${i}" title="Remove this line">${TRASH_ICON}</button>`}</td></tr>`).join("")}</tbody></table>` : `<div class="muted chart-foot">No spindle gears yet.</div>`}
-    ${print ? "" : `<button class="flinkbtn" id="cyAddSGear">${PLUS_ICON} Add spindle gears</button>`}
-    <div class="muted chart-foot" style="margin-top:8px">Copy the feed gear and spindle gear charts from your machines once and Foreman keeps them. Davenport lists 27 spindle speeds on the Model B, from 500 to 4,500 RPM. Davenport lists 60 feed changes on the Model B, from 0.8 to 18.4 seconds a piece. Indexing and feeding stock take a constant 0.4 second of every cycle, so a piece takes the longest operation plus 0.4 second.</div>`;
+    ${(() => { const bookF = cycSame(o.gears, BOOK_FEED_GEARS, "seconds"), bookS = cycSame(o.spindleGears, BOOK_SPINDLE_GEARS, "rpm");
+      const chart = (k, title, note, body, open) => `<details class="cy-chart" data-k="${k}"${open || print || (c.chOpen || {})[k] ? " open" : ""}><summary class="chart-h">${title}</summary><div class="muted chart-foot" style="margin:0 0 6px">${note}</div>${body}</details>`;
+      return chart("f", "Feed gear chart", bookF ? "Davenport Model B, 75 cycle, idle time .4 second (pages 116 and 117). Change any line to match your machines." : `Your own copy of the chart.${print ? "" : ` <button class="flinkbtn" id="cyBookGears">Go back to the book chart</button>`}`,
+          `<table class="sched cy-tab cy-gears"><thead><tr><th>Feed gears</th><th>Seconds a piece</th><th>Pieces an hour</th><th></th></tr></thead><tbody>${gearRows}</tbody></table>
+          ${print ? "" : `<button class="flinkbtn" id="cyAddGear">${PLUS_ICON} Add feed gears</button>`}`, false, !bookF)
+        + chart("s", "Spindle gear chart", bookS ? "Davenport Model B, 75 cycle, drive shaft 1500 RPM (page 118). Driving gear / driven gear." : `Your own copy of the chart.${print ? "" : ` <button class="flinkbtn" id="cyBookSGears">Go back to the book chart</button>`}`,
+          `<table class="sched cy-tab cy-gears"><thead><tr><th>Spindle gears</th><th>Spindle RPM</th><th></th></tr></thead><tbody>${o.spindleGears.map((g, i) => `<tr><td><input id="cyS${i}l" data-sgear="${i}" data-k="label" value="${esc(g.label)}" placeholder="24/40" spellcheck="false"></td>
+      <td><input id="cyS${i}r" data-sgear="${i}" data-k="rpm" value="${g.rpm ? esc(String(g.rpm)) : ""}" placeholder="2400" inputmode="decimal" spellcheck="false"></td><td>${print ? "" : `<button class="icon-btn danger" data-sgdel="${i}" title="Remove this line">${TRASH_ICON}</button>`}</td></tr>`).join("")}</tbody></table>
+          ${print ? "" : `<button class="flinkbtn" id="cyAddSGear">${PLUS_ICON} Add spindle gears</button>`}`, false, !bookS); })()}
+    <div class="muted chart-foot" style="margin-top:8px">Indexing and feeding stock take a constant 0.4 second of every cycle. The forming and turning cams work over half the cycle and keep a little of it for a dwell, so the book counts 90% of the cutting revs as effective revs. A piece takes the longest operation's revs over the effective revs, plus 0.4 second.</div>`;
 }
 // On paper: the answer, the operations that have numbers, and the feed gear chart.
 function cyclePrintHtml(c) { return cycleHtml(Object.assign({}, c, { ops: c.ops.filter(o => o.name || o.feed || o.fpr) }), true); }
@@ -1803,7 +1829,10 @@ function bindCycle(c, root, after) {
     if (i.dataset.k === "label") g.label = i.value; else g.seconds = cycNum(i.value) || 0;
     o.gears[+i.dataset.gear] = g; saveCycOpts(o); redraw(); });
   root.querySelectorAll("[data-gdel]").forEach(b => b.onclick = () => { const o = cycOpts(); o.gears.splice(+b.dataset.gdel, 1); saveCycOpts(o); redraw(); });
-  q("cyAddGear").onclick = () => { const o = cycOpts(); o.gears.push({ label: "", seconds: 0 }); saveCycOpts(o); redraw(); const n = q(`cyG${o.gears.length - 1}l`); if (n) n.focus(); };
+  root.querySelectorAll("details.cy-chart").forEach(d => d.ontoggle = () => { (c.chOpen || (c.chOpen = {}))[d.dataset.k] = d.open; });
+  if (q("cyBookGears")) q("cyBookGears").onclick = () => { const o = cycOpts(); o.gears = []; saveCycOpts(o); redraw(); };
+  if (q("cyBookSGears")) q("cyBookSGears").onclick = () => { const o = cycOpts(); o.spindleGears = []; saveCycOpts(o); redraw(); };
+  if (q("cyAddGear")) q("cyAddGear").onclick = () => { const o = cycOpts(); o.gears.push({ label: "", seconds: 0 }); saveCycOpts(o); redraw(); const n = q(`cyG${o.gears.length - 1}l`); if (n) n.focus(); };
   if (q("cyUseNeed")) q("cyUseNeed").onclick = () => { const r = cycleCalc(c); if (r.fit) { c.gear = r.fit.label; c.sec = String(r.fit.seconds); } else { c.gear = ""; c.sec = String(Math.ceil(r.need * 10) / 10); } c.pph = ""; redraw(); };
   if (after) after();
 }
@@ -1812,10 +1841,10 @@ function bindCycle(c, root, after) {
 function cycleFromLayout() {
   const L = S.layout, f = L.fields, o = cycOpts(), c = newCycle();
   const rpm = cycNum(f.spindle); if (rpm > 0) c.rpm = String(rpm);
-  const fg = (f.feedGears || "").trim(), g = fg && o.gears.find(x => x.label.replace(/\s+/g, "").toLowerCase() === fg.replace(/\s+/g, "").toLowerCase());
+  const fg = (f.feedGears || "").trim(), g = fg && o.gears.find(x => gearKey(x.label) === gearKey(fg));
   if (g) { c.gear = g.label; c.sec = String(g.seconds); } else if (cycNum(f.secPerPiece) > 0) c.sec = String(cycNum(f.secPerPiece));
   Object.assign(c.est, estFromMaterial(f.material));
-  const sg = (f.gears || "").trim() && o.spindleGears.find(x => x.label.replace(/\s+/g, "").toLowerCase() === f.gears.replace(/\s+/g, "").toLowerCase());
+  const sg = (f.gears || "").trim() && o.spindleGears.find(x => gearKey(x.label) === gearKey(f.gears));
   if (sg) { c.spGear = sg.label; if (!c.rpm) c.rpm = String(sg.rpm); }
   c.noOps = true; // the shop doesn't fill in Feed of Tool, Feed per Rev or Effective Rev's, so the sheet sticks to the cycle
   return c;
