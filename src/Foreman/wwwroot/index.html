@@ -897,7 +897,10 @@ function renderNav() {
   });
 }
 document.querySelector("nav").addEventListener("click", e => {
-  const n = e.target.closest(".nav-item"); if (n) go(n.dataset.view);
+  const n = e.target.closest(".nav-item"); if (!n) return;
+  // Job Tooling from the side bar always opens on the list of jobs.
+  if (n.dataset.view === "jobtools") { S.jtQuery = ""; if (S.web && S.web.from === "jobtools") S.web = null; }
+  go(n.dataset.view);
 });
 function go(view) {
   const changed = S.view !== view;
@@ -2333,8 +2336,10 @@ function renderJobTooling() {
   if (S.web && S.web.from === "jobtools") return renderWeb();
   const list = S.jobTooling || [], n = jtCount(list);
   head(navLabel("jobtools"), `${list.length.toLocaleString()} job${list.length === 1 ? "" : "s"} · ${n.toLocaleString()} tool${n === 1 ? "" : "s"}`,
+    (S.jtQuery ? `<button class="btn" id="jtAll">${BACK_ICON}All jobs</button>` : "") +
     searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
   $("newJob").onclick = () => editJob(null, S.jtQuery);
+  if ($("jtAll")) $("jtAll").onclick = () => { S.jtQuery = ""; renderJobTooling(); };
   bindSearch("jtSearch", "jtQuery", renderJobToolingList);
   renderJobToolingList();
   if (!S.jtQuery) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
@@ -2435,6 +2440,17 @@ function editJob(index, startJob) {
   };
   setTimeout(() => $(index === null && startJob ? "jDesc" : "jNum").focus(), 30);
 }
+/* A product link for a tool typed in by hand. MSC numbers go straight to MSC's product page; otherwise it's the site's
+   search (MSC's own, or a Google search of the site), or a Google search when there's no website. */
+function jtProductLink(siteName, pn, mfr, name) {
+  const st = sites().find(x => x.name === siteName), host = st ? siteHost(normalizeUrl(st.url) || st.url) : "", num = (pn || "").replace(/[\s-]/g, "");
+  const what = (pn || mfr || name || "").trim(); if (!what) return "";
+  if (/mscdirect\.com$/.test(host)) return /^\d{8}$/.test(num) ? `https://www.mscdirect.com/product/details/${num}` : `https://www.mscdirect.com/browse/tn?searchterm=${encodeURIComponent(mfr || name || pn)}`;
+  const q = [pn, mfr, name].filter(Boolean).join(" ");
+  return `https://www.google.com/search?q=${encodeURIComponent((host ? `site:${host} ` : "") + q)}`;
+}
+// A link that's just the website's home page, or one Foreman made, gets made again as the tool is typed.
+function jtAutoLink(url) { const u = (url || "").trim(); return !u || sites().some(x => (normalizeUrl(x.url) || x.url).replace(/\/$/, "") === (normalizeUrl(u) || u).replace(/\/$/, "")); }
 function editTool(ji, ti) {
   const all = S.jobTooling || [], j = all[ji], t = ti === null ? { website: "MSC Direct" } : j.tools[ti];
   const siteNames = sites().map(s => s.name), cur = ti === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(t);
@@ -2448,12 +2464,23 @@ function editTool(ji, ti) {
       ${field("tMfr", "Mfr #", t.mfrNumber, 'placeholder="The maker\'s part number (optional)"')}
       ${field("tQty", "Qty", t.qty, 'inputmode="numeric" placeholder="How many to order"')}
       <div class="row"><label>Website</label><div class="field"><select id="tSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
-      ${field("tUrl", "Product link", t.url, 'placeholder="Paste the product page address (optional)"')}
+      ${field("tUrl", "Product link", t.url, 'placeholder="Filled in from the part # or tool name"')}
+      <div class="hint" id="tUrlNote" style="margin:-4px 0 6px;padding:0 20px"></div>
       ${field("tNotes", "Notes", t.notes, 'placeholder="Which operation, coating, who to ask…"')}
     </div></div>`,
     `${ti === null ? "" : `<button class="btn danger" id="delTool">Delete</button>`}<span class="grow"></span>
-     <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveTool">Save</button>`);
+     <button class="btn" id="cancel">Cancel</button><button class="btn" id="saveLook" title="Saves the tool and opens its link in Foreman's browser. On the product page, Add to Foreman fills in the picture and numbers.">${GLOBE_ICON}Save and look it up</button><button class="btn primary" id="saveTool">Save</button>`);
   $("sheet").classList.add("wide");
+  // Fill the product link in from the part # (or the tool's name) as it's typed, unless someone pasted their own.
+  let manual = !jtAutoLink(t.url);
+  const relink = () => {
+    if (manual) return;
+    const url = jtProductLink($("tSite").value, $("tPn").value.trim(), $("tMfr").value.trim(), $("tName").value.trim()); $("tUrl").value = url;
+    $("tUrlNote").textContent = !url ? "" : /product\/details/.test(url) ? "Links to the MSC product page for this MSC #." : /mscdirect/.test(url) ? "Links to an MSC search. Type the 8 digit MSC # to go straight to the product." : "Links to a web search for this tool.";
+  };
+  ["tName", "tPn", "tMfr"].forEach(id => $(id).addEventListener("input", relink)); $("tSite").addEventListener("change", relink);
+  $("tUrl").addEventListener("input", () => { manual = !!$("tUrl").value.trim(); if (manual) $("tUrlNote").textContent = ""; else relink(); });
+  relink();
   renderSheetPhoto();
   $("photo").onclick = () => send({ type: "choosePicture" });
   $("tUrl").onchange = () => { const st = supplySite({ url: $("tUrl").value }); if (st) $("tSite").value = st.name; };
@@ -2465,7 +2492,9 @@ function editTool(ji, ti) {
     if (!n.name && !n.partNumber) { toast("Type the tool or its part number"); $("tName").focus(); return; }
     if (!n.name) n.name = n.partNumber;
     saveJobTooling(update(tools => ti === null ? tools.push(n) : (tools[ti] = n)), ti === null ? `Added to job ${j.job}` : "Saved"); closeSheet();
+    return n;
   };
+  $("saveLook").onclick = () => { const n = $("saveTool").onclick(); if (n && n.url) { S.jtQuery = j.job; openJobTool(j, n); } else if (n) toast("Type the part # or tool name to get a link."); };
   if ($("delTool")) $("delTool").onclick = () => {
     if (!confirmInline($("delTool"))) return;
     saveJobTooling(update(tools => tools.splice(ti, 1)), "Deleted"); closeSheet();
