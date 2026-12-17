@@ -698,6 +698,11 @@ public sealed class MainForm : Form
                 SettingsStore.Save(_settings);
                 break;
 
+            case "saveCycle":
+                _settings.Cycle = m["cycle"].Deserialize<CycleOptions>(Web) ?? new();
+                SettingsStore.Save(_settings);
+                break;
+
             case "saveHome":
                 _settings.Home = m["home"].Deserialize<HomeOptions>(Web) ?? new();
                 SettingsStore.Save(_settings);

@@ -71,6 +71,9 @@ public sealed class AppSettings
     /// <summary>What Home shows.</summary>
     public HomeOptions Home { get; set; } = new();
 
+    /// <summary>The cycle time calculator: the shop's feed gear chart and its running efficiency.</summary>
+    public CycleOptions Cycle { get; set; } = new();
+
     /// <summary>Copies the values that only Foreman itself sets (not the Configuration form) from another settings object.</summary>
     public void KeepInternal(AppSettings from)
     {
@@ -81,6 +84,7 @@ public sealed class AppSettings
         NavLabels = from.NavLabels;
         Home = from.Home;
         ChartHidden = from.ChartHidden;
+        Cycle = from.Cycle;
         LayoutTemplate = from.LayoutTemplate;
     }
 
@@ -101,6 +105,31 @@ public sealed class HomeOptions
     public bool Activity { get; set; } = true;
     public List<string> Hidden { get; set; } = new();
     public int Columns { get; set; } = 3;
+}
+
+/// <summary>The Davenport cycle time calculator's saved choices.</summary>
+public sealed class CycleOptions
+{
+    /// <summary>The feed gear chart from the shop's machines: each gear set and the seconds per piece it gives.</summary>
+    public List<FeedGear> Gears { get; set; } = new();
+    /// <summary>The spindle gear chart: each gear set and the spindle RPM it gives.</summary>
+    public List<SpindleGear> SpindleGears { get; set; } = new();
+    /// <summary>Percent of the gross rate the shop expects to make, for Net Production per Hour. 100 means no allowance.</summary>
+    public int Efficiency { get; set; } = 100;
+}
+
+/// <summary>One line of the feed gear chart.</summary>
+public sealed class FeedGear
+{
+    public string Label { get; set; } = "";
+    public double Seconds { get; set; }
+}
+
+/// <summary>One line of the spindle gear chart.</summary>
+public sealed class SpindleGear
+{
+    public string Label { get; set; } = "";
+    public double Rpm { get; set; }
 }
 
 /// <summary>One tile on the Tooling page.</summary>

@@ -588,6 +588,25 @@
   .sf-calc input { width: 120px; } .sf-calc select { min-width: 250px; }
   .sf-out { display: flex; gap: 26px; } .sf-out > div { display: flex; flex-direction: column; } .sf-out span { font-size: 12px; color: var(--secondary); }
   .sf-out b { font-size: 22px; letter-spacing: -.3px; margin: 2px 0; } .sf-ok { color: #138a4f; } .sf-warn { color: #c2410c; }
+  .cy-calc .sf-calc-in select { min-width: 200px; }
+  .cy-est { flex-direction: column; align-items: stretch; gap: 12px; } .cy-est .sf-calc-in select { min-width: 220px; }
+  .cy-est-title { display: flex; flex-direction: column; gap: 2px; } .cy-est-title b { font-size: 15px; } .cy-est-title span { font-size: 12.5px; }
+  .cy-est-out { display: flex; gap: 26px; align-items: center; flex-wrap: wrap; } .cy-est-out > div { display: flex; flex-direction: column; }
+  .cy-est-out span { font-size: 12px; color: var(--secondary); } .cy-est-out b { font-size: 22px; letter-spacing: -.3px; margin: 2px 0; } .cy-est-out .btn { margin-left: auto; }
+  details.cy-chart > summary { cursor: pointer; } details.cy-chart { margin-bottom: 4px; }
+  table.cy-tab { margin-bottom: 4px; } table.cy-tab td, table.cy-tab th { text-align: left; white-space: nowrap; }
+  table.cy-tab td input { font: inherit; font-size: 13.5px; height: 28px; border-radius: 7px; border: 1px solid var(--separator); background: white; padding: 0 8px; color: var(--text); width: 110px; }
+  table.cy-ops td:first-child input { width: 220px; } table.cy-gears td:first-child input { width: 160px; }
+  table.cy-tab td:last-child { width: 34px; padding: 2px 4px; } table.cy-tab tr.cy-long td { background: #fdf1cc; }
+  .cy-need { display: flex; align-items: center; gap: 16px; margin: 12px 0 4px; padding: 12px 14px; border-radius: 10px; background: rgba(0,0,0,.04); line-height: 1.5; font-size: 13.5px; }
+  .cy-need > div { flex: 1; } .cy-need .btn { flex: none; }
+  .cy-warn { color: #c2410c; font-size: 12.5px; margin: -2px 2px 8px; font-weight: 600; }
+  #cyRoot .flinkbtn { display: inline-flex; align-items: center; gap: 4px; } #cyRoot .flinkbtn svg { width: 14px; height: 14px; }
+  #sheet #cyRoot .sf-calc { flex-direction: column; align-items: stretch; }
+  #sheet table.cy-tab td input { width: 74px; } #sheet table.cy-ops td:first-child input { width: 150px; } #sheet table.cy-gears td:first-child input { width: 140px; }
+  #sheet table.cy-tab td, #sheet table.cy-tab th { padding-left: 8px; padding-right: 8px; }
+  .cy-print-sum { font-size: 11pt; margin: 4px 0 8px; }
+  #printArea table.cy-tab td:last-child, #printArea table.cy-tab th:last-child { display: none; }
   .sf-two { display: grid; grid-template-columns: 1fr 1.4fr; gap: 22px; }
   .chart-foot { font-size: 12px; margin: 4px 2px 0; } table.chart td.wrap { white-space: normal; }
   table.chart tr[data-sfrow] { cursor: default; }
@@ -930,7 +949,12 @@ function renderNav() {
   });
 }
 document.querySelector("nav").addEventListener("click", e => {
-  const n = e.target.closest(".nav-item"); if (n) go(n.dataset.view);
+  const n = e.target.closest(".nav-item"); if (!n) return;
+  // Job Tooling from the side bar always opens on the list of jobs.
+  if (n.dataset.view === "jobtools") { S.jtQuery = ""; if (S.web && S.web.from === "jobtools") S.web = null; }
+  // Shop Supplies from the side bar opens on the whole list.
+  if (n.dataset.view === "supplies") { S.supQuery = ""; S.supSite = ""; if (S.web && S.web.from === "supplies") S.web = null; }
+  go(n.dataset.view);
 });
 function go(view) {
   const from = S.view, changed = from !== view;
@@ -1351,17 +1375,21 @@ function renderCharts() {
   }
   const tile = CHART_TILES.find(t => t.key === tab);
   const back = `<button class="btn" id="chartBack" title="Back to all charts">${BACK_ICON}All charts</button>`;
-  const sub = { tap: "Tap drill sizes for cut and form taps: inch, metric and pipe threads", drill: "Every drill size: fraction, number, letter and metric", speeds: "Where to start for SFM, RPM and feed per rev" }[tab];
-  head(tile.name, sub, `${back}${tab === "speeds" ? "" : searchBox("chartSearch", tab === "tap" ? "Find a thread: 1/4-20, #10, M6, 1/8 NPT" : "Find a size: .201, #7, F, 5.5 mm, 17/32", S.chartQuery || "")}
+  const sub = { tap: "Tap drill sizes for cut and form taps: inch, metric and pipe threads", drill: "Every drill size: fraction, number, letter and metric", speeds: "Where to start for SFM, RPM and feed per rev",
+    cycle: "Davenport seconds per piece and pieces per hour from the feed gears" }[tab];
+  const calcTab = tab === "speeds" || tab === "cycle";
+  head(tile.name, sub, `${back}${calcTab ? "" : searchBox("chartSearch", tab === "tap" ? "Find a thread: 1/4-20, #10, M6, 1/8 NPT" : "Find a size: .201, #7, F, 5.5 mm, 17/32", S.chartQuery || "")}
      <button class="btn" id="chartPrint" title="Print this chart">${PRINT_ICON}Print</button>`);
-  const body = () => tab === "tap" ? tapChartsHtml((S.chartQuery || "").trim(), false) : tab === "drill" ? drillChartHtml((S.chartQuery || "").trim(), false) : speedsHtml(false);
-  $("content").innerHTML = (tab === "speeds" ? "" : `<div class="chart-top">
+  const body = () => tab === "tap" ? tapChartsHtml((S.chartQuery || "").trim(), false) : tab === "drill" ? drillChartHtml((S.chartQuery || "").trim(), false)
+    : tab === "cycle" ? `<div id="cyRoot">${cycleHtml(S.cycle || (S.cycle = newCycle()), false)}</div>` : speedsHtml(false);
+  $("content").innerHTML = (calcTab ? "" : `<div class="chart-top">
       ${tab === "tap" ? `<div class="seg" title="Which taps">${[["both", "Cut and form"], ["cut", "Cut"], ["form", "Form"]].map(([k, t]) => `<button data-tstyle="${k}" class="${(S.tapStyle || "both") === k ? "on" : ""}">${t}</button>`).join("")}</div>
         <div class="seg">${[["all", "All"], ["inch", "Inch"], ["metric", "Metric"], ["pipe", "Pipe"]].map(([k, t]) => `<button data-cfam="${k}" class="${(S.chartFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
       ${tab === "drill" ? `<div class="seg">${[["all", "All"], ["Fraction", "Fraction"], ["Number", "Number"], ["Letter", "Letter"], ["Metric", "Metric"]].map(([k, t]) => `<button data-dfam="${k}" class="${(S.drillFam || "all") === k ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
       <span class="muted chart-note">${tab === "tap" ? ({ cut: "Cut taps at about 75% thread.", form: "Form taps at about 65% thread. When the closest drill is off, Form ideal is the size to aim for." }[S.tapStyle] || "Cut taps at about 75% thread. Form taps at about 65%; when the closest drill is off, Form ideal is the size to aim for.") : "Type a decimal to jump to the closest drills."}</span></div>`) +
     `<div id="chartBody">${body()}</div>`;
   if (tab === "speeds") bindSpeeds();
+  else if (tab === "cycle") bindCycle(S.cycle, $("content").querySelector("#cyRoot"));
   else bindSearch("chartSearch", "chartQuery", () => { $("chartBody").innerHTML = body(); chartCols($("chartBody")); scrollToHit(); });
   $("chartBack").onclick = () => { S.chartTab = ""; renderCharts(); animateIn(); };
   $("content").querySelectorAll("[data-cfam]").forEach(b => b.onclick = () => { S.chartFam = b.dataset.cfam; renderCharts(); });
@@ -1473,6 +1501,8 @@ const CHART_TILES = [
     art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 30h20l3 3-3 3H7z"/><path d="M30 33h11"/><path d="M12 30l3 6M17 30l3 6M22 30l3 6"/><circle cx="12" cy="14" r="2.5"/><circle cx="21" cy="14" r="3.5"/><circle cx="33" cy="14" r="5"/></svg>' },
   { key: "speeds", name: "Speeds and Feeds", note: "SFM, RPM and feed per rev by material", color: "green",
     art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 34a16 16 0 1 1 32 0"/><path d="M24 34l9-11"/><circle cx="24" cy="34" r="2.5"/><path d="M13 22l2 1.5M24 14v3M35 22l-2 1.5"/></svg>' },
+  { key: "cycle", name: "Cycle Time", note: "Davenport seconds per piece and pieces per hour", color: "purple",
+    art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="27" r="15"/><path d="M24 18v9l6 5"/><path d="M19 6h10M24 6v6M36 13l3-3"/></svg>' },
 ];
 // Surface speeds (feet per minute) to start from. Ranges are typical book values for turning, forming and drilling.
 const SFM_TABLE = [
@@ -1551,13 +1581,429 @@ function bindSpeeds() {
 function printChart() {
   const tab = chartsTab(), q = (S.chartQuery || "").trim();
   let area = $("printArea"); if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
-  area.innerHTML = `<div class="pr-head"><b>${tab === "tap" ? "Taps" + ({ cut: " (cut taps)", form: " (form taps)" }[S.tapStyle] || "") : tab === "drill" ? "Drill sizes" : "Speeds and feeds"}</b><span>Foreman · printed ${new Date().toLocaleDateString()}</span></div>` +
-    (tab === "tap" ? tapChartsHtml(q, true) : tab === "drill" ? drillChartHtml(q, true) : speedsHtml(true));
+  area.innerHTML = `<div class="pr-head"><b>${tab === "tap" ? "Taps" + ({ cut: " (cut taps)", form: " (form taps)" }[S.tapStyle] || "") : tab === "drill" ? "Drill sizes" : tab === "cycle" ? "Cycle time" : "Speeds and feeds"}</b><span>Foreman · printed ${new Date().toLocaleDateString()}</span></div>` +
+    (tab === "tap" ? tapChartsHtml(q, true) : tab === "drill" ? drillChartHtml(q, true) : tab === "cycle" ? cyclePrintHtml(S.cycle || newCycle()) : speedsHtml(true));
   chartCols(area, true);
   area.classList.add("portrait");
   const done = () => { area.innerHTML = ""; area.classList.remove("portrait"); window.removeEventListener("afterprint", done); };
   window.addEventListener("afterprint", done);
   setTimeout(() => window.print(), 30);
+}
+
+
+/* ---------- Cycle time: Davenport seconds per piece, pieces per hour and spindle revolutions ----------
+   From Davenport's published Model B figures: the feed gears give cycles from 0.8 to 18.4 seconds a piece (60 changes),
+   and indexing, feeding stock and the other non-cutting moves take a constant 0.4 second of every cycle. All the tools
+   cut at once, so the time for a piece is the longest operation plus 0.4 second. The feed and spindle gear charts start as
+   the book's (Model B, 75 cycle) and the shop can change any line; Foreman keeps its copy on this PC. */
+const DAV_IDLE = 0.4, DAV_MIN = 0.8, DAV_MAX = 18.4;
+// Davenport's feed gear table (Model B, 75 cycle, pages 116 and 117): the forming and turning cams work over .50 of the
+// cycle and keep .05 of it for a dwell at the end of the rise, so the book's "effective revolutions" are the revs during .45,
+// which is .9 of the revs while the tools cut.
+const DAV_EFF = 0.9;
+// Book feed change gears, Model B 75 cycle (pages 116-117): seconds a piece and the gears. Driver (200 RPM) / driven (compound),
+// driver (compound) / driven. From 1.8 to 6.4 seconds the book says to use a 60 tooth gear in place of the compound.
+const BOOK_FEED_GEARS = [[.8, "H.S. clutch"]]
+  .concat([[1.0, 99], [1.1, 86], [1.2, 75], [1.3, 67], [1.3, 64], [1.4, 60], [1.5, 54], [1.6, 52], [1.6, 50]].map(([t, d]) => [t, `${d}/30 60/80`]))
+  .concat([[1.8, 86], [2.0, 75], [2.2, 67], [2.3, 64], [2.4, 60], [2.6, 54], [2.7, 52], [2.8, 50], [2.9, 48], [3.1, 44], [3.2, 43], [3.4, 40], [3.5, 39], [3.6, 38],
+    [3.7, 36], [3.9, 34], [4.2, 32], [4.3, 31], [4.4, 30], [4.5, 29], [4.7, 28], [5.0, 26], [5.2, 25], [5.4, 24], [5.6, 23], [6.1, 21], [6.4, 20]].map(([t, d]) => [t, `${d}/80 (60 gear)`]))
+  .concat([[4.0, 99], [4.5, 86], [5.2, 75], [5.8, 67], [6.0, 64], [6.4, 60], [7.1, 54], [7.3, 52], [7.6, 50], [7.9, 48], [8.6, 44], [8.8, 43], [9.4, 40], [9.6, 39], [9.9, 38],
+    [10.4, 36], [11.0, 34], [11.6, 32], [12.0, 31], [12.4, 30], [12.8, 29], [13.3, 28], [14.2, 26], [14.8, 25], [15.4, 24], [16.0, 23], [17.5, 21], [18.4, 20]].map(([t, d]) => [t, `${d}/72 24/80`]))
+  .map(([seconds, label]) => ({ label, seconds })).sort((a, b) => a.seconds - b.seconds);
+// Book spindle change gears, Model B 75 cycle, drive shaft 1500 RPM (page 118): spindle RPM, driving gear / driven gear.
+const BOOK_SPINDLE_GEARS = [[500, 16, 48], [587, 18, 46], [682, 20, 44], [750, 21, 42], [841, 23, 41], [900, 24, 40], [962, 25, 39], [1026, 26, 38], [1125, 27, 36],
+  [1166, 28, 36], [1243, 29, 35], [1324, 30, 34], [1409, 31, 33], [1500, 32, 32], [1597, 33, 31], [1700, 34, 30], [1810, 35, 29], [1930, 36, 28], [2000, 36, 27],
+  [2192, 38, 26], [2340, 39, 25], [2500, 40, 24], [2674, 41, 23], [3000, 42, 21], [3300, 44, 20], [3833, 46, 18], [4500, 48, 16]].map(([rpm, a, b]) => ({ label: `${a}/${b}`, rpm }));
+const cycSame = (a, b, k) => a.length === b.length && a.every((x, i) => x.label === b[i].label && x[k] === b[i][k]);
+const CLOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 2"/><path d="M9.5 3h5"/></svg>';
+// An empty chart means the book's; once the shop changes a line, its own copy is kept instead.
+function cycOpts() { const o = Object.assign({ gears: [], spindleGears: [], efficiency: 100 }, S.settings.cycle || {});
+  o.gears = (o.gears && o.gears.length ? o.gears : BOOK_FEED_GEARS).map(g => Object.assign({}, g));
+  o.spindleGears = (o.spindleGears && o.spindleGears.length ? o.spindleGears : BOOK_SPINDLE_GEARS).map(g => Object.assign({}, g)); return o; }
+// Feed or spindle gears as typed on a layout, matched to a chart line: "24-40", "24/40" and "24 / 40" are the same.
+const gearKey = t => String(t || "").replace(/\s+/g, "").replace(/-/g, "/").toLowerCase();
+let cycSaveTimer = 0;
+function saveCycOpts(o) { S.settings.cycle = o; clearTimeout(cycSaveTimer); cycSaveTimer = setTimeout(() => send({ type: "saveCycle", cycle: S.settings.cycle }), 400); }
+// A number from what someone typed: ".0015", "2400 RPM", "1/16", "1-1/4".
+function cycNum(v) {
+  const s = String(v == null ? "" : v).trim().replace(/["”]/g, ""); if (!s) return NaN;
+  const fr = s.match(/^(?:(\d+)[- ])?(\d+)\/(\d+)$/); if (fr) return (+(fr[1] || 0)) + fr[2] / fr[3];
+  const m = s.match(/\d*\.?\d+/); return m ? +m[0] : NaN;
+}
+const cycFmt = (x, d) => isFinite(x) ? (+x.toFixed(d)).toLocaleString(undefined, { maximumFractionDigits: d }) : "";
+/* Threading, from the Davenport book's Model B "6:1 Threading Method Table" (formerly the steel threading method), 75 cycle,
+   right hand inch threads. Threading change gears are always 32T driver and 32T driven. The book lists, for the spindle's
+   effective revs per piece (24 to 780, every 6) and threads per inch (12 to 40), the threading cam and where the block goes
+   on the threading cam lever. Every entry in the book follows block = K × revs ÷ TPI for its cam, with K measured from the
+   book's own pages below, and the book takes the cam with the fastest lead whose block stays at or under about 1.2.
+   Near that limit the book's pick can go either way, so Foreman shows the other cam too. */
+const THR_K = { 1: 1.331, 2: .792, 3: .504, 4: .3226, 5: .1995, 6: .1276, 7: .0831, 8: .0538, 9: .0353, 10: .0222, 11: .0141 };
+// The metric table (pages 142 on): the same cams, gears and rows, by pitch in mm (2.50 to .40). Block = K × revs × pitch.
+const THR_KM = { 1: .05556, 2: .0328, 3: .0207, 4: .0145, 5: .00917, 6: .00576, 7: .00376, 8: .00243, 9: .001615, 10: .00101, 11: .000556 };
+const THR_CAMS = { 1: [".118", "0 to 32½", ".137", "32½ to 50"], 2: [".200", "0 to 32½", ".232", "32½ to 50"], 3: [".317", "0 to 32½", ".366", "32½ to 50"],
+  4: [".452", "0 to 32½", ".540", "32½ to 50"], 5: [".715", "0 to 32½", ".825", "32½ to 50"], 6: ["1.140", "0 to 32½", "1.320", "32½ to 50"],
+  7: ["1.740", "0 to 32½", "2.100", "32½ to 50"], 8: ["2.000", "8½ to 32½", "2.000", "32½ to 43¼"], 9: ["2.000", "16½ to 32½", "2.000", "32½ to 39½"],
+  10: ["2.000", "22½ to 32½", "2.000", "32½ to 37"], 11: ["2.000", "27 to 32½", "2.000", "32½ to 35¼"] };
+const THR_GEARS = "32T driver, 32T driven";
+// The book's row for a number of effective revs: the nearest one, 24 to 780 by 6.
+const thrRow = revs => Math.max(24, Math.min(780, Math.round(revs / 6) * 6));
+function thrPick(E, tpi, pitch) {
+  // How far over 1.2 the book still lists each cam before it moves to the next one, read from its pages.
+  const b = c => pitch ? THR_KM[c] * E * pitch : THR_K[c] * E / tpi;
+  const lim = c => pitch ? ({ 1: 1.34, 9: 1.28 })[c] || 1.236 : ({ 1: 1.265, 2: 1.248, 3: 1.265, 4: 1.23, 5: 1.22, 8: 1.23, 9: 1.237, 10: 1.24 })[c] || 1.236;
+  let c = 1; while (c < 11 && b(c) > lim(c)) c++;
+  const show = x => Math.min(1.2, Math.round(b(x) * 100) / 100);
+  const main = { cam: c, block: show(c) };
+  // The other cam the book might list: the next one either side whose block is still within the lever's range.
+  const alt = [c - 1, c + 1].filter(x => x >= 1 && x <= 11).map(x => ({ cam: x, raw: b(x) })).find(x => x.raw >= .75 && x.raw <= 1.28);
+  return { main, alt: alt ? { cam: alt.cam, block: Math.min(1.2, Math.round(alt.raw * 100) / 100) } : null, under: b(11) > 1.28 || b(1) < (pitch ? .76 : .75) };
+}
+const blk = x => x.toFixed(2).replace(/^0/, "");
+/* Brass threading: the book's "2:1 Threading Method Table (formerly brass method)", Model B Oversize, 75 cycle, copied cell
+   for cell. Work spindle 2500 RPM on 40T driver / 24T driven, threading change gears 36T driver / 27T driven. Each row:
+   seconds per piece, effective revs of spindle per piece, threads that can be cut, then cam and block for each thread per
+   inch or pitch ("-" where the book has nothing). Right and left hand threads. Inch is page 146; metric is page 149. */
+const BRASS_GEARS = "36T driver, 27T driven", BRASS_SPINDLE = "2500 RPM on 40T driver, 24T driven";
+const BRASS_TPI = [12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40];
+// The book has no Oversize metric brass page, so metric uses the Model B one (page 149), found by the seconds per piece.
+const BRASS_MM_PITCH = [2.50, 2.00, 1.75, 1.50, 1.25, 1.00, .90, .80, .75, .70, .60, .50, .45, .40];
+const BRASS_MM = [
+  [0.8, 16, 8, "4 1.16,4 .93,3 .98,2 1.20,2 1.01,2 .87,1 1.19,1 1.06,1 .99,1 .93,1 .80,-,-,-"],
+  [1.0, 22, 11, "5 .99,4 1.20,4 1.12,3 1.16,2 .97,2 1.12,1 1.00,2 .89,2 .83,1 1.20,1 1.09,1 .91,1 .82,-"],
+  [1.2, 28, 14, "6 .90,5 1.01,5 .88,4 1.20,4 1.02,3 .98,3 .88,2 1.14,2 1.06,2 .99,2 .85,1 1.16,1 1.04,1 .93"],
+  [1.4, 36, 18, "6 1.16,6 .92,5 1.14,5 .97,5 .81,4 1.05,4 .94,3 1.01,3 .95,3 .88,2 1.10,2 .92,2 .82,1 1.19"],
+  [1.6, 44, 22, "7 .87,6 1.14,6 .99,5 1.19,5 .99,5 1.20,4 1.16,4 1.03,4 .96,4 .90,3 .93,2 1.11,2 1.0,2 .89"],
+  [1.8, 52, 26, "7 1.02,7 .82,6 1.18,6 1.01,5 1.18,5 .93,5 .84,4 1.20,4 1.14,4 1.06,3 1.10,3 .92,2 1.19,2 1.05"],
+  [2.0, 60, 30, "7 1.18,7 .95,7 .83,6 1.16,6 .97,5 1.07,5 .97,5 .86,5 .81,4 1.20,3 1.05,3 1.05,3 .95,3 .85"],
+  [2.2, 66, 33, "8 .81,7 1.04,7 .91,6 1.20,6 1.06,5 1.19,5 1.06,5 .95,5 .89,5 .83,4 1.16,4 .96,3 1.04,3 .93"],
+  [2.4, 74, 37, "8 .91,7 1.18,7 1.02,7 .88,6 1.19,6 .96,6 .86,5 1.08,5 1.00,5 .93,5 .80,4 1.08,4 .97,3 1.04"],
+  [2.8, 90, 45, "8 1.11,8 .88,7 1.20,7 1.06,7 .88,6 1.16,6 1.04,5 .93,5 1.20,5 1.14,5 .97,5 .81,4 1.18,4 1.05"],
+  [3.2, 104, 52, "-,8 1.02,8 .86,7 1.20,7 1.02,7 .82,6 1.20,6 1.08,6 1.01,6 .94,5 1.12,5 .93,5 .84,4 1.20"],
+  [3.4, 112, 56, "-,8 1.10,8 .96,8 .83,7 1.10,7 .88,7 .80,6 1.16,6 1.09,6 1.01,6 .87,5 1.01,5 .91,5 .80"],
+  [3.9, 130, 65, "-,-,8 1.12,8 .96,8 .83,7 1.02,7 .92,7 .83,6 1.20,6 1.18,6 1.01,6 .84,5 1.05,5 .93"],
+  [4.4, 150, 75, "-,-,-,8 1.11,8 .93,7 1.19,7 1.06,7 .94,7 .88,7 .83,6 1.16,6 .97,5 1.20,5 1.07"],
+  [4.7, 160, 80, "-,-,-,8 1.18,8 .98,7 1.20,7 1.14,7 1.01,7 .94,7 .88,6 1.20,6 1.03,6 .93,5 1.16"],
+  [5.6, 194, 97, "-,-,-,-,8 1.20,8 .96,8 .86,7 1.20,7 1.15,7 1.06,7 .92,6 1.20,6 1.12,6 1.0"]];
+const BRASS_INCH = [
+  [.8, 16, 8, "4 .98,3 1.02,3 .89,2 1.14,2 1.03,2 .93,2 .85,2 .8,1 1.2,1 1.12,1 1.05,1 .98,1 .93,1 .88,1 .84"],
+  [1.0, 25, 12, "5 .91,4 1.2,4 1.1,4 .98,4 .88,3 .97,3 .89,2 1.18,2 1.1,2 1.02,2 .96,2 .91,2 .85,2 .81,1 1.2"],
+  [1.2, 33, 16, "5 1.2,5 1.04,5 .91,5 .8,4 1.18,4 1.08,4 .98,4 .9,3 1.02,3 .95,3 .89,2 1.2,2 1.14,2 1.08,2 1.02"],
+  [1.4, 42, 21, "6 1.15,6 .98,6 .86,5 1.06,5 .96,5 .87,5 .8,4 1.19,4 1.11,4 1.04,4 .97,4 .91,3 1.04,3 .98,3 .94"],
+  [1.6, 50, 25, "7 .83,6 1.17,6 1.02,6 .91,6 .82,5 1.04,5 .95,5 .88,5 .81,4 1.2,4 1.15,4 1.08,4 1.03,4 .97,4 .92"],
+  [1.8, 58, 29, "7 .97,7 .83,6 1.18,6 1.06,6 .95,6 .86,5 1.1,5 1.02,5 .95,5 .88,5 .83,4 1.2,4 1.19,4 1.13,4 1.07"],
+  [2.0, 66, 33, "7 1.1,7 .94,7 .83,6 1.2,6 1.08,6 .98,6 .9,6 .83,5 1.08,5 1.0,5 .94,5 .89,5 .84,5 .79,4 1.2"],
+  [2.2, 75, 37, "7 1.2,7 1.06,7 .92,7 .82,6 1.2,6 1.1,6 1.01,6 .93,6 .86,5 1.13,5 1.06,5 .99,5 .94,5 .89,5 .84"],
+  [2.4, 83, 41, "8 .88,7 1.17,7 1.02,7 .91,7 .82,6 1.2,6 1.12,6 1.03,6 .96,6 .9,6 .84,5 1.1,5 1.04,5 .99,5 .94"],
+  [2.8, 100, 50, "8 1.08,8 .93,8 .81,7 1.11,7 1.0,7 .91,7 .83,6 1.2,6 1.17,6 1.09,6 1.02,6 .96,6 .91,6 .86,5 1.14"],
+  [3.2, 116, 58, "-,8 1.08,8 .94,8 .84,7 1.16,7 1.05,7 .97,7 .89,7 .83,6 1.2,6 1.18,6 1.12,6 1.06,6 1.0,6 .95"],
+  [3.4, 125, 62, "-,8 1.15,8 1.01,8 .9,8 .81,7 1.12,7 1.03,7 .95,7 .88,7 .83,7 .77,6 1.19,6 1.12,6 1.07,6 1.02"],
+  [3.9, 146, 73, "-,-,8 1.18,8 1.05,8 .94,8 .86,7 1.2,7 1.12,7 1.04,7 .97,7 .91,7 .86,7 .81,7 .76,6 1.19"],
+  [4.4, 166, 83, "-,-,-,8 1.19,8 1.08,8 .98,8 .9,8 .83,7 1.19,7 1.11,7 1.04,7 .98,7 .92,7 .87,7 .83"],
+  [4.7, 179, 89, "-,-,-,-,8 1.16,8 1.05,8 .96,8 .89,8 .83,7 1.18,7 1.11,7 1.05,7 .99,7 .94,7 .89"],
+  [5.6, 216, 108, "-,-,-,-,-,8 1.2,8 1.17,8 1.08,8 1.0,8 .94,8 .88,8 .83,7 1.2,7 1.14,7 1.08"]];
+const BRASS_CAMS = { 1: [".238", "0 to 25", ".276", "25 to 50"], 2: [".389", "0 to 25", ".450", "25 to 50"], 3: [".560", "0 to 25", ".657", "25 to 50"],
+  4: [".675", "0 to 25", ".782", "25 to 50"], 5: ["1.095", "0 to 25", "1.265", "25 to 50"], 6: ["1.525", "0 to 25", "1.770", "25 to 50"],
+  7: ["2.000", "5 to 25", "2.000", "25 to 42½"], 8: ["2.000", "12 to 25", "2.000", "25 to 37"] };
+// For brass, read the revs off the book's own seconds column at 2500 RPM, then scale to the spindle speed used.
+function brassRevs(sec, rpm, mm) {
+  const t = mm ? BRASS_MM : BRASS_INCH; if (!(sec > 0)) return NaN;
+  let e; if (sec <= t[0][0]) e = t[0][1] * sec / t[0][0];
+  else if (sec >= t[t.length - 1][0]) e = t[t.length - 1][1] * sec / t[t.length - 1][0];
+  else { const i = t.findIndex(r => r[0] >= sec), a = t[i - 1], b = t[i]; e = a[1] + (b[1] - a[1]) * (sec - a[0]) / (b[0] - a[0]); }
+  return e * ((rpm > 0 ? rpm : 2500) / 2500);
+}
+// The brass row nearest the cycle's effective revs, and the cell for a pitch (mm) or thread per inch the book lists.
+function brassPick(revs, x, mm) {
+  const table = mm ? BRASS_MM : BRASS_INCH; if (!table) return { missing: true };
+  const row = table.reduce((a, r) => Math.abs(r[1] - revs) < Math.abs(a[1] - revs) ? r : a);
+  const keys = mm ? BRASS_MM_PITCH : BRASS_TPI, i = keys.findIndex(k => Math.abs(k - x) < 1e-6), cell = i >= 0 ? row[3].split(",")[i] : null;
+  if (!cell || cell === "-") return { row, none: true, listed: i >= 0 };
+  const [cam, b] = cell.split(" "); return { row, cam: +cam, block: +b };
+}
+function newCycle() { return { sec: "", pph: "", rpm: "", gear: "", spGear: "", est: { mat: 4, op: 0, dia: "", len: "", shape: "rd", tm: "hss", tool: "", thread: "", tlen: "", ra: "63" }, thr: { tpi: "", pitch: "", mm: false, brass: false, len: "" }, ops: [{ name: "", feed: "", fpr: "" }] }; }
+/* Work out the gears: from the material, the tool material, the rod, the longest operation, the thread and the finish.
+   The spindle runs as fast as the book lets the tools go: the top of the surface speed range for the tool material, taken at
+   the rod's outside (across the corners on hex and square), then down to the spindle gear at or under it. The longest
+   operation's book feed, eased off for a finer finish, gives its revs; those and the thread give the seconds and the feed
+   gears. Model B spindles run 500 to 4,500 RPM. */
+const DAV_RPM = [500, 4500];
+const EST_OPS = [["Cutoff", 0], ["Form (under 1/2\" wide)", 1], ["Form (over 1/2\" wide)", 2], ["Turn (box tool)", 3], ["Drill", -1], ["Ream", 5], ["Center / spot drill", 4], ["Knurl (on end)", 6]];
+// Operations whose feed leaves the finish on the part, so a finer Ra slows their feed.
+const EST_FINISH_OPS = [0, 1, 2, 3, 5];
+// The standard Ra finishes in microinches, for the Finish list.
+const EST_RA = [[2, "2 · lapped"], [4, "4 · polished"], [8, "8 · fine ground"], [16, "16 · ground"], [32, "32 · fine"], [63, "63 · standard"], [125, "125 · rough"], [250, "250 · coarse"], [500, "500 · very coarse"], [1000, "1000 · rough cut"]];
+// Which column of the screw machine feeds a material uses: 0 brass and aluminum, 1 steel, 2 stainless.
+function estFeedCol(m) { return /Brass|Aluminum/.test(m[1]) || /Plastics/.test(m[0]) ? 0 : /Stainless/.test(m[1]) || /Titanium/.test(m[0]) ? 2 : 1; }
+// Coarse metric pitches, for "M6" with no pitch.
+const MM_COARSE = { 1: .25, 1.2: .25, 1.4: .3, 1.6: .35, 2: .4, 2.5: .45, 3: .5, 3.5: .6, 4: .7, 5: .8, 6: 1, 8: 1.25, 10: 1.5, 12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3 };
+// A thread as typed: "1/4-20", "#10-32", ".190-32", "20" (threads per inch alone), "M6", "M6x1", "M8 x 1.25".
+function threadParse(t) {
+  const s = String(t || "").trim().toLowerCase().replace(/\s+/g, ""); if (!s) return null;
+  let m = s.match(/^m(\d+(?:\.\d+)?)(?:[x×*](\d*\.?\d+))?$/);
+  if (m) { const d = +m[1], pitch = m[2] ? +m[2] : MM_COARSE[d]; return pitch > 0 ? { mm: true, pitch, dia: d / 25.4, text: `M${d} x ${pitch}` } : null; }
+  m = s.match(/^(#\d+|\d+-\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)[-–x](\d+)(?:unc|unf|unef|un|ns)?$/);
+  if (m) { const d = m[1][0] === "#" ? .060 + .013 * +m[1].slice(1) : cycNum(m[1]), tpi = +m[2]; return d > 0 && tpi > 0 ? { mm: false, tpi, dia: d, text: `${m[1]}-${tpi}` } : null; }
+  m = s.match(/^(\d+)(?:tpi)?$/); if (m && +m[1] >= 4 && +m[1] <= 80) return { mm: false, tpi: +m[1], dia: NaN, text: `${m[1]} TPI` };
+  return null;
+}
+function cycleEstimate(c, o) {
+  const e = c.est || {}, m = SFM_TABLE[e.mat] || SFM_TABLE[0], op = EST_OPS[e.op] || EST_OPS[0], rod = cycNum(e.dia), len = cycNum(e.len);
+  const drillOp = op[1] === -1 || op[1] === 4 || op[1] === 5, tool = drillOp ? cycNum(e.tool) : rod;
+  if (!(rod > 0) || !(len > 0) || !(tool > 0)) return null;
+  const carbide = e.tm === "carbide", col = estFeedCol(m), range = carbide ? m[3] : m[2], sfm = range[1];
+  // Feed: the middle of the book's range is taken as the standard 63 Ra finish. Finish goes with the square of the feed, so
+  // the feed moves with the square root of the Ra, kept inside the book's range (125 Ra comes out at about the top).
+  const ra = cycNum(e.ra) > 0 ? cycNum(e.ra) : 63;
+  let lo, hi;
+  if (op[1] < 0) { const row = DRILL_FEEDS[tool < .125 ? 0 : tool < .25 ? 1 : tool < .5 ? 2 : tool < 1 ? 3 : 4], k = [1.5, 1, .7][col]; lo = row[1] * k; hi = row[2] * k; }
+  else { const r = SM_FEEDS[op[1]][col + 1]; lo = r[0]; hi = r[1]; }
+  const finishOp = EST_FINISH_OPS.includes(op[1]), want = finishOp ? Math.min(hi, (lo + hi) / 2 * Math.sqrt(ra / 63)) : (lo + hi) / 2;
+  const fpr = Math.max(lo, want), tooFine = finishOp && want < lo - 1e-9;
+  // Speed: the rod's outside sets it for the forming tools and the cutoff, across the corners on hex and square. A drill or
+  // reamer bigger than that can't run faster than its own speed either (reaming at 2/3).
+  const corner = { hex: 2 / Math.sqrt(3), sq: Math.SQRT2 }[e.shape] || 1;
+  let book = rpmFor(sfm, rod * corner), why = "rod";
+  if (drillOp) { const t = rpmFor(sfm * (op[1] === 5 ? 2 / 3 : 1), tool); if (t < book) { book = t; why = "tool"; } }
+  let rpm = Math.max(DAV_RPM[0], Math.min(DAV_RPM[1], book)), sg = null;
+  const sgs = o.spindleGears.filter(g => g.rpm > 0).sort((a, b) => a.rpm - b.rpm);
+  if (sgs.length) { sg = sgs.filter(g => g.rpm <= rpm + 1e-9).pop() || sgs[0]; rpm = sg.rpm; } else rpm = Math.round(rpm / 25) * 25;
+  const revs = len / fpr, opNeed = revs / (rpm * DAV_EFF) * 60 + DAV_IDLE;
+  // Thread: brass and copper use the 2:1 (brass) method, everything else the 6:1 (steel) method. With a thread length, the
+  // cycle also has to give enough revs for it: 6 effective revs a thread on 6:1, 2 on 2:1.
+  const th = threadParse(e.thread), brass = /Brass/.test(m[1]), tlen = cycNum(e.tlen);
+  const threads = th && tlen > 0 ? (th.mm ? tlen / th.pitch : tlen * th.tpi) : NaN;
+  const thrE = sec => brass ? brassRevs(sec, rpm, th.mm) : DAV_EFF * rpm * Math.max(0, sec - DAV_IDLE) / 60;
+  const fits = sec => sec >= opNeed - 1e-9 && (!(threads > 0) || thrE(sec) / (brass ? 2 : 6) >= threads - 1e-9);
+  const fit = o.gears.filter(g => g.seconds > 0 && fits(g.seconds)).sort((a, b) => a.seconds - b.seconds)[0] || null;
+  let sec = fit ? fit.seconds : Math.ceil(opNeed * 10) / 10; while (!fit && !fits(sec) && sec < 60) sec = Math.round((sec + .1) * 10) / 10;
+  let thr = null;
+  if (th) {
+    if (brass) { const k = brassPick(brassRevs(sec, rpm, th.mm), th.mm ? th.pitch : th.tpi, th.mm); thr = { th, brass, cam: k.cam, block: k.block, none: k.none || k.missing }; }
+    else { const k = thrPick(thrRow(DAV_EFF * rpm * (sec - DAV_IDLE) / 60), th.tpi, th.mm ? th.pitch : 0); thr = { th, brass, cam: k.main.cam, block: k.main.block, alt: k.alt, none: k.under }; }
+    thr.gears = brass ? "36-27" : "32-32";
+  }
+  return { m, op, dia: rod, tool, len, sfm, range, carbide, ra, book, why, rpm, sg, lo, hi, fpr, tooFine, revs, need: opNeed, threads, fit, sec, corner, thr,
+    capped: book > DAV_RPM[1] ? "max" : book < DAV_RPM[0] ? "min" : "" };
+}
+// A guess at the material and bar size from the layout's Material box, like "5/8 rd 12l14 crs" or "9/16 hex brass".
+function estFromMaterial(text) {
+  const t = (text || "").toLowerCase(), out = {};
+  out.shape = /hex/.test(t) ? "hex" : /\bsq/.test(t) ? "sq" : "rd";
+  const size = t.match(/(\d+-)?\d+\/\d+|\d*\.\d+/); if (size) out.dia = size[0];
+  const find = re => SFM_TABLE.findIndex(r => re.test(r[0]));
+  const rules = [[/12l14|leaded/, /12L14/], [/1215|1117/, /1215/], [/1144|stressproof/, /1144/], [/1045/, /1045/], [/4140|8620/, /4140/], [/1018|1020|crs|cold roll/, /1018/],
+    [/303|416/, /303/], [/316/, /Stainless 316/], [/304/, /Stainless 304/], [/17-4/, /17-4/], [/bronze/, /bronze/], [/copper|c110/, /Copper/], [/brass|c360/, /C360/],
+    [/6061|2011|alum/, /Aluminum/], [/delrin|nylon|plastic/, /Plastics/], [/titanium/, /Titanium/], [/cast iron/, /Cast iron/]];
+  for (const [re, row] of rules) if (re.test(t)) { const i = find(row); if (i >= 0) { out.mat = i; break; } }
+  return out;
+}
+function cycleCalc(c) {
+  const o = cycOpts(), sec = cycNum(c.sec), rpm = cycNum(c.rpm), eff = Math.max(1, Math.min(100, +o.efficiency || 100));
+  const gross = sec > 0 ? 3600 / sec : NaN, net = gross * eff / 100;
+  const revs = sec > 0 && rpm > 0 ? rpm * sec / 60 : NaN, cutRevs = sec > 0 && rpm > 0 ? DAV_EFF * rpm * Math.max(0, sec - DAV_IDLE) / 60 : NaN;
+  const ops = c.ops.map(op => { const f = cycNum(op.feed), p = cycNum(op.fpr), er = f > 0 && p > 0 ? f / p : NaN;
+    return { er, s: rpm > 0 ? er / (rpm * DAV_EFF) * 60 : NaN, share: er / cutRevs }; });
+  let longest = -1; ops.forEach((x, i) => { if (isFinite(x.s) && (longest < 0 || x.s > ops[longest].s)) longest = i; });
+  const need = longest >= 0 ? ops[longest].s + DAV_IDLE : NaN;
+  const fit = isFinite(need) ? o.gears.filter(g => g.seconds >= need - 1e-9).sort((a, b) => a.seconds - b.seconds)[0] : null;
+  return { o, sec, rpm, eff, gross, net, revs, cutRevs, ops, longest, need, fit };
+}
+function cycleHtml(c, print) {
+  const r = cycleCalc(c), o = r.o, gears = o.gears.filter(g => g.label || g.seconds);
+  const v = (id, val, ph, w) => `<input id="${id}" value="${esc(val)}"${ph ? ` placeholder="${ph}"` : ""} inputmode="decimal" spellcheck="false"${w ? ` style="width:${w}px"` : ""}>`;
+  const pphShown = c.pph !== "" ? c.pph : isFinite(r.gross) ? String(Math.round(r.gross)) : "";
+  const range = r.sec > 0 && (r.sec < DAV_MIN || r.sec > DAV_MAX) ? `<div class="cy-warn">${cycFmt(r.sec, 2)} seconds is outside the Model B feed gear range of ${DAV_MIN} to ${DAV_MAX} seconds.</div>` : "";
+  const e = c.est || (c.est = newCycle().est), est = cycleEstimate(c, o), eop = (EST_OPS[e.op] || [])[1], drillOp = eop === -1 || eop === 4 || eop === 5;
+  const eth = threadParse(e.thread), sel = (id, opts, cur, w) => `<select id="${id}"${w ? ` style="min-width:0;width:${w}px"` : ""}>${opts.map(([k, t]) => `<option value="${k}" ${String(cur) === String(k) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const t = est && est.thr;
+  const estHtml = print ? "" : `<div class="group sf-calc cy-est"><div class="cy-est-title"><b>Work out the gears</b><span class="muted">Fill in the job. Foreman picks the fastest spindle gears the book speeds allow for the tools, then the feed and threading gears, and puts them in the cycle below.</span></div>
+    <div class="sf-calc-in">
+      <label>Material${sel("cyEMat", SFM_TABLE.map((r, i) => [i, r[0]]), e.mat)}</label>
+      <label>Tools${sel("cyETm", [["hss", "High speed steel"], ["carbide", "Carbide"]], e.tm || "hss", 170)}</label>
+      <label>Rod size (in)${v("cyEDia", e.dia, "5/8", 80)}</label>
+      <label>Rod${sel("cyEShape", [["rd", "Round"], ["hex", "Hex"], ["sq", "Square"]], e.shape, 100)}</label>
+      <label>Longest operation${sel("cyEOp", EST_OPS.map((x, i) => [i, x[0]]), e.op)}</label>
+      ${drillOp ? `<label>${eop === 5 ? "Reamer" : "Drill"} size (in)${v("cyETool", e.tool, "1/4", 80)}</label>` : ""}
+      <label>${drillOp ? "Depth" : "Length of cut"} (in)${v("cyELen", e.len, ".250", 80)}</label>
+      <label title="Like 1/4-20, #10-32 or M6x1. Leave it empty if the part has no thread.">Thread${v("cyEThr", e.thread || "", "if any", 100)}</label>
+      ${eth ? `<label>Thread length (${eth.mm ? "mm" : "in"})${v("cyETlen", e.tlen || "", "optional", 90)}</label>` : ""}
+      <label title="Surface finish, Ra in microinches. 63 is standard.">Finish Ra (µin)${sel("cyERa", EST_RA, String(e.ra == null || e.ra === "" ? 63 : cycNum(e.ra)), 150)}</label></div>
+    ${String(e.thread || "").trim() && !eth ? `<div class="cy-warn" style="margin:0">Type the thread like 1/4-20, #10-32 or M6x1.</div>` : ""}
+    ${est ? `<div class="cy-est-out"><div><span>Spindle gears</span><b>${est.sg ? esc(est.sg.label) : `${cycFmt(est.rpm, 0)} RPM`}</b><span>${est.sg ? `${cycFmt(est.rpm, 0)} RPM` : `book speed ${cycFmt(est.book, 0)}`}${est.capped === "max" ? " · held to the 4,500 top" : est.capped === "min" ? " · 500 is the slowest" : ""}</span></div>
+      <div><span>Feed gears</span><b>${est.fit ? esc(est.fit.label) : "—"}</b><span>${cycFmt(est.sec, 2)} s a piece${est.fit ? "" : `, nothing on the chart`}</span></div>
+      ${t ? `<div><span>Threading</span><b>${t.none ? "—" : `#${t.cam} ${t.brass ? "brass" : "steel"}, block ${blk(t.block)}`}</b><span>${t.none ? "not on the book's table" : `${t.gears} gears, ${t.brass ? "2:1 brass" : "6:1 steel"} method`}</span></div>` : ""}
+      <div><span>Net per hour</span><b>${cycFmt(Math.floor(3600 / est.sec * r.eff / 100), 0)}</b><span>${r.eff < 100 ? `at ${r.eff}%` : "pieces"}</span></div>
+</div>
+      <div class="muted chart-foot">${esc(est.m[0])} with ${est.carbide ? "carbide" : "high speed steel"}: ${est.range[0]}–${est.range[1]} SFM, run at the top, ${est.range[1]} SFM${est.why === "tool" ? ` on the ${f4(est.tool)}" ${eop === 5 ? "reamer (at 2/3)" : "drill"}` : ` at the rod${est.corner > 1 ? `'s corners (${f4(est.dia * est.corner)}" across)` : ""}`}.
+        Feed ${f4(est.fpr)} a rev (book ${f4(est.lo)}–${f4(est.hi)})${EST_FINISH_OPS.includes(eop) ? ` for ${cycFmt(est.ra, 0)} Ra` : ""}, ${cycFmt(est.revs, 0)} revs, so the cut needs ${cycFmt(est.need, 2)} s.${est.threads > 0 ? ` ${cycFmt(est.threads, 1)} threads to cut.` : ""}
+        ${t && t.alt && !t.none ? ` The book may also list #${t.alt.cam} steel, block ${blk(t.alt.block)}.` : ""}</div>
+      ${est.tooFine ? `<div class="cy-warn" style="margin:0">${cycFmt(est.ra, 0)} Ra is finer than the book's slowest feed gives. It's figured at the slowest feed; plan on a dwell or a shave tool.</div>` : ""}`
+      : `<div class="muted chart-foot">Type the rod size, the ${drillOp ? `${eop === 5 ? "reamer" : "drill"} size and depth` : "length of cut"}.</div>`}
+    ${cycNum(e.dia) > 1 ? `<div class="cy-warn" style="margin:0">Bigger than the 1 inch rod the spindles take.</div>` : ""}</div>`;
+  const calc = `<div class="group sf-calc cy-calc"><div class="sf-calc-in">
+      ${gears.length ? `<label>Feed gears<select id="cyGear"><option value="">Type the seconds</option>${gears.map(g => `<option value="${esc(g.label)}" ${g.label === c.gear ? "selected" : ""}>${esc(g.label)} · ${cycFmt(g.seconds, 2)} s</option>`).join("")}</select></label>` : ""}
+      <label>Seconds per piece${v("cySec", c.sec, "4.5", 110)}</label>
+      <label>or pieces per hour${v("cyPph", pphShown, "800", 110)}</label>
+      <label>Spindle gears<select id="cySpGear" style="min-width:0;width:170px"><option value="">Type the RPM</option>${o.spindleGears.filter(g => g.label || g.rpm).map(g => `<option value="${esc(g.label)}" ${g.label === c.spGear ? "selected" : ""}>${esc(g.label)} · ${cycFmt(g.rpm, 0)}</option>`).join("")}</select></label>
+      <label>Spindle RPM${v("cyRpm", c.rpm, "2400", 110)}</label>
+      <label title="Net Production per Hour is the gross rate times this. 100% means no allowance for bar changes and stops.">Efficiency %${v("cyEff", String(o.efficiency), "100", 80)}</label></div>
+    <div class="sf-out">${r.sec > 0 ? `<div><span>Net per hour</span><b>${cycFmt(Math.floor(r.net), 0)}</b><span>${r.eff < 100 ? `${cycFmt(Math.floor(r.gross), 0)} gross at ${r.eff}%` : "pieces"}</span></div>
+      <div><span>Per 8-hour shift</span><b>${cycFmt(Math.floor(r.net * 8), 0)}</b><span>pieces</span></div>
+      ${isFinite(r.revs) ? `<div><span>Spindle revs a piece</span><b>${cycFmt(r.revs, 0)}</b><span>${cycFmt(r.cutRevs, 0)} effective</span></div>` : ""}`
+      : `<div><span>Pick the feed gears or type the seconds per piece.</span></div>`}</div></div>${range}`;
+  const th = c.thr || (c.thr = { tpi: "", pitch: "", mm: false, len: "" }), E = r.cutRevs, row = isFinite(E) && E > 0 ? thrRow(E) : NaN;
+  const tpi = th.mm ? NaN : cycNum(th.tpi), pitch = th.mm ? cycNum(th.pitch) : NaN, given = th.mm ? pitch > 0 : tpi > 0;
+  const brass = !!th.brass, bE = brass ? brassRevs(r.sec, r.rpm, th.mm) : NaN, bp = brass && bE > 0 && given ? brassPick(bE, th.mm ? pitch : tpi, th.mm) : null;
+  const pick = brass ? null : isFinite(row) && given ? thrPick(row, tpi, th.mm ? pitch : 0) : null, tlen = cycNum(th.len), canCut = isFinite(row) ? row / 6 : NaN;
+  // Threads to cut: the length times threads per inch, or the length in mm over the pitch.
+  const tneed = tlen > 0 && given ? (th.mm ? tlen / pitch : tlen * tpi) : NaN;
+  const camLine = x => { const k = THR_CAMS[x.cam]; return `#${x.cam} steel cam: rise ${k[0]}" in ${k[1]}, drop ${k[2]}" in ${k[3]} hundredths`; };
+  const thrHtml = print && !pick ? "" : `<div class="group sf-calc cy-est cy-thr"><div class="cy-est-title"><b>Threading</b><span class="muted">${brass ? `Model B${th.mm ? "" : " Oversize"}, 75 cycle, 2:1 threading method (brass method), right or left hand. From the Davenport book, page ${th.mm ? "149 (the book has no Oversize metric page)" : "146"}.`
+      : "Model B, 75 cycle, 6:1 threading method (steel method), right hand threads. From the Davenport book's threading tables."}</span></div>
+    ${print ? "" : `<div class="sf-calc-in"><label>Method<div class="seg">${[[false, "Steel 6:1"], [true, "Brass 2:1"]].map(([k, t]) => `<button data-thbr="${k ? 1 : 0}" class="${!!th.brass === k ? "on" : ""}">${t}</button>`).join("")}</div></label>
+      ${`<label>Thread<div class="seg">${[[false, "Inch"], [true, "Metric"]].map(([k, t]) => `<button data-thmm="${k ? 1 : 0}" class="${!!th.mm === k ? "on" : ""}">${t}</button>`).join("")}</div></label>`}
+      ${th.mm ? `<label>Pitch (mm)${v("cyPitch", th.pitch, "1.25", 90)}</label><label>Thread length (mm)${v("cyTLen", th.len, "optional", 110)}</label>`
+        : `<label>Threads per inch${v("cyTpi", th.tpi, "20", 90)}</label><label>Thread length (in)${v("cyTLen", th.len, "optional", 110)}</label>`}</div>`}
+    ${brass ? (bp ? (bp.missing ? `<div class="muted chart-foot">The brass metric table isn't in Foreman yet. It's waiting on the Model B Oversize metric page from the book. Inch works now.</div>`
+      : bp.none ? `<div class="muted chart-foot">The book has no brass setting for ${th.mm ? `${cycFmt(pitch, 2)} mm pitch` : `${cycFmt(tpi, 1)} threads per inch`} at ${bp.row[1]} effective revs (${bp.row[0]} seconds).${bp.listed ? "" : th.mm ? " It lists 2.50, 2.00, 1.75, 1.50, 1.25, 1.00, .90, .80, .75, .70, .60, .50, .45 and .40 mm." : " It lists 12 to 40 threads per inch, even numbers only."}</div>`
+      : `<div class="cy-est-out"><div><span>Threading gears</span><b>36 / 27</b><span>${BRASS_GEARS}</span></div>
+      <div><span>Threading cam</span><b>#${bp.cam} brass</b><span>&nbsp;</span></div><div><span>Block on the cam lever</span><b>${blk(bp.block)}</b><span>&nbsp;</span></div>
+      <div><span>Book row</span><b>${bp.row[1]}</b><span>${bp.row[0]} s · ${cycFmt(bE, 0)} effective revs</span></div></div>
+      <div class="muted chart-foot">#${bp.cam} brass cam: rise ${BRASS_CAMS[bp.cam][0]}" in ${BRASS_CAMS[bp.cam][1]}, drop ${BRASS_CAMS[bp.cam][2]}" in ${BRASS_CAMS[bp.cam][3]} hundredths. The book's brass table runs the work spindle at ${BRASS_SPINDLE}${r.rpm > 0 && Math.abs(r.rpm - 2500) > 50 ? `, not the ${cycFmt(r.rpm, 0)} RPM above` : ""}.
+        ${isFinite(tneed) ? (tneed > bp.row[2] ? `<span class="sf-warn"> ${cycFmt(tneed, 1)} threads is more than the ${bp.row[2]} this cycle can cut.</span>` : ` ${cycFmt(tneed, 1)} threads to cut; this cycle can cut up to ${bp.row[2]}.`) : ` This cycle can cut up to ${bp.row[2]} threads.`}</div>`)
+      : `<div class="muted chart-foot">${!isFinite(E) || !(E > 0) ? "Needs the seconds per piece and the spindle RPM above, for the effective revs." : th.mm ? "Type the pitch." : "Type the threads per inch."}</div>`)
+    : pick ? `<div class="cy-est-out"><div><span>Threading gears</span><b>32 / 32</b><span>${THR_GEARS}</span></div>
+      <div><span>Threading cam</span><b>${pick.under && pick.main.block < .76 ? "—" : `#${pick.main.cam} steel`}</b><span>${pick.alt ? `or #${pick.alt.cam} steel` : "&nbsp;"}</span></div>
+      <div><span>Block on the cam lever</span><b>${blk(pick.main.block)}</b><span>${pick.alt ? `${blk(pick.alt.block)} with #${pick.alt.cam} steel` : "&nbsp;"}</span></div>
+      <div><span>Book row</span><b>${row}</b><span>${cycFmt(E, 0)} effective revs a piece</span></div></div>
+      <div class="muted chart-foot">${camLine(pick.main)}.${pick.alt ? ` ${camLine(pick.alt)}.` : ""}${pick.under ? " These revs are past the end of the book's table." : ""}
+        ${isFinite(tneed) ? (tneed > canCut ? `<span class="sf-warn"> ${cycFmt(tneed, 1)} threads is more than the ${cycFmt(canCut, 0)} this cycle can cut. Slow the cycle or speed up the spindle.</span>` : ` ${cycFmt(tneed, 1)} threads to cut; this cycle can cut up to ${cycFmt(canCut, 0)}.`) : ` This cycle can cut up to ${cycFmt(canCut, 0)} threads.`}
+        ${th.mm ? (pitch < .4 || pitch > 2.5 ? " The book's metric table runs .40 to 2.50 mm pitch." : "") : tpi < 12 || tpi > 40 ? " The book's table runs 12 to 40 threads per inch." : ""}</div>`
+      : `<div class="muted chart-foot">${!isFinite(E) || !(E > 0) ? "Needs the seconds per piece and the spindle RPM above, for the effective revs." : th.mm ? "Type the pitch." : "Type the threads per inch."}</div>`}</div>`;
+  const opRows = c.ops.map((op, i) => { const x = r.ops[i], over = x.share > 1.0001;
+    return `<tr class="${i === r.longest && c.ops.length > 1 ? "cy-long" : ""}"><td><input id="cyOp${i}n" data-op="${i}" data-k="name" value="${esc(op.name)}" placeholder="Drill, form, cutoff…" spellcheck="false"></td>
+      <td><input id="cyOp${i}f" data-op="${i}" data-k="feed" value="${esc(op.feed)}" placeholder=".250" inputmode="decimal" spellcheck="false"></td>
+      <td><input id="cyOp${i}p" data-op="${i}" data-k="fpr" value="${esc(op.fpr)}" placeholder=".003" inputmode="decimal" spellcheck="false"></td>
+      <td class="strong">${cycFmt(x.er, 1)}</td><td>${cycFmt(x.s, 2)}</td>
+      <td class="${over ? "sf-warn" : ""}">${isFinite(x.share) ? Math.round(x.share * 100) + "%" + (over ? " · too long" : "") : ""}</td>
+      <td>${print ? "" : `<button class="icon-btn danger" data-opdel="${i}" title="Remove this operation">${TRASH_ICON}</button>`}</td></tr>`; }).join("");
+  // Most layouts never fill in the tool feeds, so the operations part stays tucked away until someone asks for it.
+  const opsShown = !c.noOps && (print ? c.ops.length > 0 : !!c.showOps);
+  const L = r.longest >= 0 ? r.ops[r.longest] : null, lname = L ? (c.ops[r.longest].name || "the longest operation") : "";
+  const need = L ? `<div class="cy-need"><div><b>${esc(lname)}</b> takes ${cycFmt(L.s, 2)} seconds at ${cycFmt(r.rpm, 0)} RPM. With 0.4 second to index, the shortest cycle that fits is <b>${cycFmt(r.need, 2)} seconds</b>, ${cycFmt(Math.floor(3600 / r.need * r.eff / 100), 0)} an hour${r.eff < 100 ? ` at ${r.eff}%` : ""}.
+      ${r.fit ? `Closest feed gears on your chart: <b>${esc(r.fit.label)}</b> at ${cycFmt(r.fit.seconds, 2)} seconds.` : gears.length ? "Nothing on your feed gear chart is that slow." : ""}</div>
+      ${print ? "" : `<button class="btn" id="cyUseNeed">${r.fit ? `Use ${esc(r.fit.label)}` : `Use ${cycFmt(Math.ceil(r.need * 10) / 10, 1)} seconds`}</button>`}</div>`
+    : `<div class="muted chart-foot">Type each tool's feed (its travel, in inches) and feed per rev. Foreman works out the effective revs and which operation sets the cycle.${isFinite(r.rpm) ? "" : " Needs the spindle RPM."}</div>`;
+  const gearRows = o.gears.map((g, i) => `<tr><td><input id="cyG${i}l" data-gear="${i}" data-k="label" value="${esc(g.label)}" placeholder="30-60" spellcheck="false"></td>
+      <td><input id="cyG${i}s" data-gear="${i}" data-k="seconds" value="${g.seconds ? esc(String(g.seconds)) : ""}" placeholder="4.5" inputmode="decimal" spellcheck="false"></td>
+      <td>${g.seconds > 0 ? cycFmt(Math.floor(3600 / g.seconds), 0) : ""}</td><td>${print ? "" : `<button class="icon-btn danger" data-gdel="${i}" title="Remove this line">${TRASH_ICON}</button>`}</td></tr>`).join("");
+  return `${estHtml}${print ? "" : calc}${thrHtml}
+    ${print && r.sec > 0 ? `<div class="cy-print-sum"><b>${cycFmt(r.sec, 2)} seconds a piece</b>${c.gear ? ` on feed gears ${esc(c.gear)}` : ""} · ${cycFmt(Math.floor(r.net), 0)} an hour${r.eff < 100 ? ` at ${r.eff}%` : ""}${isFinite(r.revs) ? ` · ${cycFmt(r.rpm, 0)} RPM, ${cycFmt(r.revs, 0)} spindle revs a piece` : ""}</div>` : ""}
+    ${!opsShown ? (c.noOps || print ? "" : `<button class="flinkbtn" id="cyShowOps">${PLUS_ICON} Work out the cycle from each tool's feed</button>`) : `
+    <h3 class="chart-h">Operations${print ? "" : ` <button class="flinkbtn" id="cyHideOps" style="font-size:12.5px;margin-left:6px">Hide</button>`}</h3>
+    <table class="sched cy-tab cy-ops"${print && !c.ops.length ? ' hidden' : ""}><thead><tr><th>Operation</th><th>Feed of tool (in)</th><th>Feed per rev</th><th>Effective revs</th><th>Seconds</th><th>Of the cutting time</th><th></th></tr></thead><tbody>${opRows}</tbody></table>
+    ${print ? "" : `<button class="flinkbtn" id="cyAddOp">${PLUS_ICON} Add operation</button>`}
+    ${need}`}
+    ${(() => { const bookF = cycSame(o.gears, BOOK_FEED_GEARS, "seconds"), bookS = cycSame(o.spindleGears, BOOK_SPINDLE_GEARS, "rpm");
+      const chart = (k, title, note, body, open) => `<details class="cy-chart" data-k="${k}"${open || print || (c.chOpen || {})[k] ? " open" : ""}><summary class="chart-h">${title}</summary><div class="muted chart-foot" style="margin:0 0 6px">${note}</div>${body}</details>`;
+      return chart("f", "Feed gear chart", bookF ? "Davenport Model B, 75 cycle, idle time .4 second (pages 116 and 117). Change any line to match your machines." : `Your own copy of the chart.${print ? "" : ` <button class="flinkbtn" id="cyBookGears">Go back to the book chart</button>`}`,
+          `<table class="sched cy-tab cy-gears"><thead><tr><th>Feed gears</th><th>Seconds a piece</th><th>Pieces an hour</th><th></th></tr></thead><tbody>${gearRows}</tbody></table>
+          ${print ? "" : `<button class="flinkbtn" id="cyAddGear">${PLUS_ICON} Add feed gears</button>`}`, false, !bookF)
+        + chart("s", "Spindle gear chart", bookS ? "Davenport Model B, 75 cycle, drive shaft 1500 RPM (page 118). Driving gear / driven gear." : `Your own copy of the chart.${print ? "" : ` <button class="flinkbtn" id="cyBookSGears">Go back to the book chart</button>`}`,
+          `<table class="sched cy-tab cy-gears"><thead><tr><th>Spindle gears</th><th>Spindle RPM</th><th></th></tr></thead><tbody>${o.spindleGears.map((g, i) => `<tr><td><input id="cyS${i}l" data-sgear="${i}" data-k="label" value="${esc(g.label)}" placeholder="24/40" spellcheck="false"></td>
+      <td><input id="cyS${i}r" data-sgear="${i}" data-k="rpm" value="${g.rpm ? esc(String(g.rpm)) : ""}" placeholder="2400" inputmode="decimal" spellcheck="false"></td><td>${print ? "" : `<button class="icon-btn danger" data-sgdel="${i}" title="Remove this line">${TRASH_ICON}</button>`}</td></tr>`).join("")}</tbody></table>
+          ${print ? "" : `<button class="flinkbtn" id="cyAddSGear">${PLUS_ICON} Add spindle gears</button>`}`, false, !bookS); })()}
+    <div class="muted chart-foot" style="margin-top:8px">Indexing and feeding stock take a constant 0.4 second of every cycle. The forming and turning cams work over half the cycle and keep a little of it for a dwell, so the book counts 90% of the cutting revs as effective revs. A piece takes the longest operation's revs over the effective revs, plus 0.4 second.</div>`;
+}
+// On paper: the answer, the operations that have numbers, and the feed gear chart.
+function cyclePrintHtml(c) { return cycleHtml(Object.assign({}, c, { ops: c.ops.filter(o => o.name || o.feed || o.fpr) }), true); }
+function bindCycle(c, root, after) {
+  if (!root) return;
+  const redraw = () => { const f = document.activeElement && document.activeElement.id, a = document.activeElement, pos = a && a.selectionStart;
+    root.innerHTML = cycleHtml(c, false); bindCycle(c, root, after);
+    const el = f && root.querySelector("#" + f); if (el) { el.focus(); if (el.setSelectionRange && pos != null) try { el.setSelectionRange(pos, pos); } catch (e) { } } };
+  const q = id => root.querySelector("#" + id);
+  if (q("cyGear")) q("cyGear").onchange = () => { c.gear = q("cyGear").value; const g = cycOpts().gears.find(x => x.label === c.gear); if (g) c.sec = String(g.seconds); c.pph = ""; redraw(); };
+  q("cySec").oninput = () => { c.sec = q("cySec").value; c.pph = ""; const g = cycOpts().gears.find(x => Math.abs(x.seconds - cycNum(c.sec)) < 1e-9); c.gear = g ? g.label : ""; redraw(); };
+  q("cyPph").oninput = () => { c.pph = q("cyPph").value; const p = cycNum(c.pph); c.sec = p > 0 ? String(+(3600 / p).toFixed(2)) : ""; c.gear = ""; redraw(); };
+  q("cyPph").onblur = () => { if (c.pph !== "") { c.pph = ""; redraw(); } };
+  q("cyRpm").oninput = () => { c.rpm = q("cyRpm").value; const g = cycOpts().spindleGears.find(x => Math.abs(x.rpm - cycNum(c.rpm)) < 1e-9); c.spGear = g ? g.label : ""; redraw(); };
+  if (q("cySpGear")) q("cySpGear").onchange = () => { c.spGear = q("cySpGear").value; const g = cycOpts().spindleGears.find(x => x.label === c.spGear); if (g) c.rpm = String(g.rpm); redraw(); };
+  q("cyEff").oninput = () => { const n = Math.round(cycNum(q("cyEff").value)); if (n >= 1 && n <= 100) { const o = cycOpts(); o.efficiency = n; saveCycOpts(o); redraw(); } };
+  root.querySelectorAll("[data-op]").forEach(i => i.oninput = () => { c.ops[+i.dataset.op][i.dataset.k] = i.value; redraw(); });
+  root.querySelectorAll("[data-opdel]").forEach(b => b.onclick = () => { c.ops.splice(+b.dataset.opdel, 1); if (!c.ops.length) c.ops.push({ name: "", feed: "", fpr: "" }); redraw(); });
+  if (q("cyTpi")) q("cyTpi").oninput = () => { c.thr.tpi = q("cyTpi").value; redraw(); };
+  if (q("cyPitch")) q("cyPitch").oninput = () => { c.thr.pitch = q("cyPitch").value; redraw(); };
+  if (q("cyTLen")) q("cyTLen").oninput = () => { c.thr.len = q("cyTLen").value; redraw(); };
+  root.querySelectorAll("[data-thbr]").forEach(bt => bt.onclick = () => { c.thr.brass = bt.dataset.thbr === "1"; redraw(); });
+  root.querySelectorAll("[data-thmm]").forEach(bt => bt.onclick = () => { c.thr.mm = bt.dataset.thmm === "1"; c.thr.len = ""; redraw(); });
+  if (q("cyEMat")) {
+    [["cyEMat", "mat", true], ["cyEOp", "op", true], ["cyEShape", "shape"], ["cyETm", "tm"], ["cyERa", "ra"]].forEach(([id, k, n]) => { q(id).onchange = () => { c.est[k] = n ? +q(id).value : q(id).value; applyEstimate(c); redraw(); }; });
+    [["cyEDia", "dia"], ["cyELen", "len"], ["cyETool", "tool"], ["cyEThr", "thread"], ["cyETlen", "tlen"]].forEach(([id, k]) => { if (q(id)) q(id).oninput = () => { c.est[k] = q(id).value; applyEstimate(c); redraw(); }; });
+  }
+  root.querySelectorAll("[data-sgear]").forEach(i => i.oninput = () => { const o = cycOpts(), g = Object.assign({}, o.spindleGears[+i.dataset.sgear]);
+    if (i.dataset.k === "label") g.label = i.value; else g.rpm = cycNum(i.value) || 0;
+    o.spindleGears[+i.dataset.sgear] = g; saveCycOpts(o); redraw(); });
+  root.querySelectorAll("[data-sgdel]").forEach(b => b.onclick = () => { const o = cycOpts(); o.spindleGears.splice(+b.dataset.sgdel, 1); saveCycOpts(o); redraw(); });
+  if (q("cyAddSGear")) q("cyAddSGear").onclick = () => { const o = cycOpts(); o.spindleGears.push({ label: "", rpm: 0 }); saveCycOpts(o); redraw(); const n = q(`cyS${o.spindleGears.length - 1}l`); if (n) n.focus(); };
+  if (q("cyShowOps")) q("cyShowOps").onclick = () => { c.showOps = true; redraw(); };
+  if (q("cyHideOps")) q("cyHideOps").onclick = () => { c.showOps = false; redraw(); };
+  if (q("cyAddOp")) q("cyAddOp").onclick = () => { c.ops.push({ name: "", feed: "", fpr: "" }); redraw(); const n = q(`cyOp${c.ops.length - 1}n`); if (n) n.focus(); };
+  root.querySelectorAll("[data-gear]").forEach(i => i.oninput = () => { const o = cycOpts(), g = Object.assign({}, o.gears[+i.dataset.gear]);
+    if (i.dataset.k === "label") g.label = i.value; else g.seconds = cycNum(i.value) || 0;
+    o.gears[+i.dataset.gear] = g; saveCycOpts(o); redraw(); });
+  root.querySelectorAll("[data-gdel]").forEach(b => b.onclick = () => { const o = cycOpts(); o.gears.splice(+b.dataset.gdel, 1); saveCycOpts(o); redraw(); });
+  root.querySelectorAll("details.cy-chart").forEach(d => d.ontoggle = () => { (c.chOpen || (c.chOpen = {}))[d.dataset.k] = d.open; });
+  if (q("cyBookGears")) q("cyBookGears").onclick = () => { const o = cycOpts(); o.gears = []; saveCycOpts(o); redraw(); };
+  if (q("cyBookSGears")) q("cyBookSGears").onclick = () => { const o = cycOpts(); o.spindleGears = []; saveCycOpts(o); redraw(); };
+  if (q("cyAddGear")) q("cyAddGear").onclick = () => { const o = cycOpts(); o.gears.push({ label: "", seconds: 0 }); saveCycOpts(o); redraw(); const n = q(`cyG${o.gears.length - 1}l`); if (n) n.focus(); };
+  if (q("cyUseNeed")) q("cyUseNeed").onclick = () => { const r = cycleCalc(c); if (r.fit) { c.gear = r.fit.label; c.sec = String(r.fit.seconds); } else { c.gear = ""; c.sec = String(Math.ceil(r.need * 10) / 10); } c.pph = ""; redraw(); };
+  if (after) after();
+}
+// From the layout editor: start from the sheet's spindle and feed gears, and write Seconds per Piece, Net Production per Hour,
+// Spindle and Feed Gears back.
+// The job's worked-out spindle gears, feed gears and threading go straight into the cycle as the job is typed.
+function applyEstimate(c) {
+  const x = cycleEstimate(c, cycOpts()); if (!x) return;
+  c.rpm = String(Math.round(x.rpm)); c.spGear = x.sg ? x.sg.label : ""; c.gear = x.fit ? x.fit.label : ""; c.sec = String(x.sec); c.pph = "";
+  const th = x.thr && x.thr.th, keep = c.thr || {};
+  c.thr = th ? { tpi: th.mm ? "" : String(th.tpi), pitch: th.mm ? String(th.pitch) : "", mm: th.mm, brass: x.thr.brass, len: c.est.tlen || "" }
+    : { tpi: "", pitch: "", mm: !!keep.mm, brass: !!keep.brass, len: "" };
+}
+function cycleFromLayout() {
+  const L = S.layout, f = L.fields, o = cycOpts(), c = newCycle();
+  const rpm = cycNum(f.spindle); if (rpm > 0) c.rpm = String(rpm);
+  const fg = (f.feedGears || "").trim(), g = fg && o.gears.find(x => gearKey(x.label) === gearKey(fg));
+  if (g) { c.gear = g.label; c.sec = String(g.seconds); } else if (cycNum(f.secPerPiece) > 0) c.sec = String(cycNum(f.secPerPiece));
+  Object.assign(c.est, estFromMaterial(f.material));
+  const sg = (f.gears || "").trim() && o.spindleGears.find(x => gearKey(x.label) === gearKey(f.gears));
+  if (sg) { c.spGear = sg.label; if (!c.rpm) c.rpm = String(sg.rpm); }
+  c.noOps = true; // the shop doesn't fill in Feed of Tool, Feed per Rev or Effective Rev's, so the sheet sticks to the cycle
+  return c;
+}
+function openLayoutCycle() {
+  const L = S.layout; if (!L) return;
+  const c = cycleFromLayout();
+  openSheet("Cycle time", `<div class="muted" style="margin:6px 0 12px;line-height:1.45">Started from this layout's material, spindle and feed gears. Fill in the job to work out the gears, or type the cycle, then fill the layout.</div><div id="cyRoot" class="cy-in-sheet">${cycleHtml(c, false)}</div>`,
+    `<span class="muted" id="cyFillNote"></span><span class="grow"></span><button class="btn" id="cyCancel">Cancel</button><button class="btn primary" id="cyFill">Fill the layout</button>`);
+  $("sheet").classList.add("wide");
+  const note = () => { const r = cycleCalc(c), n = $("cyFillNote"); if (n) n.textContent = r.sec > 0 ? `${cycFmt(r.sec, 2)} seconds per piece · ${cycFmt(Math.floor(r.net), 0)} per hour` : "Needs the seconds per piece."; };
+  bindCycle(c, $("sheet").querySelector(".cy-in-sheet"), note);
+  $("cyCancel").onclick = closeSheet;
+  $("cyFill").onclick = () => {
+    const r = cycleCalc(c);
+    if (!(r.sec > 0)) { toast("Pick the feed gears or type the seconds per piece first."); return; }
+    const f = L.fields;
+    f.secPerPiece = cycFmt(r.sec, 2).replace(/,/g, ""); f.perHour = String(Math.floor(r.net));
+    if (r.rpm > 0 && !(cycNum(f.spindle) === r.rpm)) f.spindle = String(r.rpm);
+    if (c.gear) f.feedGears = c.gear;
+    if (c.spGear) f.gears = c.spGear;
+    const th = c.thr || {}, tp = th.mm ? 0 : cycNum(th.tpi), pm = th.mm ? cycNum(th.pitch) : 0;
+    if (th.brass && (tp > 0 || pm > 0) && r.sec > 0) { const k = brassPick(brassRevs(r.sec, r.rpm, pm > 0), pm || tp, pm > 0); if (!k.none && !k.missing) f.threadGears = `36-27, #${k.cam} brass, block ${blk(k.block)}`; }
+    else if ((tp > 0 || pm > 0) && r.cutRevs > 0) { const k = thrPick(thrRow(r.cutRevs), tp, pm).main; f.threadGears = `32-32, #${k.cam} steel, block ${blk(k.block)}`; }
+    closeSheet(); layoutDirty(); drawLayout();
+    toast(c.thr && (cycNum(c.thr.tpi) > 0 || cycNum(c.thr.pitch) > 0) ? "Filled the cycle, gears and threading." : "Filled seconds per piece and production per hour.");
+  };
 }
 
 /* ---------- Tooling: the websites the shop uses, as big tiles. Each opens in Foreman's own browser. ---------- */
@@ -1935,21 +2381,23 @@ function saveSupplies(list, toastText) {
 function editSupply(index) {
   const all = S.supplies || [], it = index === null ? {} : all[index];
   const cats = [...new Set(all.map(x => x.category).filter(Boolean))].sort();
-  const siteNames = sites().map(s => s.name), cur = index === null ? "" : supplyWebsite(it);
+  const siteNames = sites().map(s => s.name), cur = index === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(it);
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   openSheet(index === null ? "New item" : esc(it.name),
     `<div class="group" style="margin-top:12px">
       ${field("sName", "Item", it.name, 'placeholder="e.g. Shop rags, Nitrile gloves L, Cutting oil"')}
       ${field("sPn", "Part #", it.partNumber, 'placeholder="The website\'s part or item number"')}
       <div class="row"><label>Website</label><div class="field"><select id="sSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
-      ${field("sUrl", "Product link", it.url, 'placeholder="Paste the product page address (optional)"')}
+      ${field("sUrl", "Product link", it.url, 'placeholder="Filled in from the part # or item name"')}
+      <div class="hint" id="sUrlNote" style="margin:-4px 0 6px;padding:0 20px"></div>
       ${field("sCat", "Category", it.category, 'list="supCats" placeholder="e.g. Cleaning, Safety, Coolant, Inserts"')}<datalist id="supCats">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</datalist>
       ${field("sPrice", "Price", it.price, 'placeholder="$0.00"')}
       ${field("sNotes", "Notes", it.notes, 'placeholder="Size, color, who to ask…"')}
     </div>`,
     `${index === null ? "" : `<button class="btn danger" id="delSupply">Delete</button>`}<span class="grow"></span>
-     <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveSupply">Save</button>`);
+     <button class="btn" id="cancel">Cancel</button><button class="btn" id="saveLookS" title="Saves the item and opens its link in Foreman's browser.">${GLOBE_ICON}Save and look it up</button><button class="btn primary" id="saveSupply">Save</button>`);
   $("sheet").classList.add("wide");
+  bindAutoLink({ url: "sUrl", note: "sUrlNote", site: "sSite", pn: "sPn", name: "sName" }, it.url);
   // Pasting a product link picks the website when it's one of the Tooling sites.
   $("sUrl").onchange = () => { const st = supplySite({ url: $("sUrl").value }); if (st && !$("sSite").value) $("sSite").value = st.name; };
   $("cancel").onclick = closeSheet;
@@ -1959,7 +2407,9 @@ function editSupply(index) {
     if (!n.name) { toast("Type what the item is"); $("sName").focus(); return; }
     const list = all.slice(); if (index === null) list.push(n); else list[index] = n;
     saveSupplies(list, "Saved"); closeSheet();
+    return n;
   };
+  $("saveLookS").onclick = () => { const n = $("saveSupply").onclick(); if (n && n.url) openSupply(n); else if (n) toast("Type the part # or item name to get a link."); };
   if ($("delSupply")) $("delSupply").onclick = () => {
     if (!confirmInline($("delSupply"))) return;
     const list = all.slice(); list.splice(index, 1); saveSupplies(list, "Deleted"); closeSheet();
@@ -2003,9 +2453,10 @@ function renderJobTooling() {
   const general = S.jtTab === "general", jobs = (S.jobTooling || []).filter(j => !jtIsGeneral(j)), n = jtCount(jobs), g = jtGeneralTools().length;
   head(navLabel("jobtools"), `${jobs.length.toLocaleString()} job${jobs.length === 1 ? "" : "s"} · ${n.toLocaleString()} job tool${n === 1 ? "" : "s"} · ${g.toLocaleString()} general tool${g === 1 ? "" : "s"}`,
     general ? searchBox("jtSearch", "Tool, part number or notes", S.jtGenQuery || "") + `<button class="btn primary" id="newGenTool">${PLUS_ICON}Add tool</button>`
-      : searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
+      : (S.jtQuery ? `<button class="btn" id="jtAll">${BACK_ICON}All jobs</button>` : "") + searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
   if (general) $("newGenTool").onclick = () => editTool(jtEnsureGeneral(), null);
   else $("newJob").onclick = () => editJob(null, S.jtQuery);
+  if ($("jtAll")) $("jtAll").onclick = () => { S.jtQuery = ""; renderJobTooling(); };
   bindSearch("jtSearch", general ? "jtGenQuery" : "jtQuery", renderJobToolingList);
   renderJobToolingList();
   if (!(general ? S.jtGenQuery : S.jtQuery)) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
@@ -2141,6 +2592,30 @@ function editJob(index, startJob) {
   };
   setTimeout(() => $(index === null && startJob ? "jDesc" : "jNum").focus(), 30);
 }
+/* A product link for a tool typed in by hand. MSC numbers go straight to MSC's product page; otherwise it's the site's
+   search (MSC's own, or a Google search of the site), or a Google search when there's no website. */
+function jtProductLink(siteName, pn, mfr, name) {
+  const st = sites().find(x => x.name === siteName), host = st ? siteHost(normalizeUrl(st.url) || st.url) : "", num = (pn || "").replace(/[\s-]/g, "");
+  const what = (pn || mfr || name || "").trim(); if (!what) return "";
+  if (/mscdirect\.com$/.test(host)) return /^\d{8}$/.test(num) ? `https://www.mscdirect.com/product/details/${num}` : `https://www.mscdirect.com/browse/tn?searchterm=${encodeURIComponent(mfr || name || pn)}`;
+  const q = [pn, mfr, name].filter(Boolean).join(" ");
+  return `https://www.google.com/search?q=${encodeURIComponent((host ? `site:${host} ` : "") + q)}`;
+}
+// A link that's just the website's home page, or one Foreman made, gets made again as the tool is typed.
+function jtAutoLink(url) { const u = (url || "").trim(); return !u || sites().some(x => (normalizeUrl(x.url) || x.url).replace(/\/$/, "") === (normalizeUrl(u) || u).replace(/\/$/, "")); }
+// Keeps a sheet's Product link filled in from its part #, maker's # and name as they're typed, unless someone pasted their own.
+function bindAutoLink(ids, start) {
+  let manual = !jtAutoLink(start);
+  const val = k => ids[k] && $(ids[k]) ? $(ids[k]).value.trim() : "";
+  const relink = () => {
+    if (manual) return;
+    const url = jtProductLink($(ids.site).value, val("pn"), val("mfr"), val("name")); $(ids.url).value = url;
+    $(ids.note).textContent = !url ? "" : /product\/details/.test(url) ? "Links to the MSC product page for this MSC #." : /mscdirect/.test(url) ? "Links to an MSC search. Type the 8 digit MSC # to go straight to the product." : "Links to a web search for this item.";
+  };
+  ["name", "pn", "mfr"].forEach(k => ids[k] && $(ids[k]) && $(ids[k]).addEventListener("input", relink)); $(ids.site).addEventListener("change", relink);
+  $(ids.url).addEventListener("input", () => { manual = !!$(ids.url).value.trim(); if (manual) $(ids.note).textContent = ""; else relink(); });
+  relink();
+}
 function editTool(ji, ti) {
   const all = S.jobTooling || [], j = all[ji], t = ti === null ? { website: "MSC Direct" } : j.tools[ti];
   const siteNames = sites().map(s => s.name), cur = ti === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(t);
@@ -2153,12 +2628,15 @@ function editTool(ji, ti) {
       ${field("tPn", "MSC # / Part #", t.partNumber, 'placeholder="The website\'s item number, e.g. the MSC #"')}
       ${field("tQty", "Qty", t.qty, 'inputmode="numeric" placeholder="How many to order"')}
       <div class="row"><label>Website</label><div class="field"><select id="tSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
-      ${field("tUrl", "Product link", t.url, 'placeholder="Paste the product page address (optional)"')}
+      ${field("tUrl", "Product link", t.url, 'placeholder="Filled in from the part # or tool name"')}
+      <div class="hint" id="tUrlNote" style="margin:-4px 0 6px;padding:0 20px"></div>
       ${field("tNotes", "Notes", t.notes, 'placeholder="Which operation, coating, who to ask…"')}
     </div></div>`,
     `${ti === null ? "" : `<button class="btn danger" id="delTool">Delete</button>`}<span class="grow"></span>
-     <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveTool">Save</button>`);
+     <button class="btn" id="cancel">Cancel</button><button class="btn" id="saveLook" title="Saves the tool and opens its link in Foreman's browser. On the product page, Add to Foreman fills in the picture and numbers.">${GLOBE_ICON}Save and look it up</button><button class="btn primary" id="saveTool">Save</button>`);
   $("sheet").classList.add("wide");
+  // Fill the product link in from the part # (or the tool's name) as it's typed, unless someone pasted their own.
+  bindAutoLink({ url: "tUrl", note: "tUrlNote", site: "tSite", pn: "tPn", mfr: "tMfr", name: "tName" }, t.url);
   renderSheetPhoto();
   $("photo").onclick = () => send({ type: "choosePicture" });
   $("tUrl").onchange = () => { const st = supplySite({ url: $("tUrl").value }); if (st) $("tSite").value = st.name; };
@@ -2170,7 +2648,9 @@ function editTool(ji, ti) {
     if (!n.name && !n.partNumber) { toast("Type the tool or its part number"); $("tName").focus(); return; }
     if (!n.name) n.name = n.partNumber;
     saveJobTooling(update(tools => ti === null ? tools.push(n) : (tools[ti] = n)), ti === null ? (jtIsGeneral(j) ? "Added to General tooling" : `Added to job ${j.job}`) : "Saved"); closeSheet();
+    return n;
   };
+  $("saveLook").onclick = () => { const n = $("saveTool").onclick(); if (n && n.url) { if (!jtIsGeneral(j)) S.jtQuery = j.job; openJobTool(j, n); } else if (n) toast("Type the part # or tool name to get a link."); };
   if ($("delTool")) $("delTool").onclick = () => {
     if (!confirmInline($("delTool"))) return;
     saveJobTooling(update(tools => tools.splice(ti, 1)), "Deleted"); closeSheet();
@@ -2774,6 +3254,7 @@ function drawLayout() {
   el.innerHTML = `<div class="vw-bar">
       <div class="vw-title"><input id="lfName" class="lf-name" value="${esc(L.name)}" spellcheck="false" title="File name"><span class="muted">${esc(L.folder || "")}</span></div>
       <span class="muted" id="lfState">${L.saving ? "Saving…" : L.dirty ? "Not saved yet" : "Saved"}</span>
+      <button class="btn" id="lfCycle" title="Work out seconds per piece, production per hour and effective revs">${CLOCK_ICON}Cycle time</button>
       <button class="btn" id="lfPrint">${PRINT_ICON}Print</button>
       ${L.compare && !L.path ? `<button class="btn" id="lfReplace" title="Save the clean layout and remove the old scan from the job folder">Replace old layout</button><button class="btn primary" id="lfSave">Save as new layout</button>`
         : `<button class="btn primary" id="lfSave">Save</button>`}
@@ -2795,6 +3276,7 @@ function drawLayout() {
   $("lfName").oninput = () => { L.name = $("lfName").value; layoutDirty(); };
   $("lfSave").onclick = saveLayout;
   $("lfPrint").onclick = printLayout;
+  $("lfCycle").onclick = openLayoutCycle;
   $("lfClose").onclick = () => closeLayout();
   $("lfSkPick").onclick = () => send({ type: "chooseSketch" });
   if ($("lfSkDel")) $("lfSkDel").onclick = () => { L.sketch = ""; layoutDirty(); drawLayout(); };
