@@ -1033,6 +1033,15 @@ function head(title, subtitle, toolbarHtml) {
 function searchBox(id, placeholder, value) {
   return `<div class="search">${SEARCH_ICON}<input id="${id}" placeholder="${esc(placeholder)}" value="${esc(value)}" spellcheck="false"></div>`;
 }
+// After a search, a big plain Back button above the results clears it and shows the whole list again.
+function backBar(id, label, found) {
+  return `<div class="search-back"><button class="btn back-btn" id="${id}">${BACK_ICON}${esc(label)}</button>${found ? `<span class="muted">${found}</span>` : ""}</div>`;
+}
+function bindBack(id, key, searchId, rerender) {
+  const b = $(id); if (!b) return;
+  b.onclick = () => { S[key] = ""; const box = $(searchId); if (box) box.value = ""; rerender(); $("content").scrollTop = 0; };
+}
+function foundText(n, noun, q) { return `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"} found for “${esc(q)}”`; }
 function bindSearch(id, key, rerender) {
   const el = $(id); if (!el) return;
   // Short pause after typing so a fast typist doesn't redraw the page on every letter.
@@ -2239,18 +2248,14 @@ function renderPartsTable() {
     return;
   }
   const shown = list.slice(0, 300);
-  const back = q ? `<div class="search-back"><button class="btn back-btn" id="partsBack">${BACK_ICON}Back to all parts</button>
-    <span class="muted">${list.length.toLocaleString()} part${list.length === 1 ? "" : "s"} found for “${esc(q)}”</span></div>` : "";
+  const back = q ? backBar("partsBack", "Back to all parts", foundText(list.length, "part", q)) : "";
   $("content").innerHTML = back + (q ? "" : commonHtml()) + (list.length ? `<table class="parts"><thead><tr><th style="width:64px"></th><th style="width:160px">Part #</th><th>Description</th></tr></thead><tbody>
     ${shown.map(({ p, i }) => `<tr data-i="${i}"><td>${thumb(p, "thumb")}</td><td class="strong">${esc(p.partNumber)}</td><td>${esc(p.description)}</td></tr>`).join("")}
     </tbody></table>${list.length > shown.length ? `<div class="hint" style="text-align:center;margin:14px">Showing the first ${shown.length} of ${list.length.toLocaleString()} parts. Search to narrow it down.</div>` : ""}` : `<div class="empty"><b>“${esc(q)}” isn't in your list yet</b>
       Not sure of the part number? Search the web for it without leaving Foreman.
       <div style="display:flex;gap:10px;justify-content:center;margin-top:14px"><button class="btn primary" id="webSearched">${GLOBE_ICON}Search the web for “${esc(q)}”</button><button class="btn" id="addSearched">${PLUS_ICON}Add it</button></div></div>`);
   $("content").querySelectorAll("tr[data-i], .tile[data-i]").forEach(tr => tr.onclick = () => editPart(+tr.dataset.i));
-  if ($("partsBack")) $("partsBack").onclick = () => {
-    S.partsQuery = ""; const box = $("partsSearch"); if (box) box.value = "";
-    renderPartsTable(); $("content").scrollTop = 0;
-  };
+  bindBack("partsBack", "partsQuery", "partsSearch", renderPartsTable);
   if ($("webSearched")) $("webSearched").onclick = () => openWeb(q);
   if ($("addSearched")) $("addSearched").onclick = () => { editPart(null); $("pNum").value = q; };
 }
@@ -2375,13 +2380,14 @@ function renderSuppliesTable() {
   const groups = {};
   rows.forEach(r => (groups[r.it.category || ""] = groups[r.it.category || ""] || []).push(r));
   const cats = Object.keys(groups).sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
-  $("content").innerHTML = (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
+  $("content").innerHTML = (q ? backBar("supBack", "Back to all supplies", foundText(rows.length, "item", q)) : "") + (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
     (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span><button class="cat-ren" data-rencat="${esc(c)}" title="${c ? "Rename this category" : "Give these items a category"}">${PEN_ICON}${c ? "Rename" : "Name it"}</button></h3>
       <table class="parts sup"><thead><tr><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
       ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
         <td><span class="sup-pn">${esc(it.partNumber)}</span></td><td>${supplyChip(it)}</td><td>${it.price ? money(it.price) : ""}</td>
         <td class="sup-acts">${it.partNumber ? `<button class="btn icon" data-copy="${i}" title="Copy part number">${COPY_ICON}</button>` : ""}${it.url ? `<button class="btn icon" data-open="${i}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`).join("")
       : `<div class="empty"><b>Nothing matches “${esc(q || site)}”</b>Try another word, or add it with New item.</div>`);
+  bindBack("supBack", "supQuery", "supSearch", renderSuppliesTable);
   $("content").querySelectorAll("[data-supsite]").forEach(b => b.onclick = () => { S.supSite = b.dataset.supsite; renderSuppliesTable(); });
   $("content").querySelectorAll("tr[data-si]").forEach(tr => tr.onclick = () => editSupply(+tr.dataset.si));
   $("content").querySelectorAll("[data-rencat]").forEach(b => b.onclick = () => renameCategory(b.dataset.rencat));
@@ -2502,10 +2508,9 @@ function renderJobTooling() {
   const general = S.jtTab === "general", jobs = (S.jobTooling || []).filter(j => !jtIsGeneral(j)), n = jtCount(jobs), g = jtGeneralTools().length;
   head(navLabel("jobtools"), `${jobs.length.toLocaleString()} job${jobs.length === 1 ? "" : "s"} · ${n.toLocaleString()} job tool${n === 1 ? "" : "s"} · ${g.toLocaleString()} general tool${g === 1 ? "" : "s"}`,
     general ? searchBox("jtSearch", "Tool, part number or notes", S.jtGenQuery || "") + `<button class="btn primary" id="newGenTool">${PLUS_ICON}Add tool</button>`
-      : (S.jtQuery ? `<button class="btn" id="jtAll">${BACK_ICON}All jobs</button>` : "") + searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
+      : searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
   if (general) $("newGenTool").onclick = () => editTool(jtEnsureGeneral(), null);
   else $("newJob").onclick = () => editJob(null, S.jtQuery);
-  if ($("jtAll")) $("jtAll").onclick = () => { S.jtQuery = ""; renderJobTooling(); };
   bindSearch("jtSearch", general ? "jtGenQuery" : "jtQuery", renderJobToolingList);
   renderJobToolingList();
   if (!(general ? S.jtGenQuery : S.jtQuery)) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
@@ -2517,6 +2522,11 @@ function renderJobToolingList() {
   $("content").insertAdjacentHTML("afterbegin", `<div class="chart-top"><div class="seg jt-tabs">
     <button data-jttab="jobs" class="${S.jtTab !== "general" ? "on" : ""}">Job tooling <span class="jt-n">${jobs}</span></button>
     <button data-jttab="general" class="${S.jtTab === "general" ? "on" : ""}">General tooling <span class="jt-n">${g}</span></button></div></div>`);
+  const gen = S.jtTab === "general", jq = ((gen ? S.jtGenQuery : S.jtQuery) || "").trim();
+  if (jq) {
+    $("content").querySelector(".jt-tabs").parentElement.insertAdjacentHTML("afterend", backBar("jtBack", gen ? "Back to all general tooling" : "Back to all jobs", ""));
+    bindBack("jtBack", gen ? "jtGenQuery" : "jtQuery", "jtSearch", renderJobToolingList);
+  }
   $("content").querySelectorAll("[data-jttab]").forEach(b => b.onclick = () => {
     if ((S.jtTab || "jobs") === b.dataset.jttab) return;
     S.jtTab = b.dataset.jttab; renderJobTooling(); animateIn();
@@ -2897,12 +2907,13 @@ function renderScheduleTable() {
   const extra = (v, ci) => ci === jc && v && jtFind(v) >= 0 ? `<span class="jt-mark" title="Tooling saved for this job">${WRENCH_ICON}</span>`
     : nc.has(ci) && outs.length ? (o => o ? outPill(o) : "")(outFor(v, outs)) : "";
   const outCls = (v, ci) => nc.has(ci) && outs.length && outFor(v, outs) ? " is-out" : "";
-  $("content").innerHTML = outBanner(sc, outs) + schedBar(sc) + `<div class="sched-zoom" id="schedZoom"><table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
+  $("content").innerHTML = (q ? backBar("schedBack", "Back to the whole schedule", foundText(rows.length, "row", q)) : "") + outBanner(sc, outs) + schedBar(sc) + `<div class="sched-zoom" id="schedZoom"><table class="sched ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
     ${rows.map(({ r, i }) => `<tr data-i="${i}">${r.map((v, ci) => sc.looks
       ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}${outCls(v, ci)}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}${extra(v, ci)}</td>`
       : `<td class="${ci === jc ? "strong" : ""}${outCls(v, ci)}">${ci === sc2 ? statusPill(v) : esc(v)}${extra(v, ci)}</td>`).join("")}</tr>`).join("")}
     </tbody></table>${q ? "" : footerHtml(sc)}</div>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
   $("content").querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => showRow(sc.rows[+tr.dataset.i]));
+  bindBack("schedBack", "scheduleQuery", "schedSearch", renderScheduleTable);
   bindSchedZoom();
 }
 /* Schedule zoom: a slider from 50% to 150%, and Fit, which sizes the schedule to the window's width. */
@@ -3144,8 +3155,9 @@ function renderLookupResult() {
   const q = S.lookupQuery.trim(), out = $("lookupResult"); if (!out) return;
   if (!S.settings.jobFolder) { out.innerHTML = empty("No folder set", "Pick the prints and layouts folder on the Configuration tab."); return; }
   if (!q) { S.jobFilesFor = ""; out.innerHTML = `<div id="explorer"></div><div id="recentBox"></div>`; renderExplorer(); if (!S.dir || S.dir.want !== (S.dirPath || "")) listDir(S.dirPath || ""); renderRecentBox(); return; }
-  if (q.length < 2) { out.innerHTML = empty("Keep typing", "Type at least 2 characters to search."); return; }
-  out.innerHTML = `<div id="jobFilesCard"></div>`;
+  if (q.length < 2) { out.innerHTML = backBar("lookupBack", "Back to the folders", "") + empty("Keep typing", "Type at least 2 characters to search."); bindBack("lookupBack", "lookupQuery", "lookupSearch", renderLookupResult); return; }
+  out.innerHTML = backBar("lookupBack", "Back to the folders", "") + `<div id="jobFilesCard"></div>`;
+  bindBack("lookupBack", "lookupQuery", "lookupSearch", renderLookupResult);
   requestJobFiles(q);
 }
 /* The prints and layouts folder as a small file explorer: folders first, click to open, rename and delete. */
