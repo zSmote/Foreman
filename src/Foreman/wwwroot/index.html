@@ -692,6 +692,17 @@
   .tile-body { min-width: 0; flex: 1; }
   .tile-img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; flex: none; background: var(--fill); }
   .sheet.wide { width: 760px; }
+  .sheet.po { width: min(1040px, 94vw); }
+  table.parts.po tbody tr { cursor: default; } table.parts.po td.num, table.parts.po th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .po-status { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--fill); color: var(--secondary); }
+  .po-status.open { background: var(--accent-soft); color: var(--accent); }
+  .po-head { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 22px; margin: 14px 0 6px; }
+  .po-head div { min-width: 0; } .po-head span { display: block; font-size: 12px; color: var(--secondary); }
+  .po-head b { display: block; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .po-head .long { grid-column: 1 / -1; } .po-head .long b { font-weight: 400; }
+  .po-lines { margin-top: 14px; overflow: auto; max-height: 46vh; }
+  .po-more { text-align: center; padding: 14px; color: var(--secondary); font-size: 13px; }
+  .po-pick .row > label { width: 150px; } .po-pick .hint { padding: 0 20px 10px; font-size: 12.5px; color: var(--secondary); overflow-wrap: anywhere; }
   .part-sheet { display: flex; gap: 18px; margin-top: 12px; align-items: flex-start; }
   .part-sheet .group { flex: 1; }
   .part-sheet .row > label { width: 110px; }
@@ -817,6 +828,7 @@ const NAV = {
   supplies: { label: 'Shop Supplies', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8l8.5-4.5L20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8L12 12.5 20.5 8M12 12.5v8"/><path d="M7.8 5.8l8.4 4.5"/></svg>' },
   jobtools: { label: 'Job Tooling', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.8 1.8 0 0 0 2.6 2.6l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.3-.5-.5-2.3z"/></svg>' },
   lookup: { label: 'Job Prints and Layouts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>' },
+  pos: { label: 'Purchase Orders', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>' },
   charts: { label: 'Charts', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M3 14.5h18M9.5 9v11.5"/></svg>' },
   tools: { label: 'Tooling', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v5H9z"/><path d="M10 8h4l-.5 3h-3z"/><path d="M11 11l2 2-2 2 2 2-2 2 1 2"/></svg>' }
 };
@@ -905,6 +917,10 @@ function receive(m) {
       openSheet("Layout", `<div style="margin-top:12px;line-height:1.5">${esc(m.text)}</div>`, `<span class="grow"></span><button class="btn primary" id="cancel">OK</button>`); $("cancel").onclick = closeSheet; }
     else if (m.type === "sketchPicked") { if (S.layout) { S.layout.sketch = m.sketch; layoutDirty(); drawLayout(); } }
     else if (m.type === "layoutTemplatePicked") { S.settings.layoutTemplate = m.path; if ($("cfgTpl")) $("cfgTpl").value = m.path; const a = S.afterTemplate; S.afterTemplate = null; if (a) newLayoutIn(a.folder, a.job, a.fallback, a.makeFolder); }
+  else if (m.type === "pos") { S.pos = m; S.posLoading = false; if (S.view === "pos") renderPos(); }
+  else if (m.type === "poDetail") onPoDetail(m);
+  else if (m.type === "estiTables") onEstiTables(m);
+  else if (m.type === "estiFolderPicked") { const el = $("cfgEsti"); if (el) el.value = m.path; }
   else if (m.type === "productGrabbed") onProductGrabbed(m);
   else if (m.type === "toast") toast(m.text);
   else if (m.type === "updateStatus") onUpdateStatus(m);
@@ -997,7 +1013,7 @@ function render() {
   renderShopDot();
   $("content").className = "content";
   if (S.webShown && (!S.web || S.view !== S.web.from)) { S.webShown = false; send({ type: "webHide" }); }
-  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, vacation: renderVacation, supplies: renderSupplies, jobtools: renderJobTooling, lookup: renderLookup, charts: renderCharts, config: renderConfig })[S.view]);
+  timed(`Drawing ${S.view}`, ({ home: renderHome, tools: renderTools, parts: renderParts, schedule: renderSchedule, vacation: renderVacation, supplies: renderSupplies, pos: renderPos, jobtools: renderJobTooling, lookup: renderLookup, charts: renderCharts, config: renderConfig })[S.view]);
 }
 
 /* The dot at the bottom of the sidebar covers every shared file and folder in Configuration:
@@ -1181,6 +1197,15 @@ const HOME_CARDS = {
     return `<div class="home-stat"><strong>${list.length.toLocaleString()}</strong>item${list.length === 1 ? "" : "s"} the shop orders</div>` + (list.length
       ? `<div class="home-list">${list.slice(0, 4).map(it => `<div class="home-line"><span class="t">${esc(it.name)}</span><span class="d">${esc(it.partNumber)}</span>${supplyChip(it)}</div>`).join("")}</div>`
       : `<div class="home-empty">Add the things the shop orders, with their part numbers.</div>`);
+  },
+  pos() {
+    const p = S.pos;
+    if (!p && !S.posLoading && S.settings.estiTrackFolder) { S.posLoading = true; send({ type: "loadPos" }); }
+    if (!S.settings.estiTrackFolder) return `<div class="home-stat"><span class="dot"></span>Not connected to EstiTrack</div><div class="home-empty">Pick EstiTrack's data folder to see the shop's purchase orders here.</div>`;
+    if (!p || p.error || p.notSet) return `<div class="home-stat"><span class="dot ${p && p.error ? "err" : ""}"></span>${p && p.error ? "Can't read EstiTrack" : "Reading EstiTrack…"}</div>`;
+    const vi = p.columns.findIndex(c => /vendor name|^name$/i.test(c.label)), vj = vi >= 0 ? vi : p.columns.findIndex(c => /vendor/i.test(c.label));
+    return `<div class="home-stat"><strong>${p.total.toLocaleString()}</strong>POs in EstiTrack · read ${esc(p.readAt)}</div>
+      <div class="home-list">${p.rows.slice(0, 4).map(r => `<div class="home-line"><span class="t">${esc(r[0])}</span><span class="d">${esc(vj >= 0 ? r[vj] : r[1] || "")}</span><span class="r">${esc(r[1] || "")}</span></div>`).join("")}</div>`;
   },
   jobtools() {
     const list = (S.jobTooling || []).filter(j => !jtIsGeneral(j)).sort((a, b) => b.job.localeCompare(a.job, undefined, { numeric: true })), g = jtGeneralTools().length;
@@ -2327,6 +2352,104 @@ function supplyChip(it) {
   const name = supplyWebsite(it); if (!name) return "";
   const st = supplySite(it), [, c1, c2] = siteColor(st ? st.color : "slate");
   return `<span class="sup-site" style="--c1:${c1};--c2:${c2}">${esc(name)}</span>`;
+}
+/* ---------- Purchase Orders (from Visual EstiTrack) ----------
+   Read-only: Foreman reads EstiTrack's FoxPro tables and never writes to them. */
+const PO_SHOWN = 300;
+function renderPos() {
+  const p = S.pos;
+  if (!p && !S.posLoading) { S.posLoading = true; send({ type: "loadPos" }); }
+  const ok = p && !p.error && !p.notSet;
+  const sub = ok ? `${p.total.toLocaleString()} PO${p.total === 1 ? "" : "s"} in EstiTrack &middot; read at ${esc(p.readAt)} &middot; view only`
+    : p && p.notSet ? "Not connected to EstiTrack" : p && p.error ? "Can't read EstiTrack" : "Reading EstiTrack…";
+  head(navLabel("pos"), sub, (ok ? searchBox("poSearch", "PO #, vendor, part or anything", S.poQuery || "") : "") +
+    (ok ? `<button class="btn" id="poTables" title="Which EstiTrack tables hold the POs">Tables…</button>` : "") +
+    `<button class="btn icon" id="poRefresh" title="Read EstiTrack again">${REFRESH_ICON}</button>`);
+  $("poRefresh").onclick = () => { S.posLoading = true; send({ type: "loadPos" }); toast("Reading EstiTrack…"); };
+  if ($("poTables")) $("poTables").onclick = openPoTables;
+  if (!p) { $("content").innerHTML = `<div class="pv-loading" style="margin-top:80px;justify-content:center"><span class="spin"></span>Reading EstiTrack…</div>`; return; }
+  if (p.notSet || p.error) {
+    $("content").innerHTML = empty(p.notSet ? "Connect Foreman to EstiTrack" : "Can't read the POs",
+      (p.notSet ? "Pick the folder where EstiTrack keeps its data, the one full of .dbf files. It's usually on the server, next to where EstiTrack is installed. Foreman only reads it." : esc(p.error)) +
+      `<div style="margin-top:14px;display:flex;gap:8px;justify-content:center"><button class="btn primary" id="poFolder">Choose EstiTrack's folder…</button>${p.error ? `<button class="btn" id="poPick">Pick the PO tables…</button>` : ""}</div>`);
+    $("poFolder").onclick = () => send({ type: "browseEstiFolder", from: "pos", current: S.settings.estiTrackFolder || "" });
+    if ($("poPick")) $("poPick").onclick = openPoTables;
+    return;
+  }
+  bindSearch("poSearch", "poQuery", renderPosTable);
+  renderPosTable();
+}
+function poStatusCol() { const p = S.pos; return p ? p.columns.findIndex(c => /^(status|stat|closed|open|complete)$/i.test(c.label) || /^(STATUS|STAT|POSTAT)$/i.test(c.field)) : -1; }
+function poCell(c, v) {
+  if (c.kind === "money" && v !== "") { const n = parseFloat(String(v).replace(/[$,]/g, "")); return isNaN(n) ? esc(v) : "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
+  if (/^(status)$/i.test(c.label) && v) return `<span class="po-status ${/^open/i.test(v) ? "open" : ""}">${esc(v)}</span>`;
+  if (/^qty/i.test(c.label)) return esc(String(v).replace(/\.0+$/, ""));
+  return esc(v);
+}
+function renderPosTable() {
+  const p = S.pos; if (!p || !p.rows) return;
+  const q = (S.poQuery || "").trim().toLowerCase(), si = poStatusCol(), st = S.poStatus || "";
+  const statuses = si >= 0 ? [...new Set(p.rows.map(r => r[si]).filter(Boolean))].slice(0, 6) : [];
+  const idx = [];
+  for (let i = 0; i < p.rows.length; i++) {
+    const r = p.rows[i];
+    if (st && r[si] !== st) continue;
+    if (q && !r.some(v => v.toLowerCase().includes(q))) continue;
+    idx.push(i);
+  }
+  const num = c => c.kind === "money" || c.kind === "number";
+  $("content").innerHTML = (statuses.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...statuses].map(v => `<button data-postat="${esc(v)}" class="${st === v ? "on" : ""}">${v ? esc(v.charAt(0) + v.slice(1).toLowerCase()) : "All"}</button>`).join("")}</div></div>` : "") +
+    (idx.length ? `<table class="parts po"><thead><tr>${p.columns.map(c => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>
+      ${idx.slice(0, PO_SHOWN).map(i => `<tr data-po="${i}">${p.columns.map((c, k) => `<td class="${k === 0 ? "strong" : ""}${num(c) ? " num" : ""}">${poCell(c, p.rows[i][k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      ${idx.length > PO_SHOWN ? `<div class="po-more">Showing the newest ${PO_SHOWN} of ${idx.length.toLocaleString()}. Search to find older POs.</div>` : ""}`
+      : `<div class="empty"><b>No PO matches “${esc(q || st)}”</b>Try a PO number, a vendor or a part number.</div>`);
+  $("content").querySelectorAll("[data-postat]").forEach(b => b.onclick = () => { S.poStatus = b.dataset.postat; renderPosTable(); });
+  $("content").querySelectorAll("tr[data-po]").forEach(tr => tr.onclick = () => openPo(+tr.dataset.po));
+}
+function openPo(i) {
+  const p = S.pos, rec = p.records[i], po = p.rows[i][0];
+  S.poOpen = rec;
+  openSheet(`PO ${esc(po)}`, `<div class="pv-loading" style="margin:30px auto"><span class="spin"></span>Reading the PO…</div>`,
+    `<span class="muted" style="font-size:12.5px">From EstiTrack, view only</span><span class="grow"></span><button class="btn" id="poCopy">${COPY_ICON}Copy PO #</button><button class="btn primary" id="poClose">Close</button>`);
+  $("sheet").classList.add("po");
+  $("poClose").onclick = () => { $("sheet").classList.remove("po"); closeSheet(); };
+  $("poCopy").onclick = () => send({ type: "copyText", text: po, toast: `Copied PO ${po}` });
+  send({ type: "poDetail", record: rec, header: p.headerTable, lines: p.lineTable });
+}
+function onPoDetail(m) {
+  if (m.record !== S.poOpen || !$("sheet").classList.contains("po")) return;
+  const body = $("sheet").querySelector(".sheet-body"); if (!body) return;
+  if (m.error) { body.innerHTML = `<div style="margin:20px 0;line-height:1.5">${esc(m.error)}</div>`; return; }
+  const long = f => f.value.length > 60 || f.value.includes("\n");
+  const fields = m.fields.filter(f => f.value !== "0" && f.value !== "0.00");
+  const num = c => c.kind === "money" || c.kind === "number";
+  body.innerHTML = `<div class="po-head">${fields.map(f => `<div class="${long(f) ? "long" : ""}" title="${esc(f.field)}"><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>` +
+    (m.lineColumns && m.lineColumns.length
+      ? `<h3 class="chart-h" style="margin-top:18px">Lines <span class="muted" style="font-weight:400;font-size:13px">${m.lines.length}</span></h3>
+         <div class="po-lines"><table class="parts po"><thead><tr>${m.lineColumns.map(c => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead>
+         <tbody>${m.lines.map(r => `<tr>${m.lineColumns.map((c, k) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      : S.pos && S.pos.lineTable ? `<div class="muted" style="margin-top:16px">No lines on this PO.</div>` : `<div class="muted" style="margin-top:16px">Foreman hasn't found EstiTrack's PO lines table yet. Pick it under Tables… to see what was ordered.</div>`);
+}
+function openPoTables() {
+  S.estiTables = null;
+  openSheet("Which tables hold the POs?", `<div class="pv-loading" style="margin:30px auto"><span class="spin"></span>Looking through EstiTrack's tables…</div>`,
+    `<span class="grow"></span><button class="btn" id="ptCancel">Cancel</button><button class="btn primary" id="ptOk" disabled>Use these</button>`);
+  $("ptCancel").onclick = closeSheet;
+  send({ type: "estiTables" });
+}
+function onEstiTables(m) {
+  const body = $("sheet").querySelector(".sheet-body"); if (!body || !$("ptOk")) return;
+  if (m.error || !m.tables.length) { body.innerHTML = `<div style="margin:20px 0;line-height:1.5">${esc(m.error || "There are no .dbf tables in EstiTrack's folder. Check the folder in Configuration.")}</div>`; return; }
+  S.estiTables = m.tables;
+  const p = S.pos || {}, cur = p.headerTable || m.guessHeader, curL = p.lineTable || m.guessLines;
+  const opts = (sel, none) => (none ? `<option value="">None</option>` : "") + m.tables.map(t => `<option value="${esc(t.name)}" ${t.name === sel ? "selected" : ""}>${esc(t.name)} (${t.records.toLocaleString()})</option>`).join("");
+  body.innerHTML = `<p style="margin:12px 0 10px;line-height:1.5">EstiTrack keeps each list in its own table. Foreman guessed from the names and columns; pick others if the POs look wrong. Numbers are how many records each table has.</p>
+    <div class="group po-pick"><div class="row"><label>POs (one per PO)</label><div class="field"><select id="ptHead">${opts(cur, false)}</select></div></div><div class="hint" id="ptHeadF"></div>
+    <div class="row"><label>PO lines (items)</label><div class="field"><select id="ptLines">${opts(curL, true)}</select></div></div><div class="hint" id="ptLinesF"></div></div>`;
+  const show = () => ["Head", "Lines"].forEach(k => { const t = m.tables.find(x => x.name === $("pt" + k).value); $("pt" + k + "F").textContent = t ? "Columns: " + t.fields.join(", ") : ""; });
+  $("ptHead").onchange = $("ptLines").onchange = show; show();
+  $("ptOk").disabled = false;
+  $("ptOk").onclick = () => { S.pos = null; S.posLoading = true; send({ type: "pickPoTables", header: $("ptHead").value, lines: $("ptLines").value }); closeSheet(); render(); };
 }
 function renderSupplies() {
   $("content").className = "content";
@@ -3563,6 +3686,7 @@ function renderConfig() {
       ${card("cfgVac", "pickVac", NAV.vacation.icon, "Vacation calendar", "The vacation calendar spreadsheet. Foreman shows this month's page.", s.vacationFile || "", "\\\\server\\share\\2026 VACATION CALENDAR.xlsx")}
       ${card("cfgJobFolder", "pickJobFolder", NAV.lookup.icon, "Job prints and layouts", "The folder with each job's prints and layouts. Foreman only opens them, it never changes them.", s.jobFolder, "\\\\server\\share\\Jobs  or  J:\\Jobs")}
       ${card("cfgTpl", "pickTpl", FILE_ICON, "Blank layout", "The blank set-up sheet in Word. New layouts start from a copy of it.", s.layoutTemplate || "", "Not picked yet")}
+      ${card("cfgEsti", "pickEsti", NAV.pos.icon, "EstiTrack data", "The folder with EstiTrack's .dbf files, for Purchase Orders. Foreman only reads it, it never changes EstiTrack.", s.estiTrackFolder || "", "\\\\server\\EstiTrack\\Data  or  E:\\EstiTrack")}
       ${card("cfgData", "pickData", NAV.parts.icon, "Where Foreman keeps its lists", "Davenport parts, shop supplies and tooling. Leave it empty to keep them on this PC.", s.dataFolder, esc(S.defaultDataFolder || "This PC only"))}
     </section>
 
@@ -3654,6 +3778,7 @@ function renderConfig() {
   $("pickData").onclick = () => send({ type: "browseDataFolder", current: $("cfgData").value });
   $("pickJobFolder").onclick = () => send({ type: "browseJobFolder", current: $("cfgJobFolder").value });
   $("pickTpl").onclick = () => send({ type: "chooseLayoutTemplate" });
+  $("pickEsti").onclick = () => send({ type: "browseEstiFolder", current: $("cfgEsti").value });
   $("pickVac").onclick = () => send({ type: "browseVacationFile", current: $("cfgVac").value });
   $("cfgFolder").onchange = () => { S.files = []; S.sheets = []; S.columns = []; renderConfigLists(); send({ type: "listFiles", folder: $("cfgFolder").value }); };
   $("cfgFile").onchange = () => { S.sheets = []; S.columns = []; test(); };
@@ -3727,7 +3852,8 @@ function readConfig() {
     scheduleFolder: $("cfgFolder").value.trim(), scheduleFileName: $("cfgFile").value, scheduleSheet: $("cfgSheet").value,
     headerRow: Math.max(1, parseInt($("cfgHeader").value) || 1), jobColumn: $("cfgJob").value, partColumn: $("cfgPart").value,
     autoRefreshMinutes: +$("cfgRefresh").value, navOrder: S.settings.navOrder || [], theme: S.settings.theme || "", glass: S.settings.glass !== false, setupDone: !!S.settings.setupDone, dataFolder: $("cfgData").value.trim(), jobFolder: $("cfgJobFolder").value.trim(),
-    vacationFile: $("cfgVac").value.trim().replace(/^"|"$/g, "")
+    vacationFile: $("cfgVac").value.trim().replace(/^"|"$/g, ""),
+    estiTrackFolder: $("cfgEsti").value.trim().replace(/^"|"$/g, "")
   };
 }
 function test() { setTest(null, "Reading…"); send({ type: "testSchedule", settings: readConfig() }); }
@@ -4031,6 +4157,31 @@ function demoDir(p) {
   const crumbs = [{ name: "Jobs", path: "" }]; let acc = top; for (const x of parts) { acc += "\\" + x; crumbs.push({ name: x, path: acc }); }
   return { type: "dir", path: p, crumbs, truncated: false, network: true, entries: window.DEMO_FS[p] || [] };
 }
+const DEMO_POS = [
+  ["24132", "12/16/2026", "Wieland Metal Services", "WIELAND", "12/30/2026", "ZASA", "OPEN", "3730.00"], ["24131", "12/15/2026", "MSC Industrial Supply", "MSC", "12/22/2026", "MIKE", "OPEN", "186.60"],
+  ["24130", "12/14/2026", "Industrial Screw Machine Supply", "ISMS", "12/28/2026", "ZASA", "OPEN", "625.00"], ["24129", "12/11/2026", "Davenport (Brinkman)", "DAV", "12/21/2026", "ZASA", "OPEN", "392.56"],
+  ["24128", "12/10/2026", "Earle M. Jorgensen", "EARLE", "12/18/2026", "MIKE", "OPEN", "1960.00"], ["24127", "12/08/2026", "MSC Industrial Supply", "MSC", "12/15/2026", "ZASA", "CLOSED", "412.50"],
+  ["24126", "12/05/2026", "Wieland Metal Services", "WIELAND", "12/19/2026", "ZASA", "CLOSED", "4420.00"], ["24125", "12/03/2026", "Industrial Screw Machine Supply", "ISMS", "12/13/2026", "MIKE", "CLOSED", "145.00"],
+  ["24124", "12/01/2026", "MSC Industrial Supply", "MSC", "12/08/2026", "ZASA", "CLOSED", "81.60"], ["24123", "11/27/2026", "Davenport (Brinkman)", "DAV", "12/07/2026", "ZASA", "CLOSED", "177.28"],
+  ["24122", "11/24/2026", "Earle M. Jorgensen", "EARLE", "12/02/2026", "MIKE", "CLOSED", "2940.00"], ["24121", "11/20/2026", "MSC Industrial Supply", "MSC", "11/27/2026", "ZASA", "CLOSED", "220.80"]];
+function demoPos() {
+  const cols = [["PONO", "PO #", "text"], ["PODATE", "PO date", "date"], ["VENDNAME", "Vendor name", "text"], ["VENDNO", "Vendor", "text"], ["DUEDATE", "Due", "date"], ["BUYER", "Buyer", "text"], ["STATUS", "Status", "text"], ["TOTAL", "Total", "money"]];
+  return { type: "pos", folder: "\\\\SHOPSERVER\\EstiTrack\\Data", headerTable: "POHEAD", lineTable: "POLINE", poField: "PONO", columns: cols.map(([field, label, kind]) => ({ field, label, kind })),
+    rows: DEMO_POS, records: DEMO_POS.map((_, i) => 4820 - i), total: 4820, readAt: "2:41 PM" };
+}
+function demoPoDetail(rec) {
+  const r = DEMO_POS[4820 - rec] || DEMO_POS[0];
+  const lines = { WIELAND: [["1", "C360-5/16HEX", "5/16 hex brass C360, 12 ft bars", "1", "1", "LB", "1520.00", "1520.00", "12/30/2026", "2631"], ["2", "C360-1/2RD", "1/2 rd brass C360, 12 ft bars", "1", "0", "LB", "2210.00", "2210.00", "12/30/2026", "2640"]],
+    MSC: [["1", "05327615", "Disposable foam earplugs, box of 200", "2", "2", "EA", "41.25", "82.50", "12/22/2026", ""], ["2", "01234567", "#7 jobber drill, cobalt", "12", "0", "EA", "6.80", "81.60", "12/22/2026", "2682"], ["3", "02345678", "1/4-20 form tap H5", "1", "0", "EA", "22.50", "22.50", "12/22/2026", "2682"]],
+    ISMS: [["1", "FT-0500R", "1/2 radius form tool", "1", "0", "EA", "145.00", "145.00", "12/28/2026", "2189"], ["2", "CB-062", "Cutoff blade 1/16 wide", "20", "0", "EA", "24.00", "480.00", "12/28/2026", ""]],
+    DAV: [["1", "2102", "Oversize work spindle", "1", "0", "EA", "177.28", "177.28", "12/21/2026", ""], ["2", "B-1047", "Collet closing finger", "4", "0", "EA", "53.82", "215.28", "12/21/2026", ""]],
+    EARLE: [["1", "12L14-5/8RD", "5/8 rd 12L14 CRS, 12 ft", "2", "2", "LB", "980.00", "1960.00", "12/18/2026", "2674"]] }[r[3]];
+  const f = (label, field, value) => ({ label, field, value });
+  return { type: "poDetail", record: rec, po: r[0], fields: [f("PO #", "PONO", r[0]), f("PO date", "PODATE", r[1]), f("Vendor", "VENDNO", r[3]), f("Vendor name", "VENDNAME", r[2]), f("Due", "DUEDATE", r[4]),
+      f("Buyer", "BUYER", r[5]), f("Status", "STATUS", r[6]), f("Total", "TOTAL", r[7]), f("Ship via", "SHIPVIA", "UPS Ground"), f("Terms", "TERMS", "Net 30"), f("Notes", "NOTES", "Call Dave before shipping. Certs required with the material.")],
+    lineColumns: [["LINENO", "Line", "number"], ["PARTNO", "Part #", "text"], ["DESCRIP", "Description", "text"], ["QTYORD", "Qty ordered", "number"], ["QTYREC", "Qty received", "number"], ["UM", "Unit", "text"], ["PRICE", "Price", "money"], ["EXTPRICE", "Extended", "money"], ["DUEDATE", "Due", "date"], ["JOBNO", "Job #", "text"]].map(([field, label, kind]) => ({ field, label, kind })),
+    lines };
+}
 function demoHost(m) {
   if (m.type === "ready") {
     // The shop's real layout (from the printed schedule), as sample data for the preview.
@@ -4041,7 +4192,7 @@ function demoHost(m) {
     const colorKey = [{ text: "NEW JOBS SCHEDULE - FOR REFERENCE ONLY", fill: "#F0605D", col: 0, title: true, color: "#7a0000" }, { text: "COLD JOB (3RD PRIORITY)", fill: "#5B9BD5", col: 4 }, { text: "WARM JOB (2ND PRIORITY)", fill: "#F4A04A", col: 6 }, { text: "FINISHING SOON", fill: "#6BBF6B", col: 7 }, { text: "HOT JOB! (1ST PRIORITY)", fill: "#F0605D", col: 9 }];
     const footer = [{ text: "UPDATED   12/16/26   09:24 AM" }, { text: "THIS LIST IS SUBJECT TO CHANGE" }, { text: "PLEASE 5S", fill: "#F0605D", bold: true }, { text: "MACHINES WITH A GREEN BACKGROUND WILL BE FINISHING SOON", fill: "#6BBF6B", bold: true },
       { text: "If we have machine or tooling problems close to the end of a production run, please check to see if job can be called complete before waiting for parts/tools and keeping machine down" }];
-    receive({ type: "state", settings: { scheduleFolder: "\\\\SHOPSERVER\\Shared\\Schedule", scheduleFileName: "Shop Schedule.xlsx", scheduleSheet: "", jobFolder: "\\\\SHOPSERVER\\Shared\\Jobs", headerRow: 2, jobColumn: "", partColumn: "", autoRefreshMinutes: 5, dataFolder: "" }, version: "1.0 beta 1", hasUpdateToken: !!(window.DEMO_TOKEN),
+    receive({ type: "state", settings: { scheduleFolder: "\\\\SHOPSERVER\\Shared\\Schedule", scheduleFileName: "Shop Schedule.xlsx", scheduleSheet: "", jobFolder: "\\\\SHOPSERVER\\Shared\\Jobs", headerRow: 2, jobColumn: "", partColumn: "", autoRefreshMinutes: 5, dataFolder: "", estiTrackFolder: "\\\\SHOPSERVER\\EstiTrack\\Data" }, version: "1.0 beta 1", hasUpdateToken: !!(window.DEMO_TOKEN),
       parts: [
         { partNumber: "B-1001", description: "Spindle bearing, front", inStock: "2", price: "184.00", picture: demoPic("bearing"), timesOrdered: 3, lastOrdered: "11/02/2026" },
         { partNumber: "B-1047", description: "Collet closing finger", inStock: "10", price: "38.50", picture: demoPic("finger"), timesOrdered: 14, lastOrdered: "12/09/2026" },
@@ -4094,6 +4245,12 @@ function demoHost(m) {
   else if (m.type === "webGrab") setTimeout(() => receive({ type: "productGrabbed", ok: true, product: { url: "https://www.mscdirect.com/product/details/05327615", host: "mscdirect.com",
     name: "Disposable Foam Earplugs, Box of 200 Pairs", sku: "05327615", mpn: "312-1219", price: "41.25", image: demoPic("roll"), brand: "" } }), 500);
   else if (m.type === "copyText") toast(m.toast);
+  else if (m.type === "loadPos" || m.type === "pickPoTables") setTimeout(() => receive(demoPos()), 300);
+  else if (m.type === "poDetail") setTimeout(() => receive(demoPoDetail(m.record)), 200);
+  else if (m.type === "estiTables") setTimeout(() => receive({ type: "estiTables", guessHeader: "POHEAD", guessLines: "POLINE", tables: [
+    { name: "CUSTOMER", records: 212, fields: ["CUSTNO", "NAME", "ADDR1", "CITY", "STATE"] }, { name: "POHEAD", records: 4820, fields: ["PONO", "PODATE", "VENDNO", "VENDNAME", "DUEDATE", "BUYER", "STATUS", "TOTAL", "SHIPVIA", "TERMS", "NOTES"] },
+    { name: "POLINE", records: 11903, fields: ["PONO", "LINENO", "PARTNO", "DESCRIP", "QTYORD", "QTYREC", "UM", "PRICE", "EXTPRICE", "DUEDATE", "JOBNO"] }, { name: "SHOPORD", records: 9541, fields: ["ORDERNO", "PARTNO", "QTY", "DUEDATE"] },
+    { name: "VENDOR", records: 148, fields: ["VENDNO", "NAME", "PHONE"] }] }), 300);
   else if (m.type === "chooseSiteLogo") setTimeout(() => receive({ type: "siteLogo", url: m.url, auto: false, logo: window.DEMO_LOGO || "" }), 200);
   else if (m.type === "checkUpdate") { receive({ type: "updateStatus", state: "checking", message: "Checking GitHub…" }); setTimeout(() => receive(window.DEMO_UPDATE || { type: "updateStatus", state: "current", message: "You have the latest version.", checkedAt: "8:02 AM" }), 700); }
   else if (m.type === "saveSchedule") setTimeout(() => receive({ type: "scheduleSaved", cells: m.edits.length, rows: m.newRows.length }), 500);
