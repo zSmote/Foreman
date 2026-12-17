@@ -900,6 +900,8 @@ document.querySelector("nav").addEventListener("click", e => {
   const n = e.target.closest(".nav-item"); if (!n) return;
   // Job Tooling from the side bar always opens on the list of jobs.
   if (n.dataset.view === "jobtools") { S.jtQuery = ""; if (S.web && S.web.from === "jobtools") S.web = null; }
+  // Shop Supplies from the side bar opens on the whole list.
+  if (n.dataset.view === "supplies") { S.supQuery = ""; S.supSite = ""; if (S.web && S.web.from === "supplies") S.web = null; }
   go(n.dataset.view);
 });
 function go(view) {
@@ -2282,21 +2284,23 @@ function saveSupplies(list, toastText) {
 function editSupply(index) {
   const all = S.supplies || [], it = index === null ? {} : all[index];
   const cats = [...new Set(all.map(x => x.category).filter(Boolean))].sort();
-  const siteNames = sites().map(s => s.name), cur = index === null ? "" : supplyWebsite(it);
+  const siteNames = sites().map(s => s.name), cur = index === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(it);
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   openSheet(index === null ? "New item" : esc(it.name),
     `<div class="group" style="margin-top:12px">
       ${field("sName", "Item", it.name, 'placeholder="e.g. Shop rags, Nitrile gloves L, Cutting oil"')}
       ${field("sPn", "Part #", it.partNumber, 'placeholder="The website\'s part or item number"')}
       <div class="row"><label>Website</label><div class="field"><select id="sSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
-      ${field("sUrl", "Product link", it.url, 'placeholder="Paste the product page address (optional)"')}
+      ${field("sUrl", "Product link", it.url, 'placeholder="Filled in from the part # or item name"')}
+      <div class="hint" id="sUrlNote" style="margin:-4px 0 6px;padding:0 20px"></div>
       ${field("sCat", "Category", it.category, 'list="supCats" placeholder="e.g. Cleaning, Safety, Coolant, Inserts"')}<datalist id="supCats">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</datalist>
       ${field("sPrice", "Price", it.price, 'placeholder="$0.00"')}
       ${field("sNotes", "Notes", it.notes, 'placeholder="Size, color, who to ask…"')}
     </div>`,
     `${index === null ? "" : `<button class="btn danger" id="delSupply">Delete</button>`}<span class="grow"></span>
-     <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="saveSupply">Save</button>`);
+     <button class="btn" id="cancel">Cancel</button><button class="btn" id="saveLookS" title="Saves the item and opens its link in Foreman's browser.">${GLOBE_ICON}Save and look it up</button><button class="btn primary" id="saveSupply">Save</button>`);
   $("sheet").classList.add("wide");
+  bindAutoLink({ url: "sUrl", note: "sUrlNote", site: "sSite", pn: "sPn", name: "sName" }, it.url);
   // Pasting a product link picks the website when it's one of the Tooling sites.
   $("sUrl").onchange = () => { const st = supplySite({ url: $("sUrl").value }); if (st && !$("sSite").value) $("sSite").value = st.name; };
   $("cancel").onclick = closeSheet;
@@ -2306,7 +2310,9 @@ function editSupply(index) {
     if (!n.name) { toast("Type what the item is"); $("sName").focus(); return; }
     const list = all.slice(); if (index === null) list.push(n); else list[index] = n;
     saveSupplies(list, "Saved"); closeSheet();
+    return n;
   };
+  $("saveLookS").onclick = () => { const n = $("saveSupply").onclick(); if (n && n.url) openSupply(n); else if (n) toast("Type the part # or item name to get a link."); };
   if ($("delSupply")) $("delSupply").onclick = () => {
     if (!confirmInline($("delSupply"))) return;
     const list = all.slice(); list.splice(index, 1); saveSupplies(list, "Deleted"); closeSheet();
@@ -2451,6 +2457,19 @@ function jtProductLink(siteName, pn, mfr, name) {
 }
 // A link that's just the website's home page, or one Foreman made, gets made again as the tool is typed.
 function jtAutoLink(url) { const u = (url || "").trim(); return !u || sites().some(x => (normalizeUrl(x.url) || x.url).replace(/\/$/, "") === (normalizeUrl(u) || u).replace(/\/$/, "")); }
+// Keeps a sheet's Product link filled in from its part #, maker's # and name as they're typed, unless someone pasted their own.
+function bindAutoLink(ids, start) {
+  let manual = !jtAutoLink(start);
+  const val = k => ids[k] && $(ids[k]) ? $(ids[k]).value.trim() : "";
+  const relink = () => {
+    if (manual) return;
+    const url = jtProductLink($(ids.site).value, val("pn"), val("mfr"), val("name")); $(ids.url).value = url;
+    $(ids.note).textContent = !url ? "" : /product\/details/.test(url) ? "Links to the MSC product page for this MSC #." : /mscdirect/.test(url) ? "Links to an MSC search. Type the 8 digit MSC # to go straight to the product." : "Links to a web search for this item.";
+  };
+  ["name", "pn", "mfr"].forEach(k => ids[k] && $(ids[k]) && $(ids[k]).addEventListener("input", relink)); $(ids.site).addEventListener("change", relink);
+  $(ids.url).addEventListener("input", () => { manual = !!$(ids.url).value.trim(); if (manual) $(ids.note).textContent = ""; else relink(); });
+  relink();
+}
 function editTool(ji, ti) {
   const all = S.jobTooling || [], j = all[ji], t = ti === null ? { website: "MSC Direct" } : j.tools[ti];
   const siteNames = sites().map(s => s.name), cur = ti === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(t);
@@ -2472,15 +2491,7 @@ function editTool(ji, ti) {
      <button class="btn" id="cancel">Cancel</button><button class="btn" id="saveLook" title="Saves the tool and opens its link in Foreman's browser. On the product page, Add to Foreman fills in the picture and numbers.">${GLOBE_ICON}Save and look it up</button><button class="btn primary" id="saveTool">Save</button>`);
   $("sheet").classList.add("wide");
   // Fill the product link in from the part # (or the tool's name) as it's typed, unless someone pasted their own.
-  let manual = !jtAutoLink(t.url);
-  const relink = () => {
-    if (manual) return;
-    const url = jtProductLink($("tSite").value, $("tPn").value.trim(), $("tMfr").value.trim(), $("tName").value.trim()); $("tUrl").value = url;
-    $("tUrlNote").textContent = !url ? "" : /product\/details/.test(url) ? "Links to the MSC product page for this MSC #." : /mscdirect/.test(url) ? "Links to an MSC search. Type the 8 digit MSC # to go straight to the product." : "Links to a web search for this tool.";
-  };
-  ["tName", "tPn", "tMfr"].forEach(id => $(id).addEventListener("input", relink)); $("tSite").addEventListener("change", relink);
-  $("tUrl").addEventListener("input", () => { manual = !!$("tUrl").value.trim(); if (manual) $("tUrlNote").textContent = ""; else relink(); });
-  relink();
+  bindAutoLink({ url: "tUrl", note: "tUrlNote", site: "tSite", pn: "tPn", mfr: "tMfr", name: "tName" }, t.url);
   renderSheetPhoto();
   $("photo").onclick = () => send({ type: "choosePicture" });
   $("tUrl").onchange = () => { const st = supplySite({ url: $("tUrl").value }); if (st) $("tSite").value = st.name; };
