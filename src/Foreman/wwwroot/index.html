@@ -2526,13 +2526,18 @@ function onPoDetail(m) {
   const long = f => f.value.length > 60 || f.value.includes("\n");
   const fields = m.fields.filter(f => f.value !== "0" && f.value !== "0.00").map(f => /^status$/i.test(f.label) ? { ...f, value: poStatusName(f.value) } : f);
   const num = c => c.kind === "money" || c.kind === "number";
+  // EstiTrack's bookkeeping columns (GL #, freight factor, ids…) stay hidden until asked for.
+  const all = !!S.poAllCols, extra = (m.lineColumns || []).filter(c => c.extra).length;
+  const shown = (m.lineColumns || []).map((c, k) => ({ c, k })).filter(x => all || !x.c.extra);
   body.innerHTML = `<div class="po-head">${fields.map(f => `<div class="${long(f) ? "long" : ""}" title="${esc(f.field)}"><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>` +
     (m.lineColumns && m.lineColumns.length
-      ? `<h3 class="chart-h" style="margin-top:18px">Lines <span class="muted" style="font-weight:400;font-size:13px">${m.lines.length}</span></h3>
-         <div class="po-lines"><table class="parts po"><thead><tr>${m.lineColumns.map(c => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead>
-         <tbody>${m.lines.map(r => `<tr>${m.lineColumns.map((c, k) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
-      : S.pos && S.pos.lineTable ? `<div class="muted" style="margin-top:16px">No lines on this PO.</div>` : `<div class="muted" style="margin-top:16px">Foreman hasn't found EstiTrack's PO lines table yet. Pick it under Tables… to see what was ordered.</div>`);
+      ? `<h3 class="chart-h" style="margin-top:18px">Items <span class="muted" style="font-weight:400;font-size:13px">${m.lines.length}</span>${extra ? `<button class="cat-ren" id="poAllCols">${all ? "Fewer columns" : `All columns (+${extra})`}</button>` : ""}</h3>
+         <div class="po-lines"><table class="parts po"><thead><tr>${shown.map(({ c }) => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead>
+         <tbody>${m.lines.map(r => `<tr>${shown.map(({ c, k }) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      : S.pos && S.pos.lineTable ? `<div class="muted" style="margin-top:16px">No items on this PO.</div>` : `<div class="muted" style="margin-top:16px">Foreman hasn't found EstiTrack's PO lines table yet. Pick it under Tables… to see what was ordered.</div>`);
+  if ($("poAllCols")) $("poAllCols").onclick = () => { S.poAllCols = !S.poAllCols; onPoDetail(m); };
 }
+
 function openPoTables() {
   S.estiTables = null;
   openSheet("Which tables hold the POs?", `<div class="pv-loading" style="margin:30px auto"><span class="spin"></span>Looking through EstiTrack's tables…</div>`,
@@ -4337,8 +4342,8 @@ function demoPoDetail(rec) {
   const f = (label, field, value) => ({ label, field, value });
   return { type: "poDetail", record: rec, po: r[0], fields: [f("PO #", "PONO", r[0]), f("PO date", "PODATE", r[1]), f("Vendor", "VENDNO", r[3]), f("Vendor name", "VENDNAME", r[2]), f("Due", "DUEDATE", r[4]),
       f("Buyer", "BUYER", r[5]), f("Status", "STATUS", r[6]), f("Total", "TOTAL", r[7]), f("Ship via", "SHIPVIA", "UPS Ground"), f("Terms", "TERMS", "Net 30"), f("Notes", "NOTES", "Call Dave before shipping. Certs required with the material.")],
-    lineColumns: [["LINENO", "Line", "number"], ["PARTNO", "Part #", "text"], ["DESCRIP", "Description", "text"], ["QTYORD", "Qty ordered", "number"], ["QTYREC", "Qty received", "number"], ["UM", "Unit", "text"], ["PRICE", "Price", "money"], ["EXTPRICE", "Extended", "money"], ["DUEDATE", "Due", "date"], ["JOBNO", "Job #", "text"]].map(([field, label, kind]) => ({ field, label, kind })),
-    lines };
+    lineColumns: [["LINENO", "Line", "number"], ["PARTNO", "Part #", "text"], ["DESCRIP", "Description", "text"], ["QTYORD", "Qty ordered", "number"], ["QTYREC", "Qty received", "number"], ["UM", "Unit", "text"], ["PRICE", "Price", "money"], ["EXTPRICE", "Extended", "money"], ["DUEDATE", "Due", "date"], ["JOBNO", "Job #", "text"], ["GLNUM", "GL #", "text", true]].map(([field, label, kind, extra]) => ({ field, label, kind, extra: !!extra })),
+    lines: lines.map(l => [...l, "6050"]) };
 }
 function demoHost(m) {
   if (m.type === "ready") {

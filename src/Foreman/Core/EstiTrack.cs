@@ -6,7 +6,7 @@ namespace Foreman.Core;
 public sealed record EstiTable(string Name, string Path, int Records, IReadOnlyList<string> Fields, string Modified);
 
 /// <summary>A column shown in the PO list: the table's field and a name people can read.</summary>
-public sealed record EstiColumn(string Field, string Label, string Kind);
+public sealed record EstiColumn(string Field, string Label, string Kind, bool Extra = false);
 
 /// <summary>Everything the Purchase Orders page shows in its list.</summary>
 public sealed class PoList
@@ -182,6 +182,12 @@ public sealed class EstiTrackReader
             hPath = h.Path; headerTable = h.Name;
             if (lPath is null && l is not null) { lPath = l.Path; lineTable = l.Name; }
         }
+        else if (lPath is null && string.IsNullOrWhiteSpace(lineTable))
+        {
+            // The PO table was picked by hand but the lines weren't: still look for them.
+            var (_, l) = Guess(ListTables(folder).Where(t => !string.Equals(t.Path, hPath, StringComparison.OrdinalIgnoreCase)).ToList());
+            if (l is not null) { lPath = l.Path; lineTable = l.Name; }
+        }
 
         var recs = Records(hPath, out var table);
         var fields = table.Fields.Select(f => f.Name).ToList();
@@ -226,8 +232,12 @@ public sealed class EstiTrackReader
             var lp = Prefix(lt.Fields.Select(f => f.Name));
             var mine = lines.Where(r => SamePo(r.Text(lpo), number)).ToList();
             // Only the columns that have something in them on this PO, without repeating the PO number.
+            // Only the columns that have something in them on this PO. The ones people read (line, part, description,
+            // quantities, price, due) come first; EstiTrack's bookkeeping columns are marked Extra and shown on request.
             var cols = lt.Fields.Where(f => !f.Name.Equals(lpo, StringComparison.OrdinalIgnoreCase) && (Qty.IsMatch(f.Name) ? mine.Any(r => r.Text(f.Name).Length > 0) : mine.Any(r => r.Text(f.Name) is { Length: > 0 } v && v is not ("0" or "0.00"))))
-                .Select(f => new EstiColumn(f.Name, Label(f.Name, lp), Kind(f))).ToList();
+                .Select(f => (f, rank: LineRank(Core(f.Name, lp))))
+                .OrderBy(x => x.rank < 0 ? 1 : 0).ThenBy(x => x.rank < 0 ? 0 : x.rank)
+                .Select(x => new EstiColumn(x.f.Name, Label(x.f.Name, lp), Kind(x.f), Extra: x.rank < 0)).ToList();
             detail.LineColumns.AddRange(cols);
             detail.Lines.AddRange(mine.Select(r => cols.Select(c => r.Text(c.Field)).ToList()));
         }
@@ -286,6 +296,12 @@ public sealed class EstiTrackReader
         ["SP_AD3"] = "Supplier address 3", ["CUR_COD"] = "Currency", ["CUR_RAT"] = "Exchange rate", ["TAX_EXE"] = "Tax exempt", ["DOCKTOS"] = "Dock to stock",
         ["BATCH"] = "Batch", ["QTY_ORD"] = "Qty ordered", ["QTY_REC"] = "Qty received", ["QTY_RCV"] = "Qty received", ["UNIT_PR"] = "Unit price", ["EXT_PR"] = "Extended",
         ["PART_NO"] = "Part #", ["PART_NU"] = "Part #", ["DESC"] = "Description", ["LINE_NO"] = "Line", ["ITEM_NO"] = "Item #", ["JOB_NO"] = "Job #", ["REQ_DAT"] = "Required",
+        ["LINE_NU"] = "Line", ["TRAN_TY"] = "Type", ["ORDER_N"] = "Order #", ["DIST_CO"] = "Distribution", ["QTY_SHI"] = "Qty received", ["QTY_CON"] = "Qty con.",
+        ["UNIT_TY"] = "Unit", ["EXT_PRI"] = "Extended", ["REXT_PR"] = "Received ext.", ["NOTE_FL"] = "Has note", ["INVENT_"] = "Inventory", ["RAW_MAT"] = "Raw material",
+        ["REL_NUM"] = "Release", ["OP_NUM"] = "Op", ["GL_NUM"] = "GL #", ["MARKUP"] = "Markup", ["EXT_DES"] = "More description", ["PRICEUO"] = "Price unit",
+        ["FRT_FAC"] = "Freight factor", ["TE"] = "T/E", ["TAX_RAT"] = "Tax rate", ["DISCOUN"] = "Discount", ["WEIGHT"] = "Weight", ["PART_NU"] = "Part #",
+        ["NET_AMT"] = "Net", ["TAXES"] = "Taxes", ["TOT_AMT"] = "Total", ["REC_DAT"] = "Received", ["CONTACT"] = "Contact", ["INV_NUM"] = "Invoice #", ["INV_DAT"] = "Invoice date",
+        ["RFQ"] = "RFQ", ["PLANNER"] = "Planner", ["TYPE"] = "Type", ["BLANKET"] = "Blanket", ["APPR_ST"] = "Approval", ["APPR_DA"] = "Approved", ["APPR_ME"] = "Approved by",
         ["FOB"] = "FOB", ["CONFIRM"] = "Confirm to", ["CONTACT"] = "Contact", ["PHONE"] = "Phone", ["EXTPRICE"] = "Extended", ["EXT"] = "Extended",
     };
 
@@ -297,6 +313,29 @@ public sealed class EstiTrackReader
         var s = core.Replace('_', ' ').Trim().ToLowerInvariant();
         s = Regex.Replace(s, @"\bpo\b", "PO");
         return s.Length == 0 ? field : char.ToUpperInvariant(s[0]) + s[1..];
+    }
+
+    private static readonly Regex[] LineOrder =
+    {
+        new(@"^(LINE|LINE_?NU?M?|LINE_?NO|LN|SEQ)$", RegexOptions.IgnoreCase),
+        new(@"^(PART|PART_?(NU|NUM|NO)|ITEM|ITEM_?NO)$", RegexOptions.IgnoreCase),
+        new(@"^(DESC|DESCR|DESCRIP|DESCRIPTION|EXT_?DES)$", RegexOptions.IgnoreCase),
+        new(@"^(ORDER_?N|ORDER_?NO|JOB|JOB_?NO|SO_?NUM)$", RegexOptions.IgnoreCase),
+        new(@"^(OP_?NUM|OP_?NO)$", RegexOptions.IgnoreCase),
+        new(@"^QTY_?ORD", RegexOptions.IgnoreCase),
+        new(@"^QTY_?(SHI|REC|RCV|CON)", RegexOptions.IgnoreCase),
+        new(@"^(UNIT_?TY|UM|UOM|UNIT)$", RegexOptions.IgnoreCase),
+        new(@"^(UNIT_?PR|PRICE|UNITPRICE|COST)$", RegexOptions.IgnoreCase),
+        new(@"^(EXT_?PRI?|EXTPRICE|EXT)$", RegexOptions.IgnoreCase),
+        new(@"^(DATE|DUE|DUE_?DAT|DUE_?DATE|REQ_?DAT|PROM_?DA)$", RegexOptions.IgnoreCase),
+        new(@"^(NOTE|NOTES)$", RegexOptions.IgnoreCase),
+    };
+
+    /// <summary>Where a PO line column goes, or -1 for EstiTrack's own bookkeeping columns (GL number, tax, freight, ids).</summary>
+    private static int LineRank(string core)
+    {
+        for (var i = 0; i < LineOrder.Length; i++) if (LineOrder[i].IsMatch(core)) return i;
+        return -1;
     }
 
     /// <summary>PO numbers match whether or not one side has EstiTrack's leading zeros (0038395 and 38395).</summary>
