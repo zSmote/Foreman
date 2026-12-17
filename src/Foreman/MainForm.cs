@@ -25,6 +25,7 @@ public sealed class MainForm : Form
     private AppSettings _settings = SettingsStore.Load();
     private List<Part> _parts = new();
     private List<Supply> _supplies = new();
+    private readonly EstiTrackReader _esti = new();
     private List<JobTools> _jobTooling = new();
     private ScheduleData? _schedule;
     private string? _scheduleError;
@@ -289,6 +290,66 @@ public sealed class MainForm : Form
             case "browseDataFolder":
                 if (PickFolder("Choose where Foreman saves the parts list", (string?)m["current"]) is { } data)
                     Post(new { type = "dataFolderPicked", path = data });
+                break;
+
+            case "browseEstiFolder":
+                if (PickFolder("Choose EstiTrack's data folder (the one with the .dbf files)", (string?)m["current"] ?? _settings.EstiTrackFolder) is { } esti)
+                {
+                    if ((string?)m["from"] == "pos")
+                    {
+                        _settings.EstiTrackFolder = esti; _settings.PoTable = ""; _settings.PoLineTable = "";
+                        SettingsStore.Save(_settings);
+                        PostState();
+                        await LoadPosAsync();
+                        await CheckLinksAsync();
+                    }
+                    else Post(new { type = "estiFolderPicked", path = esti });
+                }
+                break;
+
+            case "loadPos":
+                await LoadPosAsync();
+                break;
+
+            case "poDetail":
+            {
+                var rec = (int?)m["record"] ?? 0;
+                var s = _settings;
+                try
+                {
+                    var d = await Task.Run(() => _esti.Detail(s.EstiTrackFolder, (string?)m["header"] ?? s.PoTable, (string?)m["lines"] ?? s.PoLineTable, rec));
+                    Post(new { type = "poDetail", record = rec, po = d.Po, fields = d.Fields.Select(f => new { label = f.Label, field = f.Field, value = f.Value }), lineColumns = d.LineColumns, lines = d.Lines });
+                }
+                catch (Exception ex)
+                {
+                    if (ex is not EstiTrackException) Log.Error($"EstiTrack: couldn't read PO record {rec}", ex);
+                    Post(new { type = "poDetail", record = rec, error = ex is EstiTrackException ? ex.Message : Friendly(ex) });
+                }
+                break;
+            }
+
+            case "estiTables":
+            {
+                var folderNow = _settings.EstiTrackFolder;
+                try
+                {
+                    var tables = await Task.Run(() => EstiTrackReader.ListTables(folderNow.Trim()));
+                    var (gh, gl) = EstiTrackReader.Guess(tables);
+                    Post(new { type = "estiTables", tables = tables.Select(t => new { t.Name, t.Records, t.Fields, t.Modified }), guessHeader = gh?.Name ?? "", guessLines = gl?.Name ?? "" });
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("EstiTrack: couldn't list the tables", ex);
+                    Post(new { type = "estiTables", tables = Array.Empty<object>(), error = Friendly(ex) });
+                }
+                break;
+            }
+
+            case "pickPoTables":
+                _settings.PoTable = ((string?)m["header"] ?? "").Trim();
+                _settings.PoLineTable = ((string?)m["lines"] ?? "").Trim();
+                SettingsStore.Save(_settings);
+                await LoadPosAsync();
                 break;
 
             case "browseJobFolder":
@@ -1086,6 +1147,25 @@ public sealed class MainForm : Form
         _ = CheckLinksAsync();
     }
 
+    /// <summary>Reads the PO list out of EstiTrack and sends it to the page. EstiTrack's files are only read, never changed.</summary>
+    private async Task LoadPosAsync()
+    {
+        var s = _settings;
+        if (string.IsNullOrWhiteSpace(s.EstiTrackFolder)) { Post(new { type = "pos", notSet = true }); return; }
+        try
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var list = await Task.Run(() => _esti.Load(s.EstiTrackFolder, s.PoTable, s.PoLineTable));
+            Log.Info($"EstiTrack: read {list.Total:N0} POs from {list.HeaderTable} (lines: {(list.LineTable.Length > 0 ? list.LineTable : "none")}) in {sw.Elapsed.TotalSeconds:0.0}s");
+            Post(new { type = "pos", list.Folder, list.HeaderTable, list.LineTable, list.PoField, list.Columns, list.Rows, list.Records, list.Total, list.ReadAt });
+        }
+        catch (Exception ex)
+        {
+            if (ex is not EstiTrackException) Log.Error("EstiTrack: couldn't read the POs", ex);
+            Post(new { type = "pos", error = ex is EstiTrackException ? ex.Message : Friendly(ex), pick = ex is EstiTrackException && ex.Message.Contains("Pick it") });
+        }
+    }
+
     private static string Friendly(Exception ex) => ex switch
     {
         IOException io when io.HResult == unchecked((int)0x80070020) => "The schedule file is busy right now. Try again in a moment.",
@@ -1167,6 +1247,8 @@ public sealed class MainForm : Form
                     string.IsNullOrWhiteSpace(s.LayoutTemplate) ? new("Blank layout", false, "not set")
                         : !FileOk(s.LayoutTemplate.Trim()) ? new("Blank layout", false, "file not found") : new("Blank layout", true, ""),
                 };
+                if (!string.IsNullOrWhiteSpace(s.EstiTrackFolder))
+                    list.Add(DirOk(s.EstiTrackFolder.Trim()) ? new("EstiTrack data", true, "") : new("EstiTrack data", false, "folder not found"));
                 // Foreman's own lists are optional: blank means this PC. Only a folder that's set and missing is a problem.
                 if (!string.IsNullOrWhiteSpace(s.DataFolder))
                     list.Add(DirOk(s.DataFolder.Trim()) ? new("Foreman's own lists", true, "") : new("Foreman's own lists", false, "folder not found"));

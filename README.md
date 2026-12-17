@@ -40,6 +40,10 @@ Needs Windows 10 or 11 (64-bit). It uses the Edge WebView2 runtime that ships wi
 - **Recent changes on Home:** when someone else saves the schedule, Foreman compares it with the last copy it saw
   and lists what changed and who saved it (from the workbook's "last saved by"). Kept in
   `%APPDATA%\Foreman\activity.json` and `schedule-snapshot.json`.
+- **Purchase Orders (Visual EstiTrack):** EstiTrack is a Visual FoxPro program and keeps its data in .dbf tables.
+  Pick that folder under Configuration > Shop files > EstiTrack data (or from the Purchase Orders page). Foreman
+  only ever reads those files, shared, so EstiTrack keeps working; nothing in EstiTrack is changed. It finds the PO
+  table and the PO lines table by their names and columns; **Tables…** on the page picks them by hand if the guess is wrong.
 - **Settings:** `%APPDATA%\Foreman\settings.json`
 - **Davenport parts list:** `%APPDATA%\Foreman\parts.json` (or the folder set under "Save parts in"), with part
   pictures in an `images` folder next to it. A `.bak` of the previous version is kept on every save.

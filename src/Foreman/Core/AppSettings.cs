@@ -35,6 +35,13 @@ public sealed class AppSettings
     /// <summary>The shop's blank set-up sheet (.doc or .docx) that new layouts start from.</summary>
     public string LayoutTemplate { get; set; } = "";
 
+    /// <summary>Visual EstiTrack's data folder (its FoxPro .dbf tables), e.g. \\server\EstiTrack\Data. Only ever read.</summary>
+    public string EstiTrackFolder { get; set; } = "";
+
+    /// <summary>The EstiTrack tables that hold PO headers and PO lines, by name. Blank means Foreman finds them.</summary>
+    public string PoTable { get; set; } = "";
+    public string PoLineTable { get; set; } = "";
+
     /// <summary>Where this app keeps its own data (the parts list). Blank means the default folder.</summary>
     public string DataFolder { get; set; } = "";
 
@@ -86,6 +93,8 @@ public sealed class AppSettings
         ChartHidden = from.ChartHidden;
         Cycle = from.Cycle;
         LayoutTemplate = from.LayoutTemplate;
+        PoTable = from.PoTable;
+        PoLineTable = from.PoLineTable;
     }
 
     public string ScheduleFilePath =>
