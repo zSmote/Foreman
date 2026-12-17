@@ -18,6 +18,8 @@ public sealed class PoList
     public List<EstiColumn> Columns { get; init; } = new();
     public List<List<string>> Rows { get; init; } = new();
     public List<int> Records { get; init; } = new();
+    /// <summary>For each row, the words on its items (descriptions, part numbers, job numbers), so a search finds a PO by what was ordered.</summary>
+    public List<string> ItemText { get; init; } = new();
     public int Total { get; init; }
     /// <summary>How many days back the list goes (31 for the past month), or 0 when it holds every PO.</summary>
     public int Days { get; init; }
@@ -210,11 +212,31 @@ public sealed class EstiTrackReader
         }
         else days = 0;
         var shown = ordered.Take(MaxRows).ToList();
+
+        // What each PO ordered, for searching by part, description or job number.
+        var itemText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (lPath is not null)
+        {
+            try
+            {
+                var lines = Records(lPath, out var lt);
+                var lnames = lt.Fields.Select(f => f.Name).ToList();
+                var lp = Prefix(lnames);
+                var lpo = FindPoField(lnames);
+                var words = lt.Fields.Where(f => f.Type is 'C' && LineRank(Core(f.Name, lp)) is >= 0 and <= 4).Select(f => f.Name).ToList();
+                if (lpo is not null)
+                    foreach (var g in lines.GroupBy(r => PoKey(r.Text(lpo))))
+                        itemText[g.Key] = string.Join(" ", g.SelectMany(r => words.Select(w => r.Text(w))).Where(v => v.Length > 0).Distinct());
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException) { Log.Warn($"EstiTrack: couldn't read the PO items for searching: {ex.Message}"); }
+        }
+
         return new PoList
         {
             Folder = folder, HeaderTable = headerTable, LineTable = lPath is null ? "" : lineTable, PoField = po,
             Columns = columns, Rows = shown.Select(r => columns.Select(c => r.Text(c.Field)).ToList()).ToList(),
-            Records = shown.Select(r => r.Number).ToList(), Total = recs.Count, Days = days, ReadAt = DateTime.Now.ToString("h:mm tt"),
+            Records = shown.Select(r => r.Number).ToList(),
+            ItemText = shown.Select(r => itemText.TryGetValue(PoKey(r.Text(po)), out var t) ? t : "").ToList(), Total = recs.Count, Days = days, ReadAt = DateTime.Now.ToString("h:mm tt"),
         };
     }
 
@@ -247,8 +269,21 @@ public sealed class EstiTrackReader
                 .Select(f => (f, rank: LineRank(Core(f.Name, lp))))
                 .OrderBy(x => x.rank < 0 ? 1 : 0).ThenBy(x => x.rank < 0 ? 0 : x.rank)
                 .Select(x => new EstiColumn(x.f.Name, Label(x.f.Name, lp), Kind(x.f), Extra: x.rank < 0)).ToList();
+            var rows = mine.Select(r => cols.Select(c => r.Text(c.Field)).ToList()).ToList();
+
+            // The shop starts an item's description with the job it's for ("2413 5/16 SOLID CARBIDE 2 FLUTE").
+            // When EstiTrack has no job column filled in, that number becomes the Job # column.
+            var desc = cols.FindIndex(c => LineRank(Core(c.Field, lp)) == 2);
+            var hasJob = cols.Any(c => LineRank(Core(c.Field, lp)) == 3);
+            if (desc >= 0 && !hasJob && rows.Any(r => JobAtStart.IsMatch(r[desc])))
+            {
+                var at = cols.FindIndex(c => LineRank(Core(c.Field, lp)) is < 0 or > 1);
+                if (at < 0) at = cols.Count;
+                cols.Insert(at, new EstiColumn("", "Job #", "text"));
+                foreach (var r in rows) r.Insert(at, JobAtStart.Match(r[desc]) is { Success: true } m ? m.Groups[1].Value : "");
+            }
             detail.LineColumns.AddRange(cols);
-            detail.Lines.AddRange(mine.Select(r => cols.Select(c => r.Text(c.Field)).ToList()));
+            detail.Lines.AddRange(rows);
         }
         return detail;
     }
@@ -346,6 +381,12 @@ public sealed class EstiTrackReader
         for (var i = 0; i < LineOrder.Length; i++) if (LineOrder[i].IsMatch(core)) return i;
         return -1;
     }
+
+    /// <summary>A job number at the start of an item's description: 3 to 6 digits, maybe a letter (569a), then a space.</summary>
+    private static readonly Regex JobAtStart = new(@"^\s*(\d{3,6}[A-Za-z]?)\s+\S", RegexOptions.Compiled);
+
+    /// <summary>A PO number to look up by: leading zeros and spaces don't matter.</summary>
+    private static string PoKey(string po) { var t = po.Trim(); return long.TryParse(t, out var n) ? n.ToString() : t.ToUpperInvariant(); }
 
     /// <summary>PO numbers match whether or not one side has EstiTrack's leading zeros (0038395 and 38395).</summary>
     private static bool SamePo(string a, string b) =>

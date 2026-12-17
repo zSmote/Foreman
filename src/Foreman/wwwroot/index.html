@@ -2403,7 +2403,7 @@ function renderPos() {
   const ok = p && !p.error && !p.notSet;
   const sub = ok ? `${p.total.toLocaleString()} PO${p.total === 1 ? "" : "s"} in EstiTrack${p.days ? ` &middot; showing the past month (${p.rows.length.toLocaleString()}) <a href="#" id="poAll">Load all</a>` : ""} &middot; read at ${esc(p.readAt)} &middot; view only`
     : p && p.notSet ? "Not connected to EstiTrack" : p && p.error ? "Can't read EstiTrack" : "Reading EstiTrack…";
-  head(navLabel("pos"), sub, (ok ? searchBox("poSearch", "PO #, vendor, part or anything", S.poQuery || "") : "") +
+  head(navLabel("pos"), sub, (ok ? searchBox("poSearch", "PO #, supplier, job #, item…", S.poQuery || "") : "") +
     (ok ? `<button class="btn" id="poTables" title="Which EstiTrack tables hold the POs">Tables…</button>` : "") +
     `<button class="btn icon" id="poRefresh" title="Read EstiTrack again">${REFRESH_ICON}</button>`);
   $("poRefresh").onclick = () => { S.posLoading = true; send({ type: "loadPos", all: !!S.posAll }); toast("Reading EstiTrack…"); };
@@ -2510,7 +2510,7 @@ function renderPosRows() {
   for (let i = 0; i < p.rows.length; i++) {
     const r = p.rows[i];
     if (tests.some(t => !t(r))) continue;
-    if (q && !r.some(v => v.toLowerCase().includes(q))) continue;
+    if (q && !r.some(v => v.toLowerCase().includes(q)) && !((p.itemText || [])[i] || "").toLowerCase().includes(q)) continue;
     idx.push(i);
   }
   if (S.poSort) {
