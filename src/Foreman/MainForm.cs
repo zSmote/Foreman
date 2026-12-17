@@ -854,7 +854,7 @@ public sealed class MainForm : Form
         var loaded = _schedule;
         if (loaded is null) { Post(new { type = "scheduleSaveFailed", message = "The schedule isn't loaded." }); return; }
         var edits = (m["edits"]?.AsArray() ?? new JsonArray())
-            .Select(e => new CellEdit((int)e!["row"]!, (int)e["column"]!, (string?)e["old"] ?? "", (string?)e["new"] ?? "", (string?)e["fill"]))
+            .Select(e => new CellEdit((int)e!["row"]!, (int)e["column"]!, (string?)e["old"] ?? "", (string?)e["new"] ?? "", (string?)e["fill"], (bool?)e["bold"]))
             .ToList();
         var newRows = (m["newRows"]?.AsArray() ?? new JsonArray())
             .Select(r => r!.AsArray().Select(v => (string?)v ?? "").ToArray())

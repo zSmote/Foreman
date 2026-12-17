@@ -332,6 +332,8 @@
   .sched-zoom { transform-origin: 0 0; }
   .key span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary); background: var(--fill); border-radius: 20px; padding: 3px 10px 3px 6px; }
   .key i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid rgba(0,0,0,.08); }
+  .btn.bold-btn { height: 30px; padding: 0 12px; background: white; border: 1px solid var(--separator); }
+  .btn.bold-btn b { font-weight: 900; font-size: 15px; }
   .swatches { display: inline-flex; gap: 5px; align-items: center; }
   .swatches button { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(0,0,0,.15); padding: 0; cursor: default; }
   .swatches button.none { background: white; position: relative; overflow: hidden; }
@@ -2964,7 +2966,7 @@ function bindSchedZoom() {
 window.addEventListener("resize", () => { if (S.view === "schedule" && schedZoomSetting() === 0) applySchedZoom(); });
 /* Editing: changes are kept here until Save, then written into the shop's file by Foreman (backup first, never over someone else's change). */
 function schedChangeCount() {
-  return Object.values(S.schedEdits).filter(e => e.new !== e.old || e.fill !== undefined).length + S.schedNew.filter(r => r.some(v => v.trim())).length;
+  return Object.values(S.schedEdits).filter(schedChanged).length + S.schedNew.filter(r => r.some(v => v.trim())).length;
 }
 function confirmDiscard(n) {
   // No browser pop-ups inside Foreman: ask with a sheet, and carry on from its button.
@@ -2983,14 +2985,13 @@ function updateSchedSave() {
 function renderScheduleEditor(sc, rows, jc) {
   const cell = (i, ci, v) => {
     const row = sc.rowNumbers[i], e = S.schedEdits[row + ":" + ci], val = e ? e.new : v;
-    let look = sc.looks && sc.looks[i][ci];
-    if (e && e.fill !== undefined) look = Object.assign({}, look || {}, { f: e.fill || null });
-    return `<td contenteditable="plaintext-only" spellcheck="false" data-row="${row}" data-c="${ci}" class="${ci === jc ? "strong " : ""}${e && (e.new !== e.old || e.fill !== undefined) ? "changed" : ""}" style="${cellFill(look)}">${esc(val)}</td>`;
+    return `<td contenteditable="plaintext-only" spellcheck="false" data-row="${row}" data-c="${ci}" class="${ci === jc ? "strong " : ""}${e && schedChanged(e) ? "changed" : ""}" style="${cellFill(editLook(sc, i, ci, e))}">${esc(val)}</td>`;
   };
   const colors = sc.looks ? sheetColors(sc) : [];
   $("content").innerHTML = `<div class="edit-bar"><span>Click a cell to change it. Save writes to <b>${esc(sc.fileName)}</b> after making a backup.
       <span class="swatch" style="background:white;box-shadow:inset 0 0 0 2px #f5b400"></span>changed<span class="swatch" style="background:var(--accent-soft)"></span>new job</span><span class="grow"></span>
       ${colors.length ? `<span class="muted" style="white-space:nowrap">Cell color</span><span class="swatches">${colors.map(c => `<button data-fill="${esc(c.fill)}" title="${esc(c.text || c.fill)}" style="background:${esc(c.fill)}"></button>`).join("")}<button class="none" data-fill="" title="No color"></button></span>` : ""}
+      <button class="btn bold-btn" id="boldCell" title="Make the cell's text bold, or not bold (Ctrl+B)"><b>B</b> Bold</button>
       <a id="backups">Backups</a></div>
     ${schedBar(sc)}
     <div class="sched-zoom" id="schedZoom"><table class="sched editing ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
@@ -3008,16 +3009,31 @@ function renderScheduleEditor(sc, rows, jc) {
       const e = S.schedEdits[key] || { row, column: ci, old: sc.rows[i][ci], new: sc.rows[i][ci] };
       const orig = (sc.looks && sc.looks[i][ci] && sc.looks[i][ci].f) || "";
       if ((b.dataset.fill || "").toLowerCase() === orig.toLowerCase()) delete e.fill; else e.fill = b.dataset.fill;
-      if (e.new === e.old && e.fill === undefined) delete S.schedEdits[key]; else S.schedEdits[key] = e;
-      const look = Object.assign({}, (sc.looks && sc.looks[i][ci]) || {}, { f: (e.fill !== undefined ? e.fill : orig) || null });
-      td.setAttribute("style", cellFill(look));
+      if (!schedChanged(e)) delete S.schedEdits[key]; else S.schedEdits[key] = e;
+      td.setAttribute("style", cellFill(editLook(sc, i, ci, e)));
       td.classList.toggle("changed", !!S.schedEdits[key]);
       updateSchedSave();
     };
   });
+  const toggleBold = () => {
+    const td = S.lastCell;
+    if (!td || td.dataset.row === undefined || !document.body.contains(td)) { toast("Click a cell first, then press Bold."); return; }
+    const row = +td.dataset.row, ci = +td.dataset.c, key = row + ":" + ci, i = sc.rowNumbers.indexOf(row);
+    const e = S.schedEdits[key] || { row, column: ci, old: sc.rows[i][ci], new: sc.rows[i][ci] };
+    const orig = !!(sc.looks && sc.looks[i][ci] && sc.looks[i][ci].b);
+    const now = e.bold !== undefined ? e.bold : orig;
+    if (!now === orig) delete e.bold; else e.bold = !now;
+    if (!schedChanged(e)) delete S.schedEdits[key]; else S.schedEdits[key] = e;
+    td.setAttribute("style", cellFill(editLook(sc, i, ci, e)));
+    td.classList.toggle("changed", !!S.schedEdits[key]);
+    updateSchedSave();
+  };
+  $("boldCell").onmousedown = e => e.preventDefault(); // keep the cell selected
+  $("boldCell").onclick = toggleBold;
   $("content").querySelectorAll("td[contenteditable]").forEach(td => {
     td.onfocus = () => { S.lastCell = td; };
     td.onkeydown = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); if (td.dataset.row !== undefined) toggleBold(); return; }
       if (e.key === "Enter") { e.preventDefault(); const next = td.parentElement.nextElementSibling?.children[td.cellIndex]; (next || td).focus(); if (!next) td.blur(); }
       if (e.key === "Escape") { e.stopPropagation(); td.blur(); }
     };
@@ -3029,7 +3045,7 @@ function renderScheduleEditor(sc, rows, jc) {
         const row = +td.dataset.row, key = row + ":" + ci;
         const prev = S.schedEdits[key], old = prev ? prev.old : sc.rows[sc.rowNumbers.indexOf(row)][ci];
         const e = Object.assign(prev || { row, column: ci, old }, { new: v });
-        if (v === old && e.fill === undefined) delete S.schedEdits[key]; else S.schedEdits[key] = e;
+        if (!schedChanged(e)) delete S.schedEdits[key]; else S.schedEdits[key] = e;
         td.classList.toggle("changed", !!S.schedEdits[key]);
       }
       updateSchedSave();
@@ -3047,7 +3063,7 @@ function editScheduleCell(row, ci) {
   td.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function saveSchedule() {
-  const edits = Object.values(S.schedEdits).filter(e => e.new !== e.old || e.fill !== undefined);
+  const edits = Object.values(S.schedEdits).filter(schedChanged);
   const newRows = S.schedNew.filter(r => r.some(v => v.trim()));
   if (!edits.length && !newRows.length) return;
   S.schedSaving = true; updateSchedSave();
@@ -3105,8 +3121,17 @@ function cellInk(l) {
   return c && !["#000000", "#ffffff", "#fff"].includes(c) ? l.c : "#1d1d1f";
 }
 function cellFill(l) {
-  if (!l || !l.f) return "";
-  return `background-color:${l.f};color:${cellInk(l)};`;
+  if (!l) return "";
+  return (l.f ? `background-color:${l.f};color:${cellInk(l)};` : "") + (l.b ? "font-weight:800;" : "");
+}
+// A schedule edit counts if the text, the color or bold changed.
+function schedChanged(e) { return e.new !== e.old || e.fill !== undefined || e.bold !== undefined; }
+// How a cell looks in Edit: the sheet's look with any color or bold change on top.
+function editLook(sc, i, ci, e) {
+  const look = Object.assign({}, (sc.looks && sc.looks[i] && sc.looks[i][ci]) || {});
+  if (e && e.fill !== undefined) look.f = e.fill || null;
+  if (e && e.bold !== undefined) look.b = e.bold;
+  return look;
 }
 /* One schedule cell for viewing: colored cells become tags, the first column a machine badge, notes in gray. */
 function xlCell(sc, v, l, ci) {
