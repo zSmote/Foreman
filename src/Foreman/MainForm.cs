@@ -231,14 +231,7 @@ public sealed class MainForm : Form
                     var jtPn = ((string?)pf["partNumber"] ?? "").Trim();
                     var tool = _jobTooling.FirstOrDefault(j => string.Equals(j.Job.Trim(), jtJob, StringComparison.OrdinalIgnoreCase))?
                         .Tools.FirstOrDefault(t => string.Equals(t.PartNumber.Trim(), jtPn, StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(t.Picture));
-                    if (tool is not null && await WebSearchPanel.DownloadPictureAsync(jtImg, _webSearch?.CurrentUrl) is { } got)
-                    {
-                        var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
-                        Directory.CreateDirectory(dir);
-                        var name = Guid.NewGuid().ToString("N")[..12] + got.Ext;
-                        await File.WriteAllBytesAsync(Path.Combine(dir, name), got.Bytes);
-                        tool.Picture = "images/" + name;
-                    }
+                    if (tool is not null && await KeepWebPictureAsync(jtImg) is { } jtPic) tool.Picture = jtPic;
                 }
                 new JobToolingStore(_settings.EffectiveDataFolder).Save(_jobTooling);
                 PostState();
@@ -247,6 +240,16 @@ public sealed class MainForm : Form
 
             case "saveSupplies":
                 _supplies = m["supplies"].Deserialize<List<Supply>>(Web) ?? new();
+                // An item added from a product page: save its picture next to the parts pictures.
+                if (m["pictureFor"] is { } spf && (string?)spf["imageUrl"] is { Length: > 0 } supImg && Uri.TryCreate(supImg, UriKind.Absolute, out var supUri) && supUri.Scheme is "http" or "https")
+                {
+                    var supPn = ((string?)spf["partNumber"] ?? "").Trim();
+                    var supName = ((string?)spf["name"] ?? "").Trim();
+                    var item = _supplies.FirstOrDefault(x => string.IsNullOrEmpty(x.Picture) && (supPn.Length > 0
+                        ? string.Equals(x.PartNumber.Trim(), supPn, StringComparison.OrdinalIgnoreCase)
+                        : string.Equals(x.Name.Trim(), supName, StringComparison.OrdinalIgnoreCase)));
+                    if (item is not null && await KeepWebPictureAsync(supImg) is { } supPic) item.Picture = supPic;
+                }
                 new SuppliesStore(_settings.EffectiveDataFolder).Save(_supplies);
                 PostState();
                 if ((string?)m["toast"] is { Length: > 0 } supText) Post(new { type = "toast", text = supText });
@@ -1518,6 +1521,17 @@ public sealed class MainForm : Form
             part.Picture = "";
             Log.Error($"Picture: couldn't save {partNo} to the parts list", ex);
         }
+    }
+
+    /// <summary>Downloads a product picture from the page open in Foreman's browser into the images folder. Null if it couldn't.</summary>
+    private async Task<string?> KeepWebPictureAsync(string imageUrl)
+    {
+        if (await WebSearchPanel.DownloadPictureAsync(imageUrl, _webSearch?.CurrentUrl) is not { } got) return null;
+        var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
+        Directory.CreateDirectory(dir);
+        var name = Guid.NewGuid().ToString("N")[..12] + got.Ext;
+        await File.WriteAllBytesAsync(Path.Combine(dir, name), got.Bytes);
+        return "images/" + name;
     }
 
     /// <summary>Keeps a website tile's logo in the data folder (images\sites) and tells the page.</summary>

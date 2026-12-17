@@ -273,7 +273,8 @@
   td.strong { font-weight: 600; }
   table.editing td { cursor: text; }
   table.editing td[contenteditable] { outline: none; }
-  table.editing td[contenteditable]:focus { box-shadow: inset 0 0 0 2px var(--accent); background: white !important; border-radius: 4px; }
+  /* The cell being typed in keeps its color (red stays red); only uncolored cells turn white. */
+  table.editing td[contenteditable]:focus { box-shadow: inset 0 0 0 2px var(--accent); background-color: white; border-radius: 4px; }
   table.editing tbody tr:hover td { background: transparent; }
   table.editing td.changed { box-shadow: inset 0 0 0 2px #f5b400; }
   /* The shop schedule: Excel colors shown as soft tags, not filled cells */
@@ -303,6 +304,7 @@
   body.glass table.sched:not(.editing) tbody tr:hover td { background-color: rgba(var(--accent-rgb), .16); }
   /* Schedule, Excel style: the color key over its columns, filled cells, the notes as bars underneath */
   table.sched thead { position: sticky; top: 0; z-index: 3; }
+  table.sched.editing thead { top: var(--editbar-h, 0px); }
   table.sched thead th { position: static; }
   table.sched thead tr:not(.xk-row) th { background-color: #fbf9f4; }
   table.sched tr.xk-row th { padding: 7px 8px; font-size: 11px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; text-align: center; white-space: nowrap; border-bottom: 0; border-left-color: rgba(255,255,255,.6); }
@@ -341,6 +343,8 @@
   .swatches button:hover { transform: scale(1.12); }
   table.editing tr.newrow td { background: var(--accent-soft); }
   .edit-bar { display: flex; align-items: center; gap: 10px; background: var(--accent-softer); border: 1px solid var(--accent-line); border-radius: 10px; padding: 9px 14px; margin: 0 0 12px; font-size: 13px; }
+  /* While editing, the bar with the cell colors and Bold stays at the top when the schedule scrolls. */
+  .edit-bar { position: sticky; top: 0; z-index: 6; box-shadow: 0 6px 16px -10px rgba(0,0,0,.35); }
   .edit-bar .grow { flex: 1; }
   .edit-bar a { color: var(--accent); cursor: default; }
   .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.08); }
@@ -2604,8 +2608,8 @@ function renderSuppliesTable() {
   const cats = Object.keys(groups).sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
   $("content").innerHTML = (q ? backBar("supBack", "Back to all supplies", foundText(rows.length, "item", q)) : "") + (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
     (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span><button class="cat-ren" data-rencat="${esc(c)}" title="${c ? "Rename this category" : "Give these items a category"}">${PEN_ICON}${c ? "Rename" : "Name it"}</button></h3>
-      <table class="parts sup"><thead><tr><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
-      ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
+      <table class="parts sup"><thead><tr><th class="jt-pic"></th><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
+      ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="jt-pic">${thumb(it, "thumb")}</td><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
         <td><span class="sup-pn">${esc(it.partNumber)}</span></td><td>${supplyChip(it)}</td><td>${it.price ? money(it.price) : ""}</td>
         <td class="sup-acts">${it.partNumber ? `<button class="btn icon" data-copy="${i}" title="Copy part number">${COPY_ICON}</button>` : ""}${it.url ? `<button class="btn icon" data-open="${i}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`).join("")
       : `<div class="empty"><b>Nothing matches “${esc(q || site)}”</b>Try another word, or add it with New item.</div>`);
@@ -2650,9 +2654,9 @@ function renameCategory(old) {
   };
   setTimeout(() => { $("catName").focus(); $("catName").select(); }, 30);
 }
-function saveSupplies(list, toastText) {
+function saveSupplies(list, toastText, pictureFor) {
   list.sort((a, b) => (a.category || "~").localeCompare(b.category || "~") || a.name.localeCompare(b.name));
-  S.supplies = list; send({ type: "saveSupplies", supplies: list, toast: toastText || "" });
+  S.supplies = list; send({ type: "saveSupplies", supplies: list, toast: toastText || "", pictureFor: pictureFor || null });
   if (!host) { if (toastText) toast(toastText); render(); }
 }
 function editSupply(index) {
@@ -2660,8 +2664,10 @@ function editSupply(index) {
   const cats = [...new Set(all.map(x => x.category).filter(Boolean))].sort();
   const siteNames = sites().map(s => s.name), cur = index === null ? (siteNames.includes("MSC Direct") ? "MSC Direct" : "") : supplyWebsite(it);
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
+  S.sheetPicture = it.picture || ""; S.fetchingFor = "";
   openSheet(index === null ? "New item" : esc(it.name),
-    `<div class="group" style="margin-top:12px">
+    `<div class="part-sheet"><div class="photo-col"><div class="photo" id="photo" title="Click to choose a picture, or paste one with Ctrl+V"></div></div>
+    <div class="group">
       ${field("sName", "Item", it.name, 'placeholder="e.g. Shop rags, Nitrile gloves L, Cutting oil"')}
       ${field("sPn", "Part #", it.partNumber, 'placeholder="The website\'s part or item number"')}
       <div class="row"><label>Website</label><div class="field"><select id="sSite">${[...siteNames, ...(cur && !siteNames.includes(cur) ? [cur] : [])].map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="" ${cur ? "" : "selected"}>Other or none</option></select></div></div>
@@ -2670,17 +2676,19 @@ function editSupply(index) {
       ${field("sCat", "Category", it.category, 'list="supCats" placeholder="e.g. Cleaning, Safety, Coolant, Inserts"')}<datalist id="supCats">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</datalist>
       ${field("sPrice", "Price", it.price, 'placeholder="$0.00"')}
       ${field("sNotes", "Notes", it.notes, 'placeholder="Size, color, who to ask…"')}
-    </div>`,
+    </div></div>`,
     `${index === null ? "" : `<button class="btn danger" id="delSupply">Delete</button>`}<span class="grow"></span>
      <button class="btn" id="cancel">Cancel</button><button class="btn" id="saveLookS" title="Saves the item and opens its link in Foreman's browser.">${GLOBE_ICON}Save and look it up</button><button class="btn primary" id="saveSupply">Save</button>`);
   $("sheet").classList.add("wide");
   bindAutoLink({ url: "sUrl", note: "sUrlNote", site: "sSite", pn: "sPn", name: "sName" }, it.url);
+  renderSheetPhoto();
+  $("photo").onclick = () => send({ type: "choosePicture" });
   // Pasting a product link picks the website when it's one of the Tooling sites.
   $("sUrl").onchange = () => { const st = supplySite({ url: $("sUrl").value }); if (st && !$("sSite").value) $("sSite").value = st.name; };
   $("cancel").onclick = closeSheet;
   $("saveSupply").onclick = () => {
     const n = { ...it, name: $("sName").value.trim(), partNumber: $("sPn").value.trim(), website: $("sSite").value, url: $("sUrl").value.trim(), category: $("sCat").value.trim(),
-      price: $("sPrice").value.trim(), notes: $("sNotes").value.trim() };
+      price: $("sPrice").value.trim(), notes: $("sNotes").value.trim(), picture: S.sheetPicture || "" };
     if (!n.name) { toast("Type what the item is"); $("sName").focus(); return; }
     const list = all.slice(); if (index === null) list.push(n); else list[index] = n;
     saveSupplies(list, "Saved"); closeSheet();
@@ -3030,10 +3038,10 @@ function onProductGrabbed(m) {
       saveJobTooling(list, `${ti >= 0 ? "Updated" : "Added"} ${name || pn} ${jtIsGeneral(jj) ? "in General tooling" : `on job ${jj.job}`}`, pr.image && pn ? { job: jj.job, partNumber: pn, imageUrl: pr.image } : null);
     } else {
       if (!name) { toast("Type what the item is"); $("aName").focus(); return; }
-      const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim() };
+      const list = (S.supplies || []).slice(), item = { name, partNumber: pn, website: $("aSite").value, url: pr.url, category: $("aCat").value.trim(), price, notes: $("aNotes").value.trim(), picture: host ? "" : pr.image || "" };
       const i = list.findIndex(x => (pn && x.partNumber.trim().toLowerCase() === pn.toLowerCase()) || (!pn && x.name.trim().toLowerCase() === name.toLowerCase()));
-      if (i >= 0) list[i] = { ...list[i], ...item, category: item.category || list[i].category, notes: item.notes || list[i].notes }; else list.push(item);
-      saveSupplies(list, `${i >= 0 ? "Updated" : "Added"} ${name} in ${navLabel("supplies")}`);
+      if (i >= 0) list[i] = { ...list[i], ...item, category: item.category || list[i].category, notes: item.notes || list[i].notes, picture: list[i].picture || item.picture }; else list.push(item);
+      saveSupplies(list, `${i >= 0 ? "Updated" : "Added"} ${name} in ${navLabel("supplies")}`, pr.image ? { partNumber: pn, name, imageUrl: pr.image } : null);
     }
     closeSheet();
   };
@@ -3167,6 +3175,9 @@ function applySchedZoom() {
   const box = $("schedZoom"); if (!box) return;
   const want = schedZoomSetting(), z = want === 0 ? fitSchedZoom() : want;
   box.style.zoom = z;
+  // While editing, the headings stick just under the edit bar. The box is zoomed, so the gap is in its own (zoomed) units.
+  const bar = document.querySelector("#content .edit-bar");
+  box.style.setProperty("--editbar-h", bar ? (bar.offsetHeight / (z || 1)) + "px" : "0px");
   if ($("zPct")) $("zPct").textContent = Math.round(z * 100) + "%";
   if ($("zRange") && want === 0) $("zRange").value = Math.round(z * 100);
 }
