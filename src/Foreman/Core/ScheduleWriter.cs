@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
+using Font = DocumentFormat.OpenXml.Spreadsheet.Font; // Windows Forms also has a Font
 
 namespace Foreman.Core;
 
