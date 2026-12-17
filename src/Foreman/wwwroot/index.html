@@ -1769,6 +1769,7 @@ function cycleHtml(c, print) {
       ${gears.length ? `<label>Feed gears<select id="cyGear"><option value="">Type the seconds</option>${gears.map(g => `<option value="${esc(g.label)}" ${g.label === c.gear ? "selected" : ""}>${esc(g.label)} · ${cycFmt(g.seconds, 2)} s</option>`).join("")}</select></label>` : ""}
       <label>Seconds per piece${v("cySec", c.sec, "4.5", 110)}</label>
       <label>or pieces per hour${v("cyPph", pphShown, "800", 110)}</label>
+      <label>Spindle gears<select id="cySpGear" style="min-width:0;width:170px"><option value="">Type the RPM</option>${o.spindleGears.filter(g => g.label || g.rpm).map(g => `<option value="${esc(g.label)}" ${g.label === c.spGear ? "selected" : ""}>${esc(g.label)} · ${cycFmt(g.rpm, 0)}</option>`).join("")}</select></label>
       <label>Spindle RPM${v("cyRpm", c.rpm, "2400", 110)}</label>
       <label title="Net Production per Hour is the gross rate times this. 100% means no allowance for bar changes and stops.">Efficiency %${v("cyEff", String(o.efficiency), "100", 80)}</label></div>
     <div class="sf-out">${r.sec > 0 ? `<div><span>Net per hour</span><b>${cycFmt(Math.floor(r.net), 0)}</b><span>${r.eff < 100 ? `${cycFmt(Math.floor(r.gross), 0)} gross at ${r.eff}%` : "pieces"}</span></div>
@@ -1852,6 +1853,7 @@ function bindCycle(c, root, after) {
   q("cyPph").oninput = () => { c.pph = q("cyPph").value; const p = cycNum(c.pph); c.sec = p > 0 ? String(+(3600 / p).toFixed(2)) : ""; c.gear = ""; redraw(); };
   q("cyPph").onblur = () => { if (c.pph !== "") { c.pph = ""; redraw(); } };
   q("cyRpm").oninput = () => { c.rpm = q("cyRpm").value; const g = cycOpts().spindleGears.find(x => Math.abs(x.rpm - cycNum(c.rpm)) < 1e-9); c.spGear = g ? g.label : ""; redraw(); };
+  if (q("cySpGear")) q("cySpGear").onchange = () => { c.spGear = q("cySpGear").value; const g = cycOpts().spindleGears.find(x => x.label === c.spGear); if (g) c.rpm = String(g.rpm); redraw(); };
   q("cyEff").oninput = () => { const n = Math.round(cycNum(q("cyEff").value)); if (n >= 1 && n <= 100) { const o = cycOpts(); o.efficiency = n; saveCycOpts(o); redraw(); } };
   root.querySelectorAll("[data-op]").forEach(i => i.oninput = () => { c.ops[+i.dataset.op][i.dataset.k] = i.value; redraw(); });
   root.querySelectorAll("[data-opdel]").forEach(b => b.onclick = () => { c.ops.splice(+b.dataset.opdel, 1); if (!c.ops.length) c.ops.push({ name: "", feed: "", fpr: "" }); redraw(); });
