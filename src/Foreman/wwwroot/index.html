@@ -233,6 +233,11 @@
   }
   .search svg { width: 15px; height: 15px; color: var(--secondary); flex: none; }
   .search input { border: 0; background: transparent; outline: none; width: 100%; user-select: text; }
+  /* Big, plain Back button shown above search results */
+  .search-back { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
+  .btn.back-btn { height: 44px; padding: 0 20px 0 14px; font-size: 16px; font-weight: 600; background: white; border: 1px solid var(--separator); }
+  .btn.back-btn svg { width: 20px; height: 20px; }
+  .search-back .muted { font-size: 14px; }
   .search:focus-within { box-shadow: 0 0 0 3px rgba(var(--accent-rgb),.25); background: white; }
 
   .btn {
@@ -327,6 +332,8 @@
   .sched-zoom { transform-origin: 0 0; }
   .key span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary); background: var(--fill); border-radius: 20px; padding: 3px 10px 3px 6px; }
   .key i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid rgba(0,0,0,.08); }
+  .btn.bold-btn { height: 30px; padding: 0 12px; background: white; border: 1px solid var(--separator); }
+  .btn.bold-btn b { font-weight: 900; font-size: 15px; }
   .swatches { display: inline-flex; gap: 5px; align-items: center; }
   .swatches button { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(0,0,0,.15); padding: 0; cursor: default; }
   .swatches button.none { background: white; position: relative; overflow: hidden; }
@@ -877,7 +884,18 @@ function receive(m) {
   } else if (m.type === "pictureSaved") {
     if (m.fromDavenport && m.fromDavenport !== S.fetchingFor) return;
     S.fetchingFor = ""; S.sheetPicture = m.picture; renderSheetPhoto();
-    if (m.fromDavenport) toast("Got the picture from Davenport. Press Save to keep it.");
+    if (m.fromDavenport) {
+      // A part already in the list with no picture gets it saved straight away (partPictureKept follows).
+      const kept = S.parts.find(p => String(p.partNumber).trim().toLowerCase() === m.fromDavenport.toLowerCase() && !p.picture);
+      toast(kept ? `Saved the picture for ${m.fromDavenport}` : "Got the picture from Davenport. Press Save to keep it.");
+    }
+  } else if (m.type === "partPictureKept") {
+    // Put the saved picture on the part here too, and on its row and tile, without redrawing the list.
+    const i = S.parts.findIndex(p => String(p.partNumber).trim().toLowerCase() === String(m.part).trim().toLowerCase());
+    if (i < 0) return;
+    S.parts[i] = { ...S.parts[i], picture: m.picture };
+    document.querySelectorAll(`#content tr[data-i="${i}"] td:first-child`).forEach(td => td.innerHTML = thumb(S.parts[i], "thumb"));
+    document.querySelectorAll(`#content .tile[data-i="${i}"] .tile-img`).forEach(el => el.outerHTML = thumb(S.parts[i], "tile-img"));
   } else if (m.type === "pictureNotFound") {
     if (m.part !== S.fetchingFor) return;
     S.fetchingFor = ""; renderSheetPhoto();
@@ -1041,6 +1059,15 @@ function head(title, subtitle, toolbarHtml) {
 function searchBox(id, placeholder, value) {
   return `<div class="search">${SEARCH_ICON}<input id="${id}" placeholder="${esc(placeholder)}" value="${esc(value)}" spellcheck="false"></div>`;
 }
+// After a search, a big plain Back button above the results clears it and shows the whole list again.
+function backBar(id, label, found) {
+  return `<div class="search-back"><button class="btn back-btn" id="${id}">${BACK_ICON}${esc(label)}</button>${found ? `<span class="muted">${found}</span>` : ""}</div>`;
+}
+function bindBack(id, key, searchId, rerender) {
+  const b = $(id); if (!b) return;
+  b.onclick = () => { S[key] = ""; const box = $(searchId); if (box) box.value = ""; rerender(); $("content").scrollTop = 0; };
+}
+function foundText(n, noun, q) { return `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"} found for “${esc(q)}”`; }
 function bindSearch(id, key, rerender) {
   const el = $(id); if (!el) return;
   // Short pause after typing so a fast typist doesn't redraw the page on every letter.
@@ -2256,12 +2283,14 @@ function renderPartsTable() {
     return;
   }
   const shown = list.slice(0, 300);
-  $("content").innerHTML = (q ? "" : commonHtml()) + (list.length ? `<table class="parts"><thead><tr><th style="width:64px"></th><th style="width:160px">Part #</th><th>Description</th></tr></thead><tbody>
+  const back = q ? backBar("partsBack", "Back to all parts", foundText(list.length, "part", q)) : "";
+  $("content").innerHTML = back + (q ? "" : commonHtml()) + (list.length ? `<table class="parts"><thead><tr><th style="width:64px"></th><th style="width:160px">Part #</th><th>Description</th></tr></thead><tbody>
     ${shown.map(({ p, i }) => `<tr data-i="${i}"><td>${thumb(p, "thumb")}</td><td class="strong">${esc(p.partNumber)}</td><td>${esc(p.description)}</td></tr>`).join("")}
     </tbody></table>${list.length > shown.length ? `<div class="hint" style="text-align:center;margin:14px">Showing the first ${shown.length} of ${list.length.toLocaleString()} parts. Search to narrow it down.</div>` : ""}` : `<div class="empty"><b>“${esc(q)}” isn't in your list yet</b>
       Not sure of the part number? Search the web for it without leaving Foreman.
       <div style="display:flex;gap:10px;justify-content:center;margin-top:14px"><button class="btn primary" id="webSearched">${GLOBE_ICON}Search the web for “${esc(q)}”</button><button class="btn" id="addSearched">${PLUS_ICON}Add it</button></div></div>`);
   $("content").querySelectorAll("tr[data-i], .tile[data-i]").forEach(tr => tr.onclick = () => editPart(+tr.dataset.i));
+  bindBack("partsBack", "partsQuery", "partsSearch", renderPartsTable);
   if ($("webSearched")) $("webSearched").onclick = () => openWeb(q);
   if ($("addSearched")) $("addSearched").onclick = () => { editPart(null); $("pNum").value = q; };
 }
@@ -2552,13 +2581,14 @@ function renderSuppliesTable() {
   const groups = {};
   rows.forEach(r => (groups[r.it.category || ""] = groups[r.it.category || ""] || []).push(r));
   const cats = Object.keys(groups).sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
-  $("content").innerHTML = (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
+  $("content").innerHTML = (q ? backBar("supBack", "Back to all supplies", foundText(rows.length, "item", q)) : "") + (websites.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...websites].map(w => `<button data-supsite="${esc(w)}" class="${site === w ? "on" : ""}">${w ? esc(w) : "All websites"}</button>`).join("")}</div></div>` : "") +
     (rows.length ? cats.map(c => `<h3 class="chart-h">${c ? esc(c) : "Other"} <span class="muted" style="font-weight:400;font-size:13px">${groups[c].length}</span><button class="cat-ren" data-rencat="${esc(c)}" title="${c ? "Rename this category" : "Give these items a category"}">${PEN_ICON}${c ? "Rename" : "Name it"}</button></h3>
       <table class="parts sup"><thead><tr><th>Item</th><th style="width:170px">Part #</th><th style="width:160px">Website</th><th style="width:110px">Price</th><th style="width:96px"></th></tr></thead><tbody>
       ${groups[c].sort((a, b) => a.it.name.localeCompare(b.it.name)).map(({ it, i }) => `<tr data-si="${i}"><td class="strong">${esc(it.name)}${it.notes ? `<div class="muted sup-note">${esc(it.notes)}</div>` : ""}</td>
         <td><span class="sup-pn">${esc(it.partNumber)}</span></td><td>${supplyChip(it)}</td><td>${it.price ? money(it.price) : ""}</td>
         <td class="sup-acts">${it.partNumber ? `<button class="btn icon" data-copy="${i}" title="Copy part number">${COPY_ICON}</button>` : ""}${it.url ? `<button class="btn icon" data-open="${i}" title="Open the product page">${GLOBE_ICON}</button>` : ""}</td></tr>`).join("")}</tbody></table>`).join("")
       : `<div class="empty"><b>Nothing matches “${esc(q || site)}”</b>Try another word, or add it with New item.</div>`);
+  bindBack("supBack", "supQuery", "supSearch", renderSuppliesTable);
   $("content").querySelectorAll("[data-supsite]").forEach(b => b.onclick = () => { S.supSite = b.dataset.supsite; renderSuppliesTable(); });
   $("content").querySelectorAll("tr[data-si]").forEach(tr => tr.onclick = () => editSupply(+tr.dataset.si));
   $("content").querySelectorAll("[data-rencat]").forEach(b => b.onclick = () => renameCategory(b.dataset.rencat));
@@ -2679,10 +2709,9 @@ function renderJobTooling() {
   const general = S.jtTab === "general", jobs = (S.jobTooling || []).filter(j => !jtIsGeneral(j)), n = jtCount(jobs), g = jtGeneralTools().length;
   head(navLabel("jobtools"), `${jobs.length.toLocaleString()} job${jobs.length === 1 ? "" : "s"} · ${n.toLocaleString()} job tool${n === 1 ? "" : "s"} · ${g.toLocaleString()} general tool${g === 1 ? "" : "s"}`,
     general ? searchBox("jtSearch", "Tool, part number or notes", S.jtGenQuery || "") + `<button class="btn primary" id="newGenTool">${PLUS_ICON}Add tool</button>`
-      : (S.jtQuery ? `<button class="btn" id="jtAll">${BACK_ICON}All jobs</button>` : "") + searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
+      : searchBox("jtSearch", "Type a job number", S.jtQuery || "") + `<button class="btn primary" id="newJob">${PLUS_ICON}New job</button>`);
   if (general) $("newGenTool").onclick = () => editTool(jtEnsureGeneral(), null);
   else $("newJob").onclick = () => editJob(null, S.jtQuery);
-  if ($("jtAll")) $("jtAll").onclick = () => { S.jtQuery = ""; renderJobTooling(); };
   bindSearch("jtSearch", general ? "jtGenQuery" : "jtQuery", renderJobToolingList);
   renderJobToolingList();
   if (!(general ? S.jtGenQuery : S.jtQuery)) setTimeout(() => $("jtSearch") && $("jtSearch").focus(), 30);
@@ -2694,6 +2723,11 @@ function renderJobToolingList() {
   $("content").insertAdjacentHTML("afterbegin", `<div class="chart-top"><div class="seg jt-tabs">
     <button data-jttab="jobs" class="${S.jtTab !== "general" ? "on" : ""}">Job tooling <span class="jt-n">${jobs}</span></button>
     <button data-jttab="general" class="${S.jtTab === "general" ? "on" : ""}">General tooling <span class="jt-n">${g}</span></button></div></div>`);
+  const gen = S.jtTab === "general", jq = ((gen ? S.jtGenQuery : S.jtQuery) || "").trim();
+  if (jq) {
+    $("content").querySelector(".jt-tabs").parentElement.insertAdjacentHTML("afterend", backBar("jtBack", gen ? "Back to all general tooling" : "Back to all jobs", ""));
+    bindBack("jtBack", gen ? "jtGenQuery" : "jtQuery", "jtSearch", renderJobToolingList);
+  }
   $("content").querySelectorAll("[data-jttab]").forEach(b => b.onclick = () => {
     if ((S.jtTab || "jobs") === b.dataset.jttab) return;
     S.jtTab = b.dataset.jttab; renderJobTooling(); animateIn();
@@ -3079,7 +3113,16 @@ function renderScheduleTable() {
       ? `<td class="${ci === jc ? "strong" : ""}${sc.looks[i][ci] && sc.looks[i][ci].f ? " filled" : ""}${outCls(v, ci)}" style="${cellFill(sc.looks[i][ci])}">${xlCell(sc, v, sc.looks[i][ci], ci)}${extra(v, ci)}</td>`
       : `<td class="${ci === jc ? "strong" : ""}${outCls(v, ci)}">${ci === sc2 ? statusPill(v) : esc(v)}${extra(v, ci)}</td>`).join("")}</tr>`).join("")}
     </tbody></table>${q ? "" : footerHtml(sc)}</div>${rows.length ? "" : empty("No matches", "Nothing on the schedule matches that filter.")}`;
-  $("content").querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => showRow(sc.rows[+tr.dataset.i]));
+  // One click shows the row's details. A double-click opens Edit with the cursor in that cell, so the
+  // single click waits a moment to see whether a second click is coming.
+  $("content").querySelectorAll("tr[data-i]").forEach(tr => {
+    tr.onclick = () => { clearTimeout(S.rowClickTimer); S.rowClickTimer = setTimeout(() => showRow(sc.rows[+tr.dataset.i]), sc.editable ? 260 : 0); };
+    tr.ondblclick = e => {
+      clearTimeout(S.rowClickTimer);
+      const td = e.target.closest("td"); if (!sc.editable || !td) return;
+      editScheduleCell(sc.rowNumbers[+tr.dataset.i], td.cellIndex);
+    };
+  });
   bindSchedZoom();
 }
 /* Schedule zoom: a slider from 50% to 150%, and Fit, which sizes the schedule to the window's width. */
@@ -3122,7 +3165,7 @@ function bindSchedZoom() {
 window.addEventListener("resize", () => { if (S.view === "schedule" && schedZoomSetting() === 0) applySchedZoom(); });
 /* Editing: changes are kept here until Save, then written into the shop's file by Foreman (backup first, never over someone else's change). */
 function schedChangeCount() {
-  return Object.values(S.schedEdits).filter(e => e.new !== e.old || e.fill !== undefined).length + S.schedNew.filter(r => r.some(v => v.trim())).length;
+  return Object.values(S.schedEdits).filter(schedChanged).length + S.schedNew.filter(r => r.some(v => v.trim())).length;
 }
 function confirmDiscard(n) {
   // No browser pop-ups inside Foreman: ask with a sheet, and carry on from its button.
@@ -3141,14 +3184,13 @@ function updateSchedSave() {
 function renderScheduleEditor(sc, rows, jc) {
   const cell = (i, ci, v) => {
     const row = sc.rowNumbers[i], e = S.schedEdits[row + ":" + ci], val = e ? e.new : v;
-    let look = sc.looks && sc.looks[i][ci];
-    if (e && e.fill !== undefined) look = Object.assign({}, look || {}, { f: e.fill || null });
-    return `<td contenteditable="plaintext-only" spellcheck="false" data-row="${row}" data-c="${ci}" class="${ci === jc ? "strong " : ""}${e && (e.new !== e.old || e.fill !== undefined) ? "changed" : ""}" style="${cellFill(look)}">${esc(val)}</td>`;
+    return `<td contenteditable="plaintext-only" spellcheck="false" data-row="${row}" data-c="${ci}" class="${ci === jc ? "strong " : ""}${e && schedChanged(e) ? "changed" : ""}" style="${cellFill(editLook(sc, i, ci, e))}">${esc(val)}</td>`;
   };
   const colors = sc.looks ? sheetColors(sc) : [];
   $("content").innerHTML = `<div class="edit-bar"><span>Click a cell to change it. Save writes to <b>${esc(sc.fileName)}</b> after making a backup.
       <span class="swatch" style="background:white;box-shadow:inset 0 0 0 2px #f5b400"></span>changed<span class="swatch" style="background:var(--accent-soft)"></span>new job</span><span class="grow"></span>
       ${colors.length ? `<span class="muted" style="white-space:nowrap">Cell color</span><span class="swatches">${colors.map(c => `<button data-fill="${esc(c.fill)}" title="${esc(c.text || c.fill)}" style="background:${esc(c.fill)}"></button>`).join("")}<button class="none" data-fill="" title="No color"></button></span>` : ""}
+      <button class="btn bold-btn" id="boldCell" title="Make the cell's text bold, or not bold (Ctrl+B)"><b>B</b> Bold</button>
       <a id="backups">Backups</a></div>
     ${schedBar(sc)}
     <div class="sched-zoom" id="schedZoom"><table class="sched editing ${sc.looks ? "xl" : ""}">${headHtml(sc)}<tbody>
@@ -3166,16 +3208,31 @@ function renderScheduleEditor(sc, rows, jc) {
       const e = S.schedEdits[key] || { row, column: ci, old: sc.rows[i][ci], new: sc.rows[i][ci] };
       const orig = (sc.looks && sc.looks[i][ci] && sc.looks[i][ci].f) || "";
       if ((b.dataset.fill || "").toLowerCase() === orig.toLowerCase()) delete e.fill; else e.fill = b.dataset.fill;
-      if (e.new === e.old && e.fill === undefined) delete S.schedEdits[key]; else S.schedEdits[key] = e;
-      const look = Object.assign({}, (sc.looks && sc.looks[i][ci]) || {}, { f: (e.fill !== undefined ? e.fill : orig) || null });
-      td.setAttribute("style", cellFill(look));
+      if (!schedChanged(e)) delete S.schedEdits[key]; else S.schedEdits[key] = e;
+      td.setAttribute("style", cellFill(editLook(sc, i, ci, e)));
       td.classList.toggle("changed", !!S.schedEdits[key]);
       updateSchedSave();
     };
   });
+  const toggleBold = () => {
+    const td = S.lastCell;
+    if (!td || td.dataset.row === undefined || !document.body.contains(td)) { toast("Click a cell first, then press Bold."); return; }
+    const row = +td.dataset.row, ci = +td.dataset.c, key = row + ":" + ci, i = sc.rowNumbers.indexOf(row);
+    const e = S.schedEdits[key] || { row, column: ci, old: sc.rows[i][ci], new: sc.rows[i][ci] };
+    const orig = !!(sc.looks && sc.looks[i][ci] && sc.looks[i][ci].b);
+    const now = e.bold !== undefined ? e.bold : orig;
+    if (!now === orig) delete e.bold; else e.bold = !now;
+    if (!schedChanged(e)) delete S.schedEdits[key]; else S.schedEdits[key] = e;
+    td.setAttribute("style", cellFill(editLook(sc, i, ci, e)));
+    td.classList.toggle("changed", !!S.schedEdits[key]);
+    updateSchedSave();
+  };
+  $("boldCell").onmousedown = e => e.preventDefault(); // keep the cell selected
+  $("boldCell").onclick = toggleBold;
   $("content").querySelectorAll("td[contenteditable]").forEach(td => {
     td.onfocus = () => { S.lastCell = td; };
     td.onkeydown = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); if (td.dataset.row !== undefined) toggleBold(); return; }
       if (e.key === "Enter") { e.preventDefault(); const next = td.parentElement.nextElementSibling?.children[td.cellIndex]; (next || td).focus(); if (!next) td.blur(); }
       if (e.key === "Escape") { e.stopPropagation(); td.blur(); }
     };
@@ -3187,15 +3244,25 @@ function renderScheduleEditor(sc, rows, jc) {
         const row = +td.dataset.row, key = row + ":" + ci;
         const prev = S.schedEdits[key], old = prev ? prev.old : sc.rows[sc.rowNumbers.indexOf(row)][ci];
         const e = Object.assign(prev || { row, column: ci, old }, { new: v });
-        if (v === old && e.fill === undefined) delete S.schedEdits[key]; else S.schedEdits[key] = e;
+        if (!schedChanged(e)) delete S.schedEdits[key]; else S.schedEdits[key] = e;
         td.classList.toggle("changed", !!S.schedEdits[key]);
       }
       updateSchedSave();
     };
   });
 }
+// Switches the schedule to Edit and puts the cursor at the end of one cell's text.
+function editScheduleCell(row, ci) {
+  window.getSelection()?.removeAllRanges();
+  S.schedEdit = true; renderSchedule();
+  const td = $("content").querySelector(`td[data-row="${row}"][data-c="${ci}"]`); if (!td) return;
+  td.focus();
+  const r = document.createRange(); r.selectNodeContents(td); r.collapse(false);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  td.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
 function saveSchedule() {
-  const edits = Object.values(S.schedEdits).filter(e => e.new !== e.old || e.fill !== undefined);
+  const edits = Object.values(S.schedEdits).filter(schedChanged);
   const newRows = S.schedNew.filter(r => r.some(v => v.trim()));
   if (!edits.length && !newRows.length) return;
   S.schedSaving = true; updateSchedSave();
@@ -3246,10 +3313,24 @@ function shade(hex) {
 }
 function tagStyle(l) { return l && l.f ? `background:${tint(l.f, 0.3)};color:${shade(l.f)};` : ""; }
 /* Schedule cells are filled with the Excel color itself, like the sheet. Text goes white on dark fills. */
+// Text in a colored schedule cell is black, even on red or blue, so job numbers stay easy to read.
+// A font color set in Excel is kept, unless it is white.
+function cellInk(l) {
+  const c = (l && l.c || "").toLowerCase();
+  return c && !["#000000", "#ffffff", "#fff"].includes(c) ? l.c : "#1d1d1f";
+}
 function cellFill(l) {
-  if (!l || !l.f) return "";
-  const t = textOn(l.f) || (l.c && l.c.toLowerCase() !== "#000000" ? l.c : "#1d1d1f");
-  return `background-color:${l.f};color:${t};`;
+  if (!l) return "";
+  return (l.f ? `background-color:${l.f};color:${cellInk(l)};` : "") + (l.b ? "font-weight:800;" : "");
+}
+// A schedule edit counts if the text, the color or bold changed.
+function schedChanged(e) { return e.new !== e.old || e.fill !== undefined || e.bold !== undefined; }
+// How a cell looks in Edit: the sheet's look with any color or bold change on top.
+function editLook(sc, i, ci, e) {
+  const look = Object.assign({}, (sc.looks && sc.looks[i] && sc.looks[i][ci]) || {});
+  if (e && e.fill !== undefined) look.f = e.fill || null;
+  if (e && e.bold !== undefined) look.b = e.bold;
+  return look;
 }
 /* One schedule cell for viewing: colored cells become tags, the first column a machine badge, notes in gray. */
 function xlCell(sc, v, l, ci) {
@@ -3262,8 +3343,8 @@ function xlCell(sc, v, l, ci) {
 function lookStyle(l, header) {
   if (!l) return "";
   let st = "";
-  if (l.f) { st += `background:${l.f};`; const t = textOn(l.f); if (t && !l.c) st += `color:${t};`; if (header) st += "color:#1d1d1f;"; }
-  if (l.c && !header) st += `color:${l.c};`;
+  if (l.f) { st += `background:${l.f};`; if (header) st += "color:#1d1d1f;"; }
+  if (!header && (l.f || l.c)) st += `color:${cellInk(l)};`;
   if (l.b && !header) st += "font-weight:600;";
   return st;
 }
@@ -3321,8 +3402,9 @@ function renderLookupResult() {
   const q = S.lookupQuery.trim(), out = $("lookupResult"); if (!out) return;
   if (!S.settings.jobFolder) { out.innerHTML = empty("No folder set", "Pick the prints and layouts folder on the Configuration tab."); return; }
   if (!q) { S.jobFilesFor = ""; out.innerHTML = `<div id="explorer"></div><div id="recentBox"></div>`; renderExplorer(); if (!S.dir || S.dir.want !== (S.dirPath || "")) listDir(S.dirPath || ""); renderRecentBox(); return; }
-  if (q.length < 2) { out.innerHTML = empty("Keep typing", "Type at least 2 characters to search."); return; }
-  out.innerHTML = `<div id="jobFilesCard"></div>`;
+  if (q.length < 2) { out.innerHTML = backBar("lookupBack", "Back to the folders", "") + empty("Keep typing", "Type at least 2 characters to search."); bindBack("lookupBack", "lookupQuery", "lookupSearch", renderLookupResult); return; }
+  out.innerHTML = backBar("lookupBack", "Back to the folders", "") + `<div id="jobFilesCard"></div>`;
+  bindBack("lookupBack", "lookupQuery", "lookupSearch", renderLookupResult);
   requestJobFiles(q);
 }
 /* The prints and layouts folder as a small file explorer: folders first, click to open, rename and delete. */
@@ -4339,7 +4421,11 @@ function demoHost(m) {
     "2026-12-15 17:42:05  INFO   Picture: looking up 5611 on Davenport's portal",
     "2026-12-15 17:40:31  ERROR  Schedule: couldn't read S:\\Schedule\\Shop Schedule.xlsx: IOException: The network path was not found.",
     "2026-12-15 17:40:30  INFO   Foreman 0.1.0 started on Microsoft Windows NT 10.0.22631.0, WebView2 131.0.2903.70" ] });
-  else if (m.type === "davenportPicture") setTimeout(() => receive(S.demoDav ? { type: "pictureSaved", picture: S.demoDav, fromDavenport: m.part } : { type: "pictureNotFound", part: m.part }), 400);
+  else if (m.type === "davenportPicture") setTimeout(() => {
+    if (!S.demoDav) return receive({ type: "pictureNotFound", part: m.part });
+    receive({ type: "pictureSaved", picture: S.demoDav, fromDavenport: m.part });
+    if (S.parts.some(p => p.partNumber === m.part && !p.picture)) receive({ type: "partPictureKept", part: m.part, picture: S.demoDav });
+  }, 400);
   else if (m.type === "findJobFiles") receive({ type: "jobFiles", query: m.query, items: [
     { name: m.query, where: "Jobs\\2026", isFolder: true, modified: "12/15/2026 9:12 AM", path: "J:\\Jobs\\2026\\" + m.query, network: true },
     { name: m.query + " Print Rev F.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/10/2026 1:22 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Print Rev F.pdf", network: true },

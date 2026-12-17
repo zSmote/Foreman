@@ -8,8 +8,9 @@ using DocumentFormat.OpenXml.Spreadsheet;
 namespace Foreman.Core;
 
 /// <summary>One changed cell: Excel row number (1 = first row), column (0 = A), what it said when loaded, and what it should say now.
-/// <paramref name="Fill"/> changes the background color: null leaves it, "" clears it, "#RRGGBB" sets it.</summary>
-public sealed record CellEdit(int Row, int Column, string Old, string New, string? Fill = null);
+/// <paramref name="Fill"/> changes the background color: null leaves it, "" clears it, "#RRGGBB" sets it.
+/// <paramref name="Bold"/> null leaves the text as it is, true makes it bold, false takes bold off.</summary>
+public sealed record CellEdit(int Row, int Column, string Old, string New, string? Fill = null, bool? Bold = null);
 
 public sealed record ScheduleChanges(IReadOnlyList<CellEdit> Edits, IReadOnlyList<string[]> NewRows);
 
@@ -177,6 +178,7 @@ public static class ScheduleWriter
                 var cell = GetOrCreateCell(data, e.Row, e.Column);
                 if (e.New != e.Old) SetValue(cell, e.New, styles, strings);
                 if (e.Fill is not null) cell.StyleIndex = fills.WithFill(cell.StyleIndex?.Value ?? 0, e.Fill);
+                if (e.Bold is { } bold) cell.StyleIndex = fills.WithBold(cell.StyleIndex?.Value ?? 0, bold);
             }
 
             if (changes.NewRows.Count > 0)
@@ -448,6 +450,39 @@ public static class ScheduleWriter
             ss.CellFormats.Count = index + 1;
             part.Stylesheet.Save();
             _made[(style, fill)] = index;
+            return index;
+        }
+
+        private readonly Dictionary<(uint, bool), uint> _bolded = new();
+
+        /// <summary>Makes a copy of a cell's style with its font bold (or not bold), keeping the font's size and color.</summary>
+        public uint WithBold(uint style, bool bold)
+        {
+            if (_bolded.TryGetValue((style, bold), out var done)) return done;
+            var part = wb.WorkbookStylesPart ?? wb.AddNewPart<WorkbookStylesPart>();
+            var ss = part.Stylesheet ??= new Stylesheet();
+            ss.Fonts ??= new Fonts(new Font());
+            ss.CellFormats ??= new CellFormats(new CellFormat());
+            var formats = ss.CellFormats.Elements<CellFormat>().ToList();
+            var baseFormat = style < formats.Count ? formats[(int)style] : new CellFormat();
+            var fonts = ss.Fonts.Elements<Font>().ToList();
+            uint baseFontId = baseFormat.FontId?.Value ?? 0;
+            var font = baseFontId < fonts.Count ? (Font)fonts[(int)baseFontId].CloneNode(true) : new Font();
+
+            font.RemoveAllChildren<Bold>();
+            // Bold goes first: Excel expects the font's parts in a set order.
+            if (bold) font.InsertAt(new Bold(), 0);
+            ss.Fonts.AppendChild(font);
+            ss.Fonts.Count = (uint)(fonts.Count + 1);
+
+            var copy = (CellFormat)baseFormat.CloneNode(true);
+            copy.FontId = (uint)fonts.Count;
+            copy.ApplyFont = true;
+            ss.CellFormats.AppendChild(copy);
+            uint index = (uint)formats.Count;
+            ss.CellFormats.Count = index + 1;
+            part.Stylesheet.Save();
+            _bolded[(style, bold)] = index;
             return index;
         }
     }

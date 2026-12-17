@@ -915,7 +915,7 @@ public sealed class MainForm : Form
         var loaded = _schedule;
         if (loaded is null) { Post(new { type = "scheduleSaveFailed", message = "The schedule isn't loaded." }); return; }
         var edits = (m["edits"]?.AsArray() ?? new JsonArray())
-            .Select(e => new CellEdit((int)e!["row"]!, (int)e["column"]!, (string?)e["old"] ?? "", (string?)e["new"] ?? "", (string?)e["fill"]))
+            .Select(e => new CellEdit((int)e!["row"]!, (int)e["column"]!, (string?)e["old"] ?? "", (string?)e["new"] ?? "", (string?)e["fill"], (bool?)e["bold"]))
             .ToList();
         var newRows = (m["newRows"]?.AsArray() ?? new JsonArray())
             .Select(r => r!.AsArray().Select(v => (string?)v ?? "").ToArray())
@@ -1391,8 +1391,9 @@ public sealed class MainForm : Form
 
         if (pic is { } found)
         {
-            SavePicture(found.Bytes, found.Ext, partNo);
+            var saved = SavePicture(found.Bytes, found.Ext, partNo);
             Log.Info($"Picture: saved {partNo} ({found.Bytes.Length:N0} bytes)");
+            KeepDavenportPicture(partNo, saved);
         }
         else
         {
@@ -1484,13 +1485,35 @@ public sealed class MainForm : Form
     }
 
     /// <summary>Copies the picture into the data folder's images folder, so it travels with the parts list.</summary>
-    private void SavePicture(byte[] bytes, string ext, string? fromDavenport = null)
+    private string SavePicture(byte[] bytes, string ext, string? fromDavenport = null)
     {
         var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
         Directory.CreateDirectory(dir);
         var name = Guid.NewGuid().ToString("N")[..12] + ext;
         File.WriteAllBytes(Path.Combine(dir, name), bytes);
         Post(new { type = "pictureSaved", picture = "images/" + name, fromDavenport });
+        return "images/" + name;
+    }
+
+    /// <summary>
+    /// A picture fetched from Davenport goes straight onto the part in the parts list, so it is kept
+    /// without pressing Save. Only fills a part that has no picture yet; a picture someone chose stays.
+    /// </summary>
+    private void KeepDavenportPicture(string partNo, string picture)
+    {
+        var part = _parts.FirstOrDefault(p => string.Equals(p.PartNumber.Trim(), partNo, StringComparison.OrdinalIgnoreCase));
+        if (part is null || !string.IsNullOrWhiteSpace(part.Picture)) return;
+        part.Picture = picture;
+        try
+        {
+            new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
+            Post(new { type = "partPictureKept", part = part.PartNumber, picture });
+        }
+        catch (Exception ex)
+        {
+            part.Picture = "";
+            Log.Error($"Picture: couldn't save {partNo} to the parts list", ex);
+        }
     }
 
     /// <summary>Keeps a website tile's logo in the data folder (images\sites) and tells the page.</summary>
