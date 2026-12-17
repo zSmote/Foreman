@@ -701,6 +701,14 @@
   .po-head b { display: block; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
   .po-head .long { grid-column: 1 / -1; } .po-head .long b { font-weight: 400; }
   .po-lines { margin-top: 14px; overflow: auto; max-height: 46vh; }
+  .po-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .po-bar .grow { flex: 1; } .po-bar #poCount { font-size: 13px; }
+  .po-sup select { height: 32px; min-width: 220px; max-width: 320px; }
+  th.po-sort { cursor: default; user-select: none; } th.po-sort:hover { color: var(--text); }
+  .po-arrow { font-size: 10px; color: var(--accent); }
+  tr.po-filters th { padding-top: 0; padding-bottom: 8px; }
+  tr.po-filters input, tr.po-filters select { width: 100%; min-width: 60px; height: 28px; font: inherit; font-size: 12.5px; font-weight: 400; padding: 0 8px;
+    border: 1px solid var(--separator); border-radius: 7px; background: rgba(255,255,255,.8); color: var(--text); }
   .po-more { text-align: center; padding: 14px; color: var(--secondary); font-size: 13px; }
   .po-pick .row > label { width: 150px; } .po-pick .hint { padding: 0 20px 10px; font-size: 12.5px; color: var(--secondary); overflow-wrap: anywhere; }
   .part-sheet { display: flex; gap: 18px; margin-top: 12px; align-items: flex-start; }
@@ -2376,35 +2384,101 @@ function renderPos() {
     if ($("poPick")) $("poPick").onclick = openPoTables;
     return;
   }
-  bindSearch("poSearch", "poQuery", renderPosTable);
+  bindSearch("poSearch", "poQuery", renderPosRows);
   renderPosTable();
 }
 function poStatusCol() { const p = S.pos; return p ? p.columns.findIndex(c => /^(status|stat|closed|open|complete)$/i.test(c.label) || /^(STATUS|STAT|POSTAT)$/i.test(c.field)) : -1; }
 function poCell(c, v) {
   if (c.kind === "money" && v !== "") { const n = parseFloat(String(v).replace(/[$,]/g, "")); return isNaN(n) ? esc(v) : "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
-  if (/^(status)$/i.test(c.label) && v) return `<span class="po-status ${/^open/i.test(v) ? "open" : ""}">${esc(v)}</span>`;
+  if (/^(status)$/i.test(c.label) && v) return `<span class="po-status ${/^o/i.test(v) ? "open" : ""}">${esc(poStatusName(v))}</span>`;
   if (/^qty/i.test(c.label)) return esc(String(v).replace(/\.0+$/, ""));
   return esc(v);
 }
+// EstiTrack keeps the status as one letter.
+function poStatusName(v) { return ({ O: "Open", C: "Closed", X: "Cancelled", P: "Partial", H: "On hold" })[String(v).trim().toUpperCase()] || (v.length > 1 ? v.charAt(0) + v.slice(1).toLowerCase() : v); }
+// Dates from EstiTrack come as MM/DD/YYYY.
+function poDate(v) { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(v || ""); return m ? new Date(+m[3], m[1] - 1, +m[2]) : null; }
+const PO_SPANS = [["", "Any time"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["year", "This year"], ["last", "Last year"]];
+function poInSpan(v, span) {
+  if (!span) return true;
+  const d = poDate(v); if (!d) return false;
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (span === "year") return d.getFullYear() === now.getFullYear();
+  if (span === "last") return d.getFullYear() === now.getFullYear() - 1;
+  return (today - d) / 86400000 < +span;
+}
+function poSupplierCol() { const c = S.pos.columns; const i = c.findIndex(x => /^(supplier|vendor name|vendor|customer)$/i.test(x.label)); return i >= 0 ? i : c.findIndex(x => /supp|vend/i.test(x.label)); }
+function poMadeCol() { const c = S.pos.columns; return c.findIndex((x, i) => i > 0 && x.kind === "date"); }
+// Draws the filter bar and the table's headings once; typing in a filter only redraws the rows, so the box keeps its cursor.
 function renderPosTable() {
   const p = S.pos; if (!p || !p.rows) return;
-  const q = (S.poQuery || "").trim().toLowerCase(), si = poStatusCol(), st = S.poStatus || "";
+  S.poF = S.poF || {}; S.poSort = S.poSort || null;
+  const si = poStatusCol(), sup = poSupplierCol(), made = poMadeCol();
   const statuses = si >= 0 ? [...new Set(p.rows.map(r => r[si]).filter(Boolean))].slice(0, 6) : [];
-  const idx = [];
+  const suppliers = sup >= 0 ? [...new Set(p.rows.map(r => r[sup]).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [];
+  const num = c => c.kind === "money" || c.kind === "number";
+  const few = k => { const set = new Set(); for (const r of p.rows) { if (r[k]) set.add(r[k]); if (set.size > 25) return null; } return set.size * 2 <= p.rows.length ? [...set].sort() : null; };
+  const filterCell = (c, k) => {
+    const v = S.poF[k] || "";
+    if (c.kind === "date") return `<select data-pof="${k}">${PO_SPANS.map(([x, l]) => `<option value="${x}" ${v === x ? "selected" : ""}>${x ? l : "Any"}</option>`).join("")}</select>`;
+    const opts = k === si ? statuses : k !== sup && few(k);
+    if (opts) return `<select data-pof="${k}"><option value="">All</option>${opts.map(o => `<option value="${esc(o)}" ${v === o ? "selected" : ""}>${esc(k === si ? poStatusName(o) : o)}</option>`).join("")}</select>`;
+    return `<input data-pof="${k}" value="${esc(v)}" placeholder="Filter" spellcheck="false">`;
+  };
+  const sortMark = k => S.poSort && S.poSort.k === k ? (S.poSort.dir > 0 ? " ▲" : " ▼") : "";
+  $("content").innerHTML = `<div class="po-bar">
+      ${made >= 0 ? `<div class="seg">${PO_SPANS.slice(0, 5).map(([x, l]) => `<button data-pomade="${x}" class="${(S.poF[made] || "") === x ? "on" : ""}">${x ? l.replace("Last ", "") : "Any time"}</button>`).join("")}</div>` : ""}
+      ${statuses.length > 1 ? `<div class="seg">${["", ...statuses].map(v => `<button data-postat="${esc(v)}" class="${(S.poF[si] || "") === v ? "on" : ""}">${v ? esc(poStatusName(v)) : "All"}</button>`).join("")}</div>` : ""}
+      ${suppliers.length ? `<div class="field po-sup"><select id="poSup"><option value="">Every ${esc(p.columns[sup].label.toLowerCase())}</option>${suppliers.map(v => `<option ${S.poF[sup] === v ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>` : ""}
+      <span class="grow"></span><span class="muted" id="poCount"></span><button class="btn" id="poClear">Clear filters</button></div>
+    <table class="parts po"><thead><tr>${p.columns.map((c, k) => `<th class="${num(c) ? "num" : ""} po-sort" data-posort="${k}" title="Sort by ${esc(c.label)} (${esc(c.field)})">${esc(c.label)}<span class="po-arrow">${sortMark(k)}</span></th>`).join("")}</tr>
+      <tr class="po-filters">${p.columns.map((c, k) => `<th>${filterCell(c, k)}</th>`).join("")}</tr></thead><tbody id="poRows"></tbody></table><div id="poFoot"></div>`;
+  const set = (k, v) => { if (v) S.poF[k] = v; else delete S.poF[k]; };
+  $("content").querySelectorAll("[data-pomade]").forEach(b => b.onclick = () => { set(made, b.dataset.pomade); renderPosTable(); });
+  $("content").querySelectorAll("[data-postat]").forEach(b => b.onclick = () => { set(si, b.dataset.postat); renderPosTable(); });
+  if ($("poSup")) $("poSup").onchange = () => { set(sup, $("poSup").value); renderPosTable(); };
+  $("poClear").onclick = () => { S.poF = {}; S.poQuery = ""; if ($("poSearch")) $("poSearch").value = ""; renderPosTable(); };
+  $("content").querySelectorAll("select[data-pof]").forEach(el => el.onchange = () => { set(+el.dataset.pof, el.value); renderPosTable(); });
+  $("content").querySelectorAll("input[data-pof]").forEach(el => el.oninput = () => { set(+el.dataset.pof, el.value.trim()); clearTimeout(el._t); el._t = setTimeout(renderPosRows, 120); });
+  $("content").querySelectorAll("[data-posort]").forEach(th => th.onclick = () => {
+    const k = +th.dataset.posort, cur = S.poSort;
+    // First click sorts newest or biggest first for dates and numbers, A to Z for words; the third click goes back to EstiTrack's order.
+    const first = p.columns[k].kind === "text" ? 1 : -1;
+    S.poSort = !cur || cur.k !== k ? { k, dir: first } : cur.dir === first ? { k, dir: -first } : null;
+    renderPosTable();
+  });
+  renderPosRows();
+}
+function renderPosRows() {
+  const p = S.pos, body = $("poRows"); if (!p || !body) return;
+  const q = (S.poQuery || "").trim().toLowerCase(), F = S.poF || {}, cols = p.columns;
+  const tests = Object.entries(F).map(([k, v]) => {
+    k = +k; const c = cols[k]; if (!c) return null;
+    if (c.kind === "date") return r => poInSpan(r[k], v);
+    if (k === poStatusCol() || k === poSupplierCol() || $("content").querySelector(`select[data-pof="${k}"]`)) return r => r[k] === v;
+    const lv = v.toLowerCase(); return r => r[k].toLowerCase().includes(lv);
+  }).filter(Boolean);
+  let idx = [];
   for (let i = 0; i < p.rows.length; i++) {
     const r = p.rows[i];
-    if (st && r[si] !== st) continue;
+    if (tests.some(t => !t(r))) continue;
     if (q && !r.some(v => v.toLowerCase().includes(q))) continue;
     idx.push(i);
   }
-  const num = c => c.kind === "money" || c.kind === "number";
-  $("content").innerHTML = (statuses.length > 1 ? `<div class="chart-top"><div class="seg">${["", ...statuses].map(v => `<button data-postat="${esc(v)}" class="${st === v ? "on" : ""}">${v ? esc(v.charAt(0) + v.slice(1).toLowerCase()) : "All"}</button>`).join("")}</div></div>` : "") +
-    (idx.length ? `<table class="parts po"><thead><tr>${p.columns.map(c => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>
-      ${idx.slice(0, PO_SHOWN).map(i => `<tr data-po="${i}">${p.columns.map((c, k) => `<td class="${k === 0 ? "strong" : ""}${num(c) ? " num" : ""}">${poCell(c, p.rows[i][k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
-      ${idx.length > PO_SHOWN ? `<div class="po-more">Showing the newest ${PO_SHOWN} of ${idx.length.toLocaleString()}. Search to find older POs.</div>` : ""}`
-      : `<div class="empty"><b>No PO matches “${esc(q || st)}”</b>Try a PO number, a vendor or a part number.</div>`);
-  $("content").querySelectorAll("[data-postat]").forEach(b => b.onclick = () => { S.poStatus = b.dataset.postat; renderPosTable(); });
-  $("content").querySelectorAll("tr[data-po]").forEach(tr => tr.onclick = () => openPo(+tr.dataset.po));
+  if (S.poSort) {
+    const { k, dir } = S.poSort, c = cols[k];
+    const key = c.kind === "date" ? v => { const d = poDate(v); return d ? d.getTime() : -Infinity; }
+      : num(c) || /^\d+$/.test(p.rows[idx[0]] ? p.rows[idx[0]][k] : "") ? v => { const n = parseFloat(String(v).replace(/[$,]/g, "")); return isNaN(n) ? -Infinity : n; } : null;
+    idx.sort((a, b) => { const x = p.rows[a][k], y = p.rows[b][k]; return dir * (key ? key(x) - key(y) : x.localeCompare(y)); });
+  }
+  function num(c) { return c.kind === "money" || c.kind === "number"; }
+  body.innerHTML = idx.slice(0, PO_SHOWN).map(i => `<tr data-po="${i}">${cols.map((c, k) => `<td class="${k === 0 ? "strong" : ""}${num(c) ? " num" : ""}">${poCell(c, p.rows[i][k])}</td>`).join("")}</tr>`).join("");
+  const filtered = q || tests.length;
+  $("poCount").textContent = filtered ? `${idx.length.toLocaleString()} of ${p.rows.length.toLocaleString()} POs` : "";
+  $("poClear").style.display = filtered ? "" : "none";
+  $("poFoot").innerHTML = !idx.length ? `<div class="empty"><b>No PO matches these filters</b>Try fewer filters, or press Clear filters.</div>`
+    : idx.length > PO_SHOWN ? `<div class="po-more">Showing ${PO_SHOWN} of ${idx.length.toLocaleString()}. Filter or search to narrow it down.</div>` : "";
+  body.querySelectorAll("tr[data-po]").forEach(tr => tr.onclick = () => openPo(+tr.dataset.po));
 }
 function openPo(i) {
   const p = S.pos, rec = p.records[i], po = p.rows[i][0];
@@ -2421,7 +2495,7 @@ function onPoDetail(m) {
   const body = $("sheet").querySelector(".sheet-body"); if (!body) return;
   if (m.error) { body.innerHTML = `<div style="margin:20px 0;line-height:1.5">${esc(m.error)}</div>`; return; }
   const long = f => f.value.length > 60 || f.value.includes("\n");
-  const fields = m.fields.filter(f => f.value !== "0" && f.value !== "0.00");
+  const fields = m.fields.filter(f => f.value !== "0" && f.value !== "0.00").map(f => /^status$/i.test(f.label) ? { ...f, value: poStatusName(f.value) } : f);
   const num = c => c.kind === "money" || c.kind === "number";
   body.innerHTML = `<div class="po-head">${fields.map(f => `<div class="${long(f) ? "long" : ""}" title="${esc(f.field)}"><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>` +
     (m.lineColumns && m.lineColumns.length
@@ -2442,8 +2516,10 @@ function onEstiTables(m) {
   if (m.error || !m.tables.length) { body.innerHTML = `<div style="margin:20px 0;line-height:1.5">${esc(m.error || "There are no .dbf tables in EstiTrack's folder. Check the folder in Configuration.")}</div>`; return; }
   S.estiTables = m.tables;
   const p = S.pos || {}, cur = p.headerTable || m.guessHeader, curL = p.lineTable || m.guessLines;
-  const opts = (sel, none) => (none ? `<option value="">None</option>` : "") + m.tables.map(t => `<option value="${esc(t.name)}" ${t.name === sel ? "selected" : ""}>${esc(t.name)} (${t.records.toLocaleString()})</option>`).join("");
-  body.innerHTML = `<p style="margin:12px 0 10px;line-height:1.5">EstiTrack keeps each list in its own table. Foreman guessed from the names and columns; pick others if the POs look wrong. Numbers are how many records each table has.</p>
+  const poLike = t => t.fields.some(f => /PO_?(NUM|NO$|NBR)|^PONO|^PO_?#/i.test(f));
+  const sorted = [...m.tables.filter(poLike), ...m.tables.filter(t => !poLike(t))];
+  const opts = (sel, none) => (none ? `<option value="">None</option>` : "") + sorted.map(t => `<option value="${esc(t.name)}" ${t.name === sel ? "selected" : ""}>${esc(t.name)} (${t.records.toLocaleString()})</option>`).join("");
+  body.innerHTML = `<p style="margin:12px 0 10px;line-height:1.5">EstiTrack keeps each list in its own table. Foreman guessed from the names and columns; pick others if the POs look wrong. Tables with a PO number column are listed first, and the number is how many records each one has.</p>
     <div class="group po-pick"><div class="row"><label>POs (one per PO)</label><div class="field"><select id="ptHead">${opts(cur, false)}</select></div></div><div class="hint" id="ptHeadF"></div>
     <div class="row"><label>PO lines (items)</label><div class="field"><select id="ptLines">${opts(curL, true)}</select></div></div><div class="hint" id="ptLinesF"></div></div>`;
   const show = () => ["Head", "Lines"].forEach(k => { const t = m.tables.find(x => x.name === $("pt" + k).value); $("pt" + k + "F").textContent = t ? "Columns: " + t.fields.join(", ") : ""; });
