@@ -729,6 +729,16 @@
   tr.has-hit td { border-bottom: 0; } tr.po-hit td { padding-top: 0; font-size: 12.5px; color: var(--secondary); }
   tr.po-hit mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
   .seg.po-off { opacity: .45; }
+  .po-ck { width: 26px; text-align: center; }
+  .po-ck input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+  tr.po-picked td { background: var(--accent-softer); }
+  .po-addsel { float: right; margin-top: -4px; font-size: 13px; padding: 5px 12px; }
+  .po-addsel:disabled { opacity: .55; cursor: default; }
+  .po-add input { width: 100%; box-sizing: border-box; font: inherit; padding: 5px 7px; border: 1px solid var(--separator); border-radius: 6px; background: var(--bg); color: inherit; }
+  .po-add td { vertical-align: middle; }
+  .po-to button { font-size: 12px; padding: 4px 8px; display: inline-flex; align-items: center; gap: 4px; }
+  .po-to svg { width: 14px; height: 14px; }
+  .po-open { margin-left: 8px; vertical-align: middle; font-size: 12px; padding: 2px 9px; color: var(--accent); white-space: nowrap; }
   .po-more { text-align: center; padding: 14px; color: var(--secondary); font-size: 13px; }
   .po-pick .row > label { width: 150px; } .po-pick .hint { padding: 0 20px 10px; font-size: 12.5px; color: var(--secondary); overflow-wrap: anywhere; }
   .part-sheet { display: flex; gap: 18px; margin-top: 12px; align-items: flex-start; }
@@ -1014,6 +1024,7 @@ document.querySelector("nav").addEventListener("click", e => {
   if (n.dataset.view === "jobtools") { S.jtQuery = ""; if (S.web && S.web.from === "jobtools") S.web = null; }
   // Shop Supplies from the side bar opens on the whole list.
   if (n.dataset.view === "supplies") { S.supQuery = ""; S.supSite = ""; if (S.web && S.web.from === "supplies") S.web = null; }
+  if (n.dataset.view === "pos" && S.web && S.web.from === "pos") S.web = null;
   go(n.dataset.view);
 });
 function go(view) {
@@ -2244,7 +2255,7 @@ function renderWeb() {
     (site ? `<button class="btn icon" id="webHome" title="${esc(site.name)} home page">${HOME_ICON}</button>` : "") +
     `<div class="search wide">${GLOBE_ICON}<input id="webSearch" placeholder="${site ? "Web address, or search Google" : "Search the web"}" value="${esc(site ? "" : S.web.query)}" spellcheck="false"></div>` +
     `<button class="btn" id="webAdd" title="Add the product on this page to Davenport Parts, Shop Supplies or Job Tooling">${PLUS_ICON}Add to Foreman</button>` +
-    (S.web.from === "supplies" || S.web.from === "jobtools" ? `<button class="btn primary" id="webDone">${BACK_ICON}${esc(navLabel(S.web.from))}</button>` : site ? `<button class="btn primary" id="webDone">${TILES_ICON}All websites</button>` : `<button class="btn primary" id="webDone">Done</button>`));
+    (S.web.from === "supplies" || S.web.from === "jobtools" || S.web.from === "pos" ? `<button class="btn primary" id="webDone">${BACK_ICON}${esc(navLabel(S.web.from))}</button>` : site ? `<button class="btn primary" id="webDone">${TILES_ICON}All websites</button>` : `<button class="btn primary" id="webDone">Done</button>`));
   $("content").className = "content web";
   $("content").innerHTML = `<div class="webhint" id="webHint"></div><div id="webHost">${host ? "" : site ? demoSitePage(site) : demoWebPage(S.web.query)}</div>`;
   $("webBack").onclick = () => send({ type: "webBack" });
@@ -2409,6 +2420,7 @@ function supplyChip(it) {
    Read-only: Foreman reads EstiTrack's FoxPro tables and never writes to them. */
 const PO_SHOWN = 300;
 function renderPos() {
+  if (S.web && S.web.from === "pos") return renderWeb();
   const p = S.pos;
   if (!p && !S.posLoading) { S.posLoading = true; send({ type: "loadPos", all: !!S.posAll }); }
   const ok = p && !p.error && !p.notSet;
@@ -2551,12 +2563,16 @@ function renderPosRows() {
 function openPo(i) {
   const p = S.pos, rec = p.records[i], po = p.rows[i][0];
   S.poOpen = rec;
-  openSheet(`PO ${esc(po)}`, `<div class="pv-loading" style="margin:30px auto"><span class="spin"></span>Reading the PO…</div>`,
+  poSheet(po, `<div class="pv-loading" style="margin:30px auto"><span class="spin"></span>Reading the PO…</div>`);
+  send({ type: "poDetail", record: rec, header: p.headerTable, lines: p.lineTable });
+}
+function poSheet(po, body) {
+  S.poNum = po;
+  openSheet(`PO ${esc(po)}`, body,
     `<span class="muted" style="font-size:12.5px">From EstiTrack, view only</span><span class="grow"></span><button class="btn" id="poCopy">${COPY_ICON}Copy PO #</button><button class="btn primary" id="poClose">Close</button>`);
   $("sheet").classList.add("po");
   $("poClose").onclick = () => { $("sheet").classList.remove("po"); closeSheet(); };
   $("poCopy").onclick = () => send({ type: "copyText", text: po, toast: `Copied PO ${po}` });
-  send({ type: "poDetail", record: rec, header: p.headerTable, lines: p.lineTable });
 }
 function onPoDetail(m) {
   if (m.record !== S.poOpen || !$("sheet").classList.contains("po")) return;
@@ -2568,13 +2584,132 @@ function onPoDetail(m) {
   // EstiTrack's bookkeeping columns (GL #, freight factor, ids…) stay hidden until asked for.
   const all = !!S.poAllCols, extra = (m.lineColumns || []).filter(c => c.extra).length;
   const shown = (m.lineColumns || []).map((c, k) => ({ c, k })).filter(x => all || !x.c.extra);
+  // MSC item numbers open on MSC's own product page inside Foreman, where Add to Foreman sends the tool to
+  // Shop Supplies or Job Tooling. Other suppliers' part numbers open as a web search.
+  const supplier = fields.filter(f => /supplier|vendor/i.test(f.label)).map(f => f.value).join(" ");
+  const isMsc = /\bMSC/i.test(supplier);
+  const partCol = shown.findIndex(x => /^part #$/i.test(x.c.label)), jobCol = (m.lineColumns || []).findIndex(c => /^job #$/i.test(c.label));
+  const descCol = (m.lineColumns || []).findIndex(c => /^description$/i.test(c.label));
+  const supName = (fields.find(f => /^supplier$/i.test(f.label)) || {}).value || "";
+  // Lines with something to add (a part # or a description) get a checkbox; the ticked ones go to Shop Supplies or Job Tooling in one go.
+  const pick = S.poPick && S.poPick.record === m.record ? S.poPick.set : new Set();
+  S.poPick = { record: m.record, set: pick };
+  const addable = r => (partCol >= 0 && r[shown[partCol].k].trim()) || (descCol >= 0 && r[descCol].trim());
+  const canAdd = m.lines.some(addable);
   body.innerHTML = `<div class="po-head">${fields.map(f => `<div class="${long(f) ? "long" : ""}" title="${esc(f.field)}"><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>` +
     (m.lineColumns && m.lineColumns.length
-      ? `<h3 class="chart-h" style="margin-top:18px">Items <span class="muted" style="font-weight:400;font-size:13px">${m.lines.length}</span>${extra ? `<button class="cat-ren" id="poAllCols">${all ? "Fewer columns" : `All columns (+${extra})`}</button>` : ""}</h3>
-         <div class="po-lines"><table class="parts po"><thead><tr>${shown.map(({ c }) => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead>
-         <tbody>${m.lines.map(r => `<tr>${shown.map(({ c, k }) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      ? `<h3 class="chart-h" style="margin-top:18px">Items <span class="muted" style="font-weight:400;font-size:13px">${m.lines.length}</span>${extra ? `<button class="cat-ren" id="poAllCols">${all ? "Fewer columns" : `All columns (+${extra})`}</button>` : ""}${canAdd ? `<button class="btn primary po-addsel" id="poAddSel" title="Add the ticked items to Shop Supplies or Job Tooling">${PLUS_ICON}<span></span></button>` : ""}</h3>
+         <div class="po-lines"><table class="parts po"><thead><tr>${canAdd ? `<th class="po-ck"><input type="checkbox" id="poPickAll" title="Tick every item"></th>` : ""}${shown.map(({ c }) => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead>
+         <tbody>${m.lines.map((r, ri) => `<tr>${canAdd ? `<td class="po-ck">${addable(r) ? `<input type="checkbox" data-popick="${ri}" ${pick.has(ri) ? "checked" : ""}>` : ""}</td>` : ""}${shown.map(({ c, k }, si) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}${si === partCol && r[k] ? `<button class="chip po-open" data-poopen="${ri}" title="${isMsc ? "Open on MSC to add it to Shop Supplies or Job Tooling" : "Look it up on the web to add it to Shop Supplies or Job Tooling"}">${isMsc ? "Open on MSC" : "Look up"}</button>` : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
       : S.pos && S.pos.lineTable ? `<div class="muted" style="margin-top:16px">No items on this PO.</div>` : `<div class="muted" style="margin-top:16px">Foreman hasn't found EstiTrack's PO lines table yet. Pick it under Tables… to see what was ordered.</div>`);
   if ($("poAllCols")) $("poAllCols").onclick = () => { S.poAllCols = !S.poAllCols; onPoDetail(m); };
+  if (canAdd) {
+    const boxes = [...body.querySelectorAll("[data-popick]")];
+    const syncPick = () => {
+      const n = pick.size;
+      $("poAddSel").disabled = !n;
+      $("poAddSel").querySelector("span").textContent = n ? `Add ${n} to Foreman` : "Tick items to add";
+      $("poPickAll").checked = n && n === boxes.length; $("poPickAll").indeterminate = n > 0 && n < boxes.length;
+      boxes.forEach(b => b.closest("tr").classList.toggle("po-picked", b.checked));
+    };
+    boxes.forEach(b => b.onchange = () => { b.checked ? pick.add(+b.dataset.popick) : pick.delete(+b.dataset.popick); syncPick(); });
+    $("poPickAll").onchange = () => { boxes.forEach(b => { b.checked = $("poPickAll").checked; b.checked ? pick.add(+b.dataset.popick) : pick.delete(+b.dataset.popick); }); syncPick(); };
+    $("poAddSel").onclick = () => poAddItems(m, [...pick].sort((a, b) => a - b).map(ri => {
+      const r = m.lines[ri], col = re => (m.lineColumns || []).findIndex(c => re.test(c.label));
+      const job = jobCol >= 0 ? r[jobCol].trim() : "", pn = partCol >= 0 ? r[shown[partCol].k].trim() : "";
+      let name = descCol >= 0 ? r[descCol].trim() : "";
+      if (job && name.startsWith(job)) name = name.slice(job.length).trim();
+      const q = col(/^qty ordered$/i), pr = col(/^unit price$/i) >= 0 ? col(/^unit price$/i) : col(/^price$/i);
+      return { ri, name: name.split("\n")[0], pn, job, qty: q >= 0 ? r[q].replace(/\.0+$/, "") : "", price: pr >= 0 ? r[pr] : "" };
+    }), { isMsc, supName });
+    syncPick();
+  }
+  body.querySelectorAll("[data-poopen]").forEach(b => b.onclick = () => {
+    const r = m.lines[+b.dataset.poopen], pn = r[shown[partCol].k].trim(), job = jobCol >= 0 ? r[jobCol] : "", desc = descCol >= 0 ? r[descCol] : "";
+    const num = pn.replace(/[\s-]/g, "");
+    const msc = sites().find(x => /msc/i.test(x.name) || /mscdirect/i.test(x.url));
+    const url = isMsc ? (/^\d{8}$/.test(num) ? `https://www.mscdirect.com/product/details/${num}` : `https://www.mscdirect.com/browse/tn?searchterm=${encodeURIComponent(pn)}`)
+      : `https://www.google.com/search?q=${encodeURIComponent([supName, pn].filter(Boolean).join(" "))}`;
+    $("sheet").classList.remove("po"); closeSheet();
+    S.web = { from: "pos", site: isMsc ? { name: msc ? msc.name : "MSC Direct", url: msc ? msc.url : "https://www.mscdirect.com/", color: msc ? msc.color : "", logo: msc ? msc.logo : "" } : { name: supName || "Web search", url, color: "", logo: "" },
+      job, query: "", startUrl: url, go: true, title: "", url: "", canBack: false, canForward: false, loading: true, note: desc };
+    S.view = "pos"; render();
+  });
+}
+
+// Adds the PO lines ticked on a PO to Shop Supplies or Job Tooling. Each line picks where it goes; a line with a job # starts on that job.
+function poAddItems(m, items, { isMsc, supName }) {
+  const msc = sites().find(x => /msc/i.test(x.name) || /mscdirect/i.test(x.url));
+  const site = isMsc ? (msc ? msc.name : "MSC Direct") : (sites().find(x => supName && x.name.toLowerCase() === supName.toLowerCase()) || {}).name || "";
+  const urlFor = pn => { const n = pn.replace(/[\s-]/g, ""); return isMsc && /^\d{8}$/.test(n) ? `https://www.mscdirect.com/product/details/${n}` : ""; };
+  items.forEach(it => it.to = it.to || (it.job ? "jobtools" : "supplies"));
+  const cats = [...new Set((S.supplies || []).map(x => x.category).filter(Boolean))].sort();
+  const back = () => { poSheet(S.poNum, ""); onPoDetail(m); };
+  openSheet(`Add from PO ${esc(S.poNum || m.po || "")}`, `
+    <p style="margin:12px 0 10px;line-height:1.5">Pick where each item goes. Items with a job # go to that job in ${esc(navLabel("jobtools"))}; the rest go to ${esc(navLabel("supplies"))}. ${site ? `The website is set to ${esc(site)}.` : ""}</p>
+    <div class="po-lines"><table class="parts po po-add"><thead><tr><th>Item</th><th>Part #</th><th>Goes to</th><th>Job # or category</th><th class="num">Qty</th></tr></thead><tbody>
+    ${items.map((it, i) => `<tr data-pai="${i}">
+      <td><input data-f="name" value="${esc(it.name)}" spellcheck="false" placeholder="What it is"></td>
+      <td><input data-f="pn" value="${esc(it.pn)}" spellcheck="false" style="width:110px"></td>
+      <td><div class="seg po-to"><button data-to="supplies" class="${it.to === "supplies" ? "on" : ""}" title="${esc(navLabel("supplies"))}">${NAV.supplies.icon}Supplies</button><button data-to="jobtools" class="${it.to === "jobtools" ? "on" : ""}" title="${esc(navLabel("jobtools"))}">${NAV.jobtools.icon}Job</button></div></td>
+      <td><input data-f="job" value="${esc(it.job)}" list="paJobs" placeholder="Job # or General tooling" style="width:150px" ${it.to === "jobtools" ? "" : "hidden"}><input data-f="cat" value="" list="paCats" placeholder="Category" style="width:150px" ${it.to === "supplies" ? "" : "hidden"}></td>
+      <td class="num"><input data-f="qty" value="${esc(it.to === "jobtools" ? it.qty : "")}" inputmode="numeric" style="width:54px;text-align:right" ${it.to === "jobtools" ? "" : "hidden"}></td></tr>`).join("")}
+    </tbody></table></div><datalist id="paJobs">${jtJobOptions(true)}</datalist><datalist id="paCats">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</datalist>
+    <div class="hint" id="paNote"></div>`,
+    `<button class="btn" id="paBack">${BACK_ICON}Back to the PO</button><span class="grow"></span><button class="btn primary" id="paAdd"></button>`);
+  $("sheet").classList.add("wide");
+  const rows = [...document.querySelectorAll("#sheet [data-pai]")];
+  const read = () => rows.forEach(tr => { const it = items[+tr.dataset.pai]; tr.querySelectorAll("[data-f]").forEach(x => it[x.dataset.f] = x.value.trim()); });
+  const sync = () => {
+    read();
+    const s = items.filter(it => it.to === "supplies").length, j = items.length - s;
+    $("paAdd").textContent = [s ? `${s} to ${navLabel("supplies")}` : "", j ? `${j} to ${navLabel("jobtools")}` : ""].filter(Boolean).join(", ").replace(/^/, "Add ");
+    const dups = items.filter(it => it.to === "supplies" ? (S.supplies || []).some(x => it.pn && x.partNumber.trim().toLowerCase() === it.pn.toLowerCase())
+      : (() => { const ji = jtFind(it.job); return ji >= 0 && it.pn && (S.jobTooling[ji].tools || []).some(t => t.partNumber.trim().toLowerCase() === it.pn.toLowerCase()); })());
+    $("paNote").innerHTML = dups.length ? `<span style="color:#b45309">${dups.map(d => esc(d.pn)).join(", ")} ${dups.length === 1 ? "is" : "are"} already there. Adding updates ${dups.length === 1 ? "it" : "them"}.</span>` : "Nothing is added until you press Add.";
+  };
+  rows.forEach(tr => {
+    const it = items[+tr.dataset.pai];
+    tr.querySelectorAll("[data-to]").forEach(b => b.onclick = () => {
+      read(); it.to = b.dataset.to;
+      tr.querySelectorAll("[data-to]").forEach(x => x.classList.toggle("on", x === b));
+      tr.querySelector('[data-f="job"]').hidden = tr.querySelector('[data-f="qty"]').hidden = it.to !== "jobtools";
+      tr.querySelector('[data-f="cat"]').hidden = it.to !== "supplies";
+      sync();
+    });
+    tr.querySelectorAll("input").forEach(x => x.oninput = sync);
+  });
+  $("paBack").onclick = back;
+  $("paAdd").onclick = () => {
+    read();
+    const bad = items.find(it => it.to === "jobtools" ? !it.job : false) || items.find(it => !it.name && !it.pn);
+    if (bad) { const tr = rows[items.indexOf(bad)]; toast(bad.to === "jobtools" && !bad.job ? "Type the job number" : "Type what the item is"); tr.querySelector(bad.to === "jobtools" && !bad.job ? '[data-f="job"]' : '[data-f="name"]').focus(); return; }
+    const sup = items.filter(it => it.to === "supplies"), jt = items.filter(it => it.to === "jobtools");
+    if (sup.length) {
+      const list = (S.supplies || []).slice();
+      sup.forEach(it => {
+        const item = { name: it.name || it.pn, partNumber: it.pn, website: site, url: urlFor(it.pn), category: it.cat, price: it.price, notes: `PO ${S.poNum || m.po || ""}`.trim(), picture: "" };
+        const i = list.findIndex(x => (it.pn && x.partNumber.trim().toLowerCase() === it.pn.toLowerCase()) || (!it.pn && x.name.trim().toLowerCase() === item.name.toLowerCase()));
+        if (i >= 0) list[i] = { ...list[i], ...item, url: item.url || list[i].url, website: item.website || list[i].website, category: item.category || list[i].category, notes: list[i].notes || item.notes, picture: list[i].picture }; else list.push(item);
+      });
+      saveSupplies(list, jt.length ? "" : `Added ${sup.length} item${sup.length === 1 ? "" : "s"} to ${navLabel("supplies")}`);
+    }
+    if (jt.length) {
+      const list = (S.jobTooling || []).slice(), jobs = new Set();
+      jt.forEach(it => {
+        let ji = list.findIndex(j => jtKey(j.job) === jtKey(it.job));
+        if (ji < 0) { list.push({ job: jtKey(it.job) === jtKey(JT_GENERAL) ? JT_GENERAL : it.job, description: "", tools: [] }); ji = list.length - 1; }
+        const jj = list[ji] = { ...list[ji], tools: (list[ji].tools || []).slice() };
+        const tool = { name: it.name || it.pn, partNumber: it.pn, mfrNumber: "", website: site, url: urlFor(it.pn), qty: it.qty, notes: "", picture: "" };
+        const ti = jj.tools.findIndex(t => it.pn && t.partNumber.trim().toLowerCase() === it.pn.toLowerCase());
+        if (ti >= 0) jj.tools[ti] = { ...jj.tools[ti], ...tool, url: tool.url || jj.tools[ti].url, website: tool.website || jj.tools[ti].website, qty: tool.qty || jj.tools[ti].qty, notes: jj.tools[ti].notes, mfrNumber: jj.tools[ti].mfrNumber, picture: jj.tools[ti].picture }; else jj.tools.push(tool);
+        jobs.add(jtIsGeneral(jj) ? "General tooling" : `job ${jj.job}`); S.jtLastJob = jj.job;
+      });
+      saveJobTooling(list, [sup.length ? `${sup.length} to ${navLabel("supplies")}` : "", `${jt.length} to ${[...jobs].join(", ")}`].filter(Boolean).join(" and ").replace(/^/, "Added "));
+    }
+    S.poPick = null; back();
+  };
+  sync();
 }
 
 function openPoTables() {
@@ -2983,7 +3118,7 @@ function onProductGrabbed(m) {
   const st = supplySite({ url: pr.url }), siteNames = sites().map(s => s.name);
   const cats = [...new Set((S.supplies || []).map(x => x.category).filter(Boolean))].sort();
   const from = S.web && S.web.from;
-  S.addTo = from === "parts" || from === "jobtools" ? from : from === "supplies" ? "supplies" : S.addTo || "supplies";
+  S.addTo = from === "parts" || from === "jobtools" ? from : from === "supplies" ? "supplies" : from === "pos" ? (S.web.job ? "jobtools" : "supplies") : S.addTo || "supplies";
   const jobGuess = (S.web && S.web.job) || (S.jtTab === "general" ? JT_GENERAL : S.jtLastJob) || "";
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   const pnHint = [pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.mpn)}" title="Use the maker's part number instead">Mfr # ${esc(pr.mpn)}</button>` : "",
