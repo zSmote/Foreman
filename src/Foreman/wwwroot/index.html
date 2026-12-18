@@ -1833,7 +1833,9 @@ const EST_FINISH_OPS = [0, 1, 2, 3, 5];
 // How hard to run the job, within the book's speed and feed ranges: [key, name, where in the speed range, where in the feed range]
 // (0 is the bottom of the book's range, 1 the top). Recommended runs the top book speed, as the shop's layouts do, with a
 // middle feed; Fastest also feeds at the top.
-const EST_PACE = [["rec", "Recommended", 1, .5], ["fast", "Fastest", 1, 1], ["slow", "Slowest", 0, 0]];
+// "If it chatters" is Recommended with the spindle about 15% slower (a gear or two down, like 3000 to 2500 on brass).
+const EST_PACE = [["rec", "Recommended", 1, .5], ["fast", "Fastest", 1, 1], ["chatter", "If it chatters", 1, .5], ["slow", "Slowest", 0, 0]];
+const CHATTER_SLOW = .85;
 // The standard Ra finishes in microinches, for the Finish list.
 const EST_RA = [[2, "2 · lapped"], [4, "4 · polished"], [8, "8 · fine ground"], [16, "16 · ground"], [32, "32 · fine"], [63, "63 · standard"], [125, "125 · rough"], [250, "250 · coarse"], [500, "500 · very coarse"], [1000, "1000 · rough cut"]];
 // Which column of the screw machine feeds a material uses: 0 brass and aluminum, 1 steel, 2 stainless.
@@ -1876,6 +1878,8 @@ function cycleEstimate(c, o) {
   // A brass thread on the 2:1 method: the book's brass tables run the work spindle at 2500 RPM on 40-24, and so does the shop.
   const brassThread = /Brass/.test(m[1]) && !!threadParse(e.thread);
   if (brassThread) { rpm = 2500; book = 2500; why = "brass"; }
+  // Chatter: slowing the spindle is the first fix, so take about 15% off the speed the job would run at.
+  if (pace[0] === "chatter") rpm = Math.max(DAV_RPM[0], rpm * CHATTER_SLOW);
   const sgs = o.spindleGears.filter(g => g.rpm > 0).sort((a, b) => a.rpm - b.rpm);
   if (sgs.length) { sg = sgs.filter(g => g.rpm <= rpm + 1e-9).pop() || sgs[0]; rpm = sg.rpm; } else rpm = Math.round(rpm / 25) * 25;
   const revs = len / fpr, opNeed = revs / (rpm * DAV_EFF) * 60 + DAV_IDLE;
@@ -1941,15 +1945,15 @@ function cycleHtml(c, print) {
       <label>${drillOp ? "Depth" : "Length of cut"} (in)${v("cyELen", e.len, ".250", 80)}</label>
       <label title="Like 1/4-20, #10-32 or M6x1. Leave it empty if the part has no thread.">Thread${v("cyEThr", e.thread || "", "if any", 100)}</label>
       ${eth ? `<label>Thread length (${eth.mm ? "mm" : "in"})${v("cyETlen", e.tlen || "", "optional", 90)}</label>` : ""}
-      <label title="Recommended runs the tools at the top of the book speed with a middle feed. Fastest also feeds at the top of the book range. Slowest runs the bottom of both.">Cycle${sel("cyEPace", EST_PACE.map(x => [x[0], x[1]]), e.pace || "rec", 150)}</label>
+      <label title="If it chatters runs about 15% slower than Recommended. Recommended runs the tools at the top of the book speed with a middle feed. Fastest also feeds at the top of the book range. Slowest runs the bottom of both.">Cycle${sel("cyEPace", EST_PACE.map(x => [x[0], x[1]]), e.pace || "rec", 150)}</label>
       <label title="Surface finish, Ra in microinches. 63 is standard.">Finish Ra (µin)${sel("cyERa", EST_RA, String(e.ra == null || e.ra === "" ? 63 : cycNum(e.ra)), 150)}</label></div>
     ${String(e.thread || "").trim() && !eth ? `<div class="cy-warn" style="margin:0">Type the thread like 1/4-20, #10-32 or M6x1.</div>` : ""}
-    ${est ? `<div class="cy-est-out"><div><span>Spindle gears</span><b>${est.sg ? esc(est.sg.label) : `${cycFmt(est.rpm, 0)} RPM`}</b><span>${est.sg ? `${cycFmt(est.rpm, 0)} RPM` : `book speed ${cycFmt(est.book, 0)}`}${est.capped === "max" ? ` · held to the shop's ${cycFmt(SHOP_MAX_RPM, 0)} top` : est.capped === "min" ? " · 500 is the slowest" : ""}</span></div>
+    ${est ? `<div class="cy-est-out"><div><span>Spindle gears</span><b>${est.sg ? esc(est.sg.label) : `${cycFmt(est.rpm, 0)} RPM`}</b><span>${est.sg ? `${cycFmt(est.rpm, 0)} RPM` : `book speed ${cycFmt(est.book, 0)}`}${est.pace[0] === "chatter" ? " · slowed for chatter" : est.capped === "max" ? ` · held to the shop's ${cycFmt(SHOP_MAX_RPM, 0)} top` : est.capped === "min" ? " · 500 is the slowest" : ""}</span></div>
       <div><span>Feed gears</span><b>${est.fit ? esc(est.fit.label) : "—"}</b><span>${cycFmt(est.sec, 2)} s a piece${est.fit ? "" : est.sec > DAV_MAX ? `, past the ${DAV_MAX} s slowest gear` : `, nothing on the chart`}</span></div>
       ${t ? `<div><span>Threading</span><b>${t.none ? "—" : `#${t.cam} ${t.brass ? "brass" : "steel"}, block ${blk(t.block)}`}</b><span>${t.none ? "not on the book's table" : `${t.gears} gears, ${t.brass ? "2:1 brass" : "6:1 steel"} method${t.fellBack ? " (the brass table has nothing for it here)" : ""}`}</span></div>` : ""}
       <div><span>Net per hour</span><b>${cycFmt(Math.floor(3600 / est.sec * r.eff / 100), 0)}</b><span>${r.eff < 100 ? `at ${r.eff}%` : "pieces"}</span></div>
 </div>
-      <div class="muted chart-foot">${esc(est.m[0])} with ${est.carbide ? "carbide" : "high speed steel"}: ${est.range[0]}–${est.range[1]} SFM, run ${est.pace[2] === 0 ? "at the bottom" : est.pace[2] === 1 ? "at the top" : "in the middle"}, ${Math.round(est.sfm)} SFM${est.why === "tool" ? ` on the ${f4(est.tool)}" ${eop === 5 ? "reamer (at 2/3)" : "drill"}` : " at the rod"}.${est.why === "brass" ? " With a brass thread the spindle runs 2500 RPM on 40-24, the speed the book's 2:1 brass threading tables are figured at." : ""}
+      <div class="muted chart-foot">${esc(est.m[0])} with ${est.carbide ? "carbide" : "high speed steel"}: ${est.range[0]}–${est.range[1]} SFM, run ${est.pace[2] === 0 ? "at the bottom" : est.pace[2] === 1 ? "at the top" : "in the middle"}, ${Math.round(est.sfm)} SFM${est.why === "tool" ? ` on the ${f4(est.tool)}" ${eop === 5 ? "reamer (at 2/3)" : "drill"}` : " at the rod"}.${est.pace[0] === "chatter" ? ` For chatter the spindle runs about 15% slower than Recommended (${cycFmt(Math.min(DAV_RPM[1], est.book), 0)} RPM). If it still chatters, check the tool is sharp and on center, keep the tool and the stock sticking out as little as you can, and support the work.` : ""}${est.why === "brass" ? " With a brass thread the spindle runs 2500 RPM on 40-24, the speed the book's 2:1 brass threading tables are figured at." : ""}
         Feed ${f4(est.fpr)} a rev (book ${f4(est.lo)}–${f4(est.hi)}, ${est.pace[3] === 1 ? "the top" : est.pace[3] === 0 ? "the bottom" : "the middle"}${EST_FINISH_OPS.includes(eop) && est.ra !== 63 ? " before the finish" : ""})${EST_FINISH_OPS.includes(eop) ? ` for ${cycFmt(est.ra, 0)} Ra` : ""}, ${cycFmt(est.revs, 0)} revs, so the cut needs ${cycFmt(est.need, 2)} s.${est.allCapped ? ` Even the book's slowest speed is over ${cycFmt(SHOP_MAX_RPM, 0)} RPM on this rod, so Recommended, Fastest and Slowest all run at ${cycFmt(SHOP_MAX_RPM, 0)}; only the feed changes.` : ""}${est.threads > 0 ? ` ${cycFmt(est.threads, 1)} threads to cut.` : ""}
         ${t && t.alt && !t.none ? ` The book may also list #${t.alt.cam} steel, block ${blk(t.alt.block)}.` : ""}</div>
       ${!est.fit && est.sec > DAV_MAX ? `<div class="cy-warn" style="margin:0">This cut needs ${cycFmt(est.need, 1)} seconds at ${cycFmt(est.rpm, 0)} RPM, longer than the ${DAV_MAX} second slowest feed gear. Pick a faster Cycle, or split the cut between two tools.</div>` : ""}
