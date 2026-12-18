@@ -26,6 +26,7 @@ public sealed class MainForm : Form
     private List<Part> _parts = new();
     private List<Supply> _supplies = new();
     private readonly EstiTrackReader _esti = new();
+    private readonly PrintIndex _prints = new() { ReadScan = ScanReader.ReadFileTextAsync };
     private List<JobTools> _jobTooling = new();
     private ScheduleData? _schedule;
     private string? _scheduleError;
@@ -194,6 +195,8 @@ public sealed class MainForm : Form
                 _ = ReloadVacationAsync();
                 _ = CheckLinksAsync();
                 RaiseReady();
+                // Read the words in the prints a little after start, so it never slows the boot or the schedule.
+                _ = Task.Delay(20_000).ContinueWith(_ => _prints.Refresh(_settings.JobFolder));
                 Log.Info($"Boot: window ready in {_boot.Elapsed.TotalSeconds:0.0}s");
                 if (_settings.AutoUpdate) _ = Task.Delay(4000).ContinueWith(_ => BeginInvoke(async () => await CheckForUpdateAsync(quiet: true)));
                 break;
@@ -269,6 +272,7 @@ public sealed class MainForm : Form
                 SettingsStore.Save(newSettings);
                 _settings = newSettings;
                 if (dataMoved) { MapDataFolder(); LoadParts(); }
+                _prints.Refresh(_settings.JobFolder, soon: true);
                 ConfigureTimer();
                 await ReloadScheduleAsync();
                 await ReloadVacationAsync();
@@ -379,6 +383,25 @@ public sealed class MainForm : Form
                     Post(new { type = "jobFiles", query, items = Array.Empty<object>(), error = Friendly(ex) });
                 }
                 break;
+
+            case "findSize":
+            {
+                var typed = (string?)m["query"] ?? "";
+                var size = SizeSearch.Parse(typed);
+                if (size is null) { Post(new { type = "sizeHits", query = typed, label = (string?)null }); break; }
+                var jobRoot = _settings.JobFolder;
+                if (string.IsNullOrWhiteSpace(jobRoot)) { Post(new { type = "sizeHits", query = typed, label = size.Label, kind = size.Kind, items = Array.Empty<object>(), error = "Pick the prints and layouts folder in Configuration." }); break; }
+                _prints.Refresh(jobRoot, soon: true);
+                var hits = await Task.Run(() => _prints.Search(jobRoot, size));
+                var st = _prints.Now();
+                Post(new
+                {
+                    type = "sizeHits", query = typed, label = size.Label, kind = size.Kind,
+                    items = hits.Select(h => new { h.Name, h.Where, isFolder = false, h.Path, modified = h.Modified.ToString("g"), h.Snippet, h.At, h.Length, h.Count, h.How, network = JobFiles.IsNetwork(h.Path) }),
+                    reading = new { st.Running, st.Done, st.Total, st.Files, st.Scanned, st.Unreadable, st.Error },
+                });
+                break;
+            }
 
             case "listDir":
             {

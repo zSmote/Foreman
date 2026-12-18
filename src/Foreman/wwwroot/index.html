@@ -692,6 +692,12 @@
   .file-row { cursor: default; } .file-row:hover { background: var(--row-hover); }
   .file-ic svg { width: 18px; height: 18px; color: var(--accent); display: block; }
   #jobFilesCard { margin-top: 4px; }
+  #sizeCard { margin: 4px 0 18px; } #sizeCard:empty { display: none; }
+  .size-snip { font-size: 12.5px; color: var(--secondary); margin-top: 3px; font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+  .size-snip mark { background: #ffe28a; color: #1d1d1f; border-radius: 3px; padding: 0 2px; font-weight: 600; }
+  .size-tag { font-size: 11px; color: var(--secondary); border: 1px solid var(--separator); border-radius: 6px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
+  .size-read { display: flex; align-items: center; gap: 10px; margin: 8px 4px 0; font-size: 12.5px; color: var(--secondary); }
+  .size-read .bar { flex: 0 0 160px; height: 5px; border-radius: 3px; background: var(--fill); overflow: hidden; } .size-read .bar i { display: block; height: 100%; background: var(--accent, #0a84ff); }
   table.parts td { vertical-align: middle; }
   .pv-loading { display: flex; align-items: center; gap: 10px; color: var(--secondary); margin: auto; }
   .spin { width: 16px; height: 16px; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
@@ -916,6 +922,8 @@ function receive(m) {
     if (S.view === "lookup") { if (S.lookupQuery.trim()) { S.jobFiles = null; S.jobFilesFor = ""; renderLookupResult(); } else listDir(S.dirPath); }
   } else if (m.type === "jobFiles") {
     if (m.query === S.jobFilesFor) { S.jobFiles = m; renderJobFiles(); }
+  } else if (m.type === "sizeHits") {
+    if (m.query === S.jobFilesFor) { S.sizeHits = m; renderSizeHits(); renderJobFiles(); }
   } else if (m.type === "dataFolderPicked") {
     const el = document.getElementById("cfgData"); if (el) el.value = m.path;
   } else if (m.type === "testResult") {
@@ -3425,7 +3433,7 @@ function renderLookup() {
   head(navLabel("lookup"), S.settings.jobFolder ? esc(S.settings.jobFolder) : "Set the prints and layouts folder on the Configuration tab.",
     S.settings.jobFolder ? `<button class="btn primary" id="newLayoutTop" title="Fill in a new Tool Set Up Sheet">${PLUS_ICON}New layout</button>` : "");
   if ($("newLayoutTop")) $("newLayoutTop").onclick = askNewLayout;
-  $("content").innerHTML = `<div class="lookup-hero">${searchBox("lookupSearch", "Search by job number, part number or file name", S.lookupQuery)}</div><div id="lookupResult"></div>`;
+  $("content").innerHTML = `<div class="lookup-hero">${searchBox("lookupSearch", "Search by job number, part number, file name, or a tap or drill size (1/4-20, #7)", S.lookupQuery)}</div><div id="lookupResult"></div>`;
   const el = $("lookupSearch"); el.oninput = () => { S.lookupQuery = el.value; renderLookupResult(); };
   el.focus(); el.setSelectionRange(el.value.length, el.value.length);
   renderLookupResult();
@@ -3435,7 +3443,7 @@ function renderLookupResult() {
   if (!S.settings.jobFolder) { out.innerHTML = empty("No folder set", "Pick the prints and layouts folder on the Configuration tab."); return; }
   if (!q) { S.jobFilesFor = ""; out.innerHTML = `<div id="explorer"></div><div id="recentBox"></div>`; renderExplorer(); if (!S.dir || S.dir.want !== (S.dirPath || "")) listDir(S.dirPath || ""); renderRecentBox(); return; }
   if (q.length < 2) { out.innerHTML = backBar("lookupBack", "Back to the folders", "") + empty("Keep typing", "Type at least 2 characters to search."); bindBack("lookupBack", "lookupQuery", "lookupSearch", renderLookupResult); return; }
-  out.innerHTML = backBar("lookupBack", "Back to the folders", "") + `<div id="jobFilesCard"></div>`;
+  out.innerHTML = backBar("lookupBack", "Back to the folders", "") + `<div id="sizeCard"></div><div id="jobFilesCard"></div>`;
   bindBack("lookupBack", "lookupQuery", "lookupSearch", renderLookupResult);
   requestJobFiles(q);
 }
@@ -3497,10 +3505,44 @@ function recentHtml() {
 }
 let jobFilesTimer;
 function requestJobFiles(key) {
-  if (S.jobFilesFor === key && S.jobFiles && S.jobFiles.query === key) { renderJobFiles(); return; }
-  S.jobFilesFor = key; S.jobFiles = null; renderJobFiles();
-  clearTimeout(jobFilesTimer);
-  jobFilesTimer = setTimeout(() => send({ type: "findJobFiles", query: key }), 300);
+  if (S.jobFilesFor === key && S.jobFiles && S.jobFiles.query === key) { renderSizeHits(); renderJobFiles(); return; }
+  S.jobFilesFor = key; S.jobFiles = null; S.sizeHits = null; renderJobFiles(); renderSizeHits();
+  clearTimeout(jobFilesTimer); clearTimeout(sizeTimer);
+  jobFilesTimer = setTimeout(() => { send({ type: "findJobFiles", query: key }); send({ type: "findSize", query: key }); }, 300);
+}
+/* Tap and drill sizes: every print and layout whose words call for the size typed (read in the background, see PrintIndex.cs). */
+let sizeTimer;
+function tapDrillFor(label) {
+  // "1/4-20 tap" → the tap drill from the chart, as something to search for next.
+  let m = /^M([\d.]+)(?:x([\d.]+))? tap$/.exec(label);
+  if (m) {
+    const D = +m[1], t = METRIC_THREADS.find(t => t.D === D && (m[2] ? Math.abs(t.pitch - m[2]) < 1e-6 : t.series === "Coarse"));
+    return t ? { name: t.cut + " mm", query: t.cut + "mm" } : null;
+  }
+  m = /^(.+)-(\d+(?:\.\d)?) tap$/.exec(label); if (!m) return null;
+  const t = INCH_THREADS.find(t => t.size === m[1] && t.tpi === +m[2]); if (!t || !t.drill || !t.drill.name) return null;
+  const n = t.drill.name.replace(/"$/, "");
+  return { name: /^[A-Z]$/.test(n) ? n + " drill" : n, query: /^[A-Z]$/.test(n) ? n + " drill" : n };
+}
+function renderSizeHits() {
+  const box = $("sizeCard"); if (!box) return;
+  const h = S.sizeHits && S.sizeHits.query === S.jobFilesFor ? S.sizeHits : null;
+  if (!h || !h.label) { box.innerHTML = ""; return; }
+  const r = h.reading || {}, items = h.items || [];
+  const body = h.error ? `<div class="row"><span class="v muted">${esc(h.error)}</span></div>`
+    : !items.length ? `<div class="row"><span class="v muted">${r.running ? "Nothing yet. Still reading the prints…" : r.files ? `No print or layout calls for ${esc(h.label)}.` : "Foreman hasn't read the prints yet. Give it a minute."}</span></div>`
+    : items.map((it, i) => { const sn = it.snippet || ""; return `<div class="row file-row ex-row" data-i="${i}"><span class="file-ic">${FILE_ICON}</span><span class="v">${esc(it.name)}${it.count > 1 ? `<span class="size-tag">${it.count} times</span>` : ""}${it.how === "scan" ? `<span class="size-tag" title="Read off a scanned page by Windows' text reader, so a word may be misread">scan</span>` : ""}<div class="muted" style="font-size:12px">${esc(it.where)}</div><div class="size-snip">${esc(sn.slice(0, it.at))}<mark>${esc(sn.slice(it.at, it.at + it.length))}</mark>${esc(sn.slice(it.at + it.length))}</div></span><span class="muted ex-when">${esc(it.modified || "")}</span></div>`; }).join("");
+  const pct = r.total ? Math.round(100 * r.done / r.total) : 0;
+  const reading = r.running ? `<div class="size-read"><span class="bar"><i style="width:${pct}%"></i></span>Reading prints: ${r.done.toLocaleString()} of ${r.total.toLocaleString()}. More may show up as it goes.</div>`
+    : r.error ? `<div class="size-read">${esc(r.error)}</div>`
+    : r.files ? `<div class="size-read">Searched the words in ${r.files.toLocaleString()} prints and layouts${r.scanned ? ` (${r.scanned.toLocaleString()} of them scans)` : ""}.${r.unreadable ? ` ${r.unreadable.toLocaleString()} had no words Foreman could read.` : ""}</div>` : "";
+  const drill = h.kind === "tap" ? tapDrillFor(h.label) : null;
+  box.innerHTML = `<div class="card-head"><h2>Prints that call for ${esc(h.label)}</h2>${items.length ? `<span class="muted">${items.length} found</span>` : ""}<span style="flex:1"></span>${drill ? `<button class="btn" id="sizeTapDrill" title="Search for the tap drill too">Tap drill: ${esc(drill.name)}</button>` : ""}</div><div class="group explorer">${body}</div>${reading}`;
+  if ($("sizeTapDrill")) $("sizeTapDrill").onclick = () => { S.lookupQuery = drill.query; const el = $("lookupSearch"); if (el) el.value = drill.query; renderLookupResult(); };
+  box.querySelectorAll(".ex-row").forEach(row => row.onclick = () => { const it = items[+row.dataset.i]; if (it) openJobItem(it); });
+  // While Foreman is still reading the prints, look again every few seconds so new finds show up.
+  clearTimeout(sizeTimer);
+  if (r.running) { const key = h.query; sizeTimer = setTimeout(() => { if (S.view === "lookup" && S.jobFilesFor === key) send({ type: "findSize", query: key }); }, 4000); }
 }
 const FOLDER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>';
 const FILE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></svg>';
@@ -3511,6 +3553,8 @@ function renderJobFiles() {
     : f.error ? `<div class="row"><span class="v muted">${esc(f.error)}</span></div>`
     : !f.items.length ? `<div class="row"><span class="v muted">No files or folders named with “${esc(f.query)}”.</span></div>`
     : f.items.map((it, i) => `<div class="row file-row ex-row" data-i="${i}"><span class="file-ic">${it.isFolder ? FOLDER_ICON : FILE_ICON}</span><span class="v">${esc(it.name)}<div class="muted" style="font-size:12px">${esc(it.where)}</div></span><span class="muted ex-when">${esc(it.modified || "")}</span><span class="ex-acts">${it.path ? `<button class="icon-btn" data-ren="${i}" title="Rename">${PEN_ICON}</button><button class="icon-btn danger" data-del="${i}" title="Delete">${TRASH_ICON}</button>` : ""}</span></div>`).join("");
+  // A size search usually matches no file names; then only the size results show.
+  if (f && !f.error && !f.items.length && S.sizeHits && S.sizeHits.query === S.jobFilesFor && S.sizeHits.label) { box.innerHTML = ""; return; }
   const jobDir = f && f.items ? f.items.find(it => it.isFolder && it.path) : null;
   box.innerHTML = `<div class="card-head"><h2>Results</h2>${f && f.items.length ? `<span class="muted">${f.items.length} found</span>` : ""}<span style="flex:1"></span>${jobDir ? `<button class="btn" id="resNewLayout" title="Saves in ${esc(jobDir.where + "\\" + jobDir.name)}">${PLUS_ICON}New layout for ${esc(jobDir.name)}</button>` : ""}</div><div class="group explorer">${body}</div>`;
   if ($("resNewLayout")) $("resNewLayout").onclick = () => newLayoutIn(jobDir.path, jobFromName(jobDir.name) || S.jobFilesFor);
@@ -4458,6 +4502,8 @@ function demoHost(m) {
     receive({ type: "pictureSaved", picture: S.demoDav, fromDavenport: m.part });
     if (S.parts.some(p => p.partNumber === m.part && !p.picture)) receive({ type: "partPictureKept", part: m.part, picture: S.demoDav });
   }, 400);
+  else if (m.type === "findSize") setTimeout(() => receive(window.DEMO_SIZE ? Object.assign({ query: m.query }, window.DEMO_SIZE) : { type: "sizeHits", query: m.query, label: null }), 150);
+  else if (m.type === "findJobFiles" && window.DEMO_SIZE) receive({ type: "jobFiles", query: m.query, items: [] });
   else if (m.type === "findJobFiles") receive({ type: "jobFiles", query: m.query, items: [
     { name: m.query, where: "Jobs\\2026", isFolder: true, modified: "12/15/2026 9:12 AM", path: "J:\\Jobs\\2026\\" + m.query, network: true },
     { name: m.query + " Print Rev F.pdf", where: "Jobs\\2026\\" + m.query, isFolder: false, modified: "12/10/2026 1:22 PM", path: "J:\\Jobs\\2026\\" + m.query + "\\" + m.query + " Print Rev F.pdf", network: true },
