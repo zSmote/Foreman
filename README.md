@@ -54,6 +54,11 @@ Needs Windows 10 or 11 (64-bit). It uses the Edge WebView2 runtime that ships wi
   can be renamed and deleted there. Deletes go to the Recycle Bin on a local drive; on a network drive Windows has
   no Recycle Bin, so Foreman warns that the delete is permanent before doing it.
   Recently opened files are listed in `%APPDATA%\Foreman\recent.json`.
+- **Search prints by tap or drill size:** type a size like `1/4-20`, `#10-32`, `M6x1`, `#7`, `F drill`, `17/64` or `.201`
+  in Job Prints and Layouts and Foreman lists every print and layout that calls for it, with the words around it.
+  Foreman reads the words in the PDFs and Word layouts in the background (scanned prints and pictures with Windows'
+  own text reader, offline) and keeps them in `%APPDATA%\Foreman\print-text.json`, so after the first time only new
+  or changed files are read. The files themselves are only read, never changed.
 
 ## Updates
 
