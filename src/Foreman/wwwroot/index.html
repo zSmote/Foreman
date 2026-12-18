@@ -1827,8 +1827,8 @@ const EST_OPS = [["Cutoff", 0], ["Form (under 1/2\" wide)", 1], ["Form (over 1/2
 // Operations whose feed leaves the finish on the part, so a finer Ra slows their feed.
 const EST_FINISH_OPS = [0, 1, 2, 3, 5];
 // How hard to run the job, within the book's speed and feed ranges: [key, name, where in the speed range, where in the feed range]
-// (0 is the bottom of the book's range, 1 the top). Recommended runs the tools as fast as the book allows at a middle feed.
-const EST_PACE = [["rec", "Recommended", 1, .5], ["fast", "Fastest", 1, 1], ["slow", "Slowest", 0, 0]];
+// (0 is the bottom of the book's range, 1 the top). Recommended is the middle of both.
+const EST_PACE = [["rec", "Recommended", .5, .5], ["fast", "Fastest", 1, 1], ["slow", "Slowest", 0, 0]];
 // The standard Ra finishes in microinches, for the Finish list.
 const EST_RA = [[2, "2 · lapped"], [4, "4 · polished"], [8, "8 · fine ground"], [16, "16 · ground"], [32, "32 · fine"], [63, "63 · standard"], [125, "125 · rough"], [250, "250 · coarse"], [500, "500 · very coarse"], [1000, "1000 · rough cut"]];
 // Which column of the screw machine feeds a material uses: 0 brass and aluminum, 1 steel, 2 stainless.
@@ -1864,6 +1864,8 @@ function cycleEstimate(c, o) {
   const corner = { hex: 2 / Math.sqrt(3), sq: Math.SQRT2 }[e.shape] || 1;
   let book = rpmFor(sfm, rod * corner), why = "rod";
   if (drillOp) { const t = rpmFor(sfm * (op[1] === 5 ? 2 / 3 : 1), tool); if (t < book) { book = t; why = "tool"; } }
+  // The book's slowest speed for this rod: when even that is over the shop's top, every Cycle choice runs at the top.
+  const slowest = Math.min(rpmFor(range[0], rod * corner), drillOp ? rpmFor(range[0] * (op[1] === 5 ? 2 / 3 : 1), tool) : Infinity);
   let rpm = Math.max(DAV_RPM[0], Math.min(DAV_RPM[1], book)), sg = null;
   const sgs = o.spindleGears.filter(g => g.rpm > 0).sort((a, b) => a.rpm - b.rpm);
   if (sgs.length) { sg = sgs.filter(g => g.rpm <= rpm + 1e-9).pop() || sgs[0]; rpm = sg.rpm; } else rpm = Math.round(rpm / 25) * 25;
@@ -1882,7 +1884,7 @@ function cycleEstimate(c, o) {
     else { const k = thrPick(thrRow(DAV_EFF * rpm * (sec - DAV_IDLE) / 60), th.tpi, th.mm ? th.pitch : 0); thr = { th, brass, cam: k.main.cam, block: k.main.block, alt: k.alt, none: k.under }; }
     thr.gears = brass ? "36-27" : "32-32";
   }
-  return { m, op, dia: rod, tool, len, sfm, range, pace, carbide, ra, book, why, rpm, sg, lo, hi, fpr, tooFine, revs, need: opNeed, threads, fit, sec, corner, thr,
+  return { m, op, dia: rod, tool, len, sfm, range, pace, allCapped: slowest > DAV_RPM[1], carbide, ra, book, why, rpm, sg, lo, hi, fpr, tooFine, revs, need: opNeed, threads, fit, sec, corner, thr,
     capped: book > DAV_RPM[1] ? "max" : book < DAV_RPM[0] ? "min" : "" };
 }
 // A guess at the material and bar size from the layout's Material box, like "5/8 rd 12l14 crs" or "9/16 hex brass".
@@ -1935,8 +1937,8 @@ function cycleHtml(c, print) {
       ${t ? `<div><span>Threading</span><b>${t.none ? "—" : `#${t.cam} ${t.brass ? "brass" : "steel"}, block ${blk(t.block)}`}</b><span>${t.none ? "not on the book's table" : `${t.gears} gears, ${t.brass ? "2:1 brass" : "6:1 steel"} method`}</span></div>` : ""}
       <div><span>Net per hour</span><b>${cycFmt(Math.floor(3600 / est.sec * r.eff / 100), 0)}</b><span>${r.eff < 100 ? `at ${r.eff}%` : "pieces"}</span></div>
 </div>
-      <div class="muted chart-foot">${esc(est.m[0])} with ${est.carbide ? "carbide" : "high speed steel"}: ${est.range[0]}–${est.range[1]} SFM, run ${est.pace[0] === "slow" ? "at the bottom" : "at the top"}, ${Math.round(est.sfm)} SFM${est.why === "tool" ? ` on the ${f4(est.tool)}" ${eop === 5 ? "reamer (at 2/3)" : "drill"}` : ` at the rod${est.corner > 1 ? `'s corners (${f4(est.dia * est.corner)}" across)` : ""}`}.
-        Feed ${f4(est.fpr)} a rev (book ${f4(est.lo)}–${f4(est.hi)}, ${est.pace[3] === 1 ? "the top" : est.pace[3] === 0 ? "the bottom" : "the middle"}${EST_FINISH_OPS.includes(eop) && est.ra !== 63 ? " before the finish" : ""})${EST_FINISH_OPS.includes(eop) ? ` for ${cycFmt(est.ra, 0)} Ra` : ""}, ${cycFmt(est.revs, 0)} revs, so the cut needs ${cycFmt(est.need, 2)} s.${est.threads > 0 ? ` ${cycFmt(est.threads, 1)} threads to cut.` : ""}
+      <div class="muted chart-foot">${esc(est.m[0])} with ${est.carbide ? "carbide" : "high speed steel"}: ${est.range[0]}–${est.range[1]} SFM, run ${est.pace[2] === 0 ? "at the bottom" : est.pace[2] === 1 ? "at the top" : "in the middle"}, ${Math.round(est.sfm)} SFM${est.why === "tool" ? ` on the ${f4(est.tool)}" ${eop === 5 ? "reamer (at 2/3)" : "drill"}` : ` at the rod${est.corner > 1 ? `'s corners (${f4(est.dia * est.corner)}" across)` : ""}`}.
+        Feed ${f4(est.fpr)} a rev (book ${f4(est.lo)}–${f4(est.hi)}, ${est.pace[3] === 1 ? "the top" : est.pace[3] === 0 ? "the bottom" : "the middle"}${EST_FINISH_OPS.includes(eop) && est.ra !== 63 ? " before the finish" : ""})${EST_FINISH_OPS.includes(eop) ? ` for ${cycFmt(est.ra, 0)} Ra` : ""}, ${cycFmt(est.revs, 0)} revs, so the cut needs ${cycFmt(est.need, 2)} s.${est.allCapped ? ` Even the book's slowest speed is over ${cycFmt(SHOP_MAX_RPM, 0)} RPM on this rod, so Recommended, Fastest and Slowest all run at ${cycFmt(SHOP_MAX_RPM, 0)}; only the feed changes.` : ""}${est.threads > 0 ? ` ${cycFmt(est.threads, 1)} threads to cut.` : ""}
         ${t && t.alt && !t.none ? ` The book may also list #${t.alt.cam} steel, block ${blk(t.alt.block)}.` : ""}</div>
       ${est.tooFine ? `<div class="cy-warn" style="margin:0">${cycFmt(est.ra, 0)} Ra is finer than the book's slowest feed gives. It's figured at the slowest feed; plan on a dwell or a shave tool.</div>` : ""}`
       : `<div class="muted chart-foot">Type the rod size, the ${drillOp ? `${eop === 5 ? "reamer" : "drill"} size and depth` : "length of cut"}.</div>`}
