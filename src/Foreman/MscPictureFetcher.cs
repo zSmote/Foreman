@@ -5,8 +5,11 @@ using Microsoft.Web.WebView2.Core;
 
 namespace Foreman;
 
+/// <summary>What MSC's product page says about an item: its title, and its picture when there is one.</summary>
+public sealed record MscProduct(string Name, byte[]? Bytes, string Ext);
+
 /// <summary>
-/// Finds an item's picture on MSC from its 8-digit MSC #. It opens the MSC product page in a hidden Edge (WebView2)
+/// Finds an item's picture and title on MSC from its 8-digit MSC #. It opens the MSC product page in a hidden Edge (WebView2)
 /// browser, because MSC turns away plain downloads, reads the product picture off the page the same way
 /// Add to Foreman does, and downloads it.
 /// </summary>
@@ -35,7 +38,7 @@ public sealed class MscPictureFetcher
         (website ?? "").Contains("MSC", StringComparison.OrdinalIgnoreCase) ||
         (url ?? "").Contains("mscdirect.com", StringComparison.OrdinalIgnoreCase);
 
-    public async Task<(byte[] Bytes, string Ext)?> FetchAsync(string mscNumber)
+    public async Task<MscProduct?> FetchAsync(string mscNumber)
     {
         await _busy.WaitAsync();
         try
@@ -45,21 +48,24 @@ public sealed class MscPictureFetcher
             await NavigateAsync(web, page, TimeSpan.FromSeconds(40));
 
             // The picture can load in after the page does, so look a few times.
-            string image = "";
-            for (var i = 0; i < 6 && image == ""; i++)
+            string image = "", name = "";
+            for (var i = 0; i < 6 && (image == "" || name == ""); i++)
             {
                 if (i > 0) await Task.Delay(1000);
                 var json = JsonSerializer.Deserialize<string>(await web.ExecuteScriptAsync(WebSearchPanel.ProductScript));
-                if (json is not null && JsonDocument.Parse(json).RootElement.TryGetProperty("image", out var im)) image = im.GetString() ?? "";
+                if (json is null) continue;
+                var root = JsonDocument.Parse(json).RootElement;
+                if (root.TryGetProperty("image", out var im)) image = im.GetString() ?? "";
+                if (root.TryGetProperty("name", out var nm)) name = CleanName(nm.GetString());
             }
             if (!Uri.TryCreate(image, UriKind.Absolute, out var iu) || iu.Scheme is not ("http" or "https"))
             {
                 Log.Info($"MSC picture: no picture on the page for {mscNumber}");
-                return null;
+                return name == "" ? null : new MscProduct(name, null, "");
             }
 
-            var got = await WebSearchPanel.DownloadPictureAsync(image, web.Source);
-            return got ?? await DownloadInBrowserAsync(web, image);
+            var got = await WebSearchPanel.DownloadPictureAsync(image, web.Source) ?? await DownloadInBrowserAsync(web, image);
+            return new MscProduct(name, got?.Bytes, got?.Ext ?? "");
         }
         catch (Exception ex)
         {
@@ -70,6 +76,13 @@ public sealed class MscPictureFetcher
         {
             _busy.Release();
         }
+    }
+
+    /// <summary>MSC's page title without the store's name tacked on, or "" when it's only the store's name or an error page.</summary>
+    private static string CleanName(string? name)
+    {
+        var n = Regex.Replace(name ?? "", @"\s*[|\-–]\s*MSC(\s+Industrial)?(\s+Supply)?(\s+Co\.?)?(\s*Direct)?\s*$", "", RegexOptions.IgnoreCase).Trim();
+        return n.Length < 4 || Regex.IsMatch(n, @"^(MSC\b|Access Denied|Page Not Found|Error|Just a moment)", RegexOptions.IgnoreCase) ? "" : n;
     }
 
     /// <summary>Opens the picture itself in the hidden browser and keeps what MSC sends, for when a plain download is turned away.</summary>

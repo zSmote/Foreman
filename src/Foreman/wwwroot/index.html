@@ -2618,7 +2618,8 @@ function onPoDetail(m) {
       const r = m.lines[ri], col = re => (m.lineColumns || []).findIndex(c => re.test(c.label));
       const job = jobCol >= 0 ? r[jobCol].trim() : "", pn = partCol >= 0 ? r[shown[partCol].k].trim() : "";
       let name = descCol >= 0 ? r[descCol].trim() : "";
-      if (job && name.startsWith(job)) name = name.slice(job.length).trim();
+      // EstiTrack descriptions often start with the job ("#2676 #5 PTD drill"); the job # has its own column here.
+      if (job) name = name.replace(new RegExp(`^\\s*#?${job.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b[\\s:-]*`), "").trim() || name;
       const q = col(/^qty ordered$/i), pr = col(/^unit price$/i) >= 0 ? col(/^unit price$/i) : col(/^price$/i);
       return { ri, name: name.split("\n")[0], pn, job, qty: q >= 0 ? r[q].replace(/\.0+$/, "") : "", price: pr >= 0 ? r[pr] : "" };
     }), { isMsc, supName });
@@ -2646,7 +2647,7 @@ function poAddItems(m, items, { isMsc, supName }) {
   const cats = [...new Set((S.supplies || []).map(x => x.category).filter(Boolean))].sort();
   const back = () => { poSheet(S.poNum, ""); onPoDetail(m); };
   openSheet(`Add from PO ${esc(S.poNum || m.po || "")}`, `
-    <p style="margin:12px 0 10px;line-height:1.5">Pick where each item goes. Items with a job # go to that job in ${esc(navLabel("jobtools"))}; the rest go to ${esc(navLabel("supplies"))}. ${site ? `The website is set to ${esc(site)}.` : ""}</p>
+    <p style="margin:12px 0 10px;line-height:1.5">Pick where each item goes. Items with a job # go to that job in ${esc(navLabel("jobtools"))}; the rest go to ${esc(navLabel("supplies"))}. ${site ? `The website is set to ${esc(site)}.` : ""}${isMsc ? " After adding, Foreman gets each item's picture and title from MSC in the background." : ""}</p>
     <div class="po-lines"><table class="parts po po-add"><thead><tr><th>Item</th><th>Part #</th><th>Goes to</th><th>Job # or category</th><th class="num">Qty</th></tr></thead><tbody>
     ${items.map((it, i) => `<tr data-pai="${i}">
       <td><input data-f="name" value="${esc(it.name)}" spellcheck="false" placeholder="What it is"></td>
@@ -2688,9 +2689,9 @@ function poAddItems(m, items, { isMsc, supName }) {
     if (sup.length) {
       const list = (S.supplies || []).slice();
       sup.forEach(it => {
-        const item = { name: it.name || it.pn, partNumber: it.pn, website: site, url: urlFor(it.pn), category: it.cat, price: it.price, notes: `PO ${S.poNum || m.po || ""}`.trim(), picture: "" };
+        const item = { name: it.name || it.pn, partNumber: it.pn, website: site, url: urlFor(it.pn), category: it.cat, price: it.price, notes: `PO ${S.poNum || m.po || ""}`.trim(), picture: "", fromPo: !!urlFor(it.pn) };
         const i = list.findIndex(x => (it.pn && x.partNumber.trim().toLowerCase() === it.pn.toLowerCase()) || (!it.pn && x.name.trim().toLowerCase() === item.name.toLowerCase()));
-        if (i >= 0) list[i] = { ...list[i], ...item, url: item.url || list[i].url, website: item.website || list[i].website, category: item.category || list[i].category, notes: list[i].notes || item.notes, picture: list[i].picture }; else list.push(item);
+        if (i >= 0) list[i] = { ...list[i], ...item, name: list[i].name || item.name, fromPo: !!list[i].fromPo, url: item.url || list[i].url, website: item.website || list[i].website, category: item.category || list[i].category, notes: list[i].notes || item.notes, picture: list[i].picture }; else list.push(item);
       });
       saveSupplies(list, jt.length ? "" : `Added ${sup.length} item${sup.length === 1 ? "" : "s"} to ${navLabel("supplies")}`);
     }
@@ -2700,9 +2701,9 @@ function poAddItems(m, items, { isMsc, supName }) {
         let ji = list.findIndex(j => jtKey(j.job) === jtKey(it.job));
         if (ji < 0) { list.push({ job: jtKey(it.job) === jtKey(JT_GENERAL) ? JT_GENERAL : it.job, description: "", tools: [] }); ji = list.length - 1; }
         const jj = list[ji] = { ...list[ji], tools: (list[ji].tools || []).slice() };
-        const tool = { name: it.name || it.pn, partNumber: it.pn, mfrNumber: "", website: site, url: urlFor(it.pn), qty: it.qty, notes: "", picture: "" };
+        const tool = { name: it.name || it.pn, partNumber: it.pn, mfrNumber: "", website: site, url: urlFor(it.pn), qty: it.qty, notes: "", picture: "", fromPo: !!urlFor(it.pn) };
         const ti = jj.tools.findIndex(t => it.pn && t.partNumber.trim().toLowerCase() === it.pn.toLowerCase());
-        if (ti >= 0) jj.tools[ti] = { ...jj.tools[ti], ...tool, url: tool.url || jj.tools[ti].url, website: tool.website || jj.tools[ti].website, qty: tool.qty || jj.tools[ti].qty, notes: jj.tools[ti].notes, mfrNumber: jj.tools[ti].mfrNumber, picture: jj.tools[ti].picture }; else jj.tools.push(tool);
+        if (ti >= 0) jj.tools[ti] = { ...jj.tools[ti], ...tool, name: jj.tools[ti].name || tool.name, fromPo: !!jj.tools[ti].fromPo, url: tool.url || jj.tools[ti].url, website: tool.website || jj.tools[ti].website, qty: tool.qty || jj.tools[ti].qty, notes: jj.tools[ti].notes, mfrNumber: jj.tools[ti].mfrNumber, picture: jj.tools[ti].picture }; else jj.tools.push(tool);
         jobs.add(jtIsGeneral(jj) ? "General tooling" : `job ${jj.job}`); S.jtLastJob = jj.job;
       });
       saveJobTooling(list, [sup.length ? `${sup.length} to ${navLabel("supplies")}` : "", `${jt.length} to ${[...jobs].join(", ")}`].filter(Boolean).join(" and ").replace(/^/, "Added "));
@@ -2841,7 +2842,7 @@ function editSupply(index) {
   $("sUrl").onchange = () => { const st = supplySite({ url: $("sUrl").value }); if (st && !$("sSite").value) $("sSite").value = st.name; };
   $("cancel").onclick = closeSheet;
   $("saveSupply").onclick = () => {
-    const n = { ...it, name: $("sName").value.trim(), partNumber: $("sPn").value.trim(), website: $("sSite").value, url: $("sUrl").value.trim(), category: $("sCat").value.trim(),
+    const n = { ...it, fromPo: it.fromPo && $("sName").value.trim() === it.name, name: $("sName").value.trim(), partNumber: $("sPn").value.trim(), website: $("sSite").value, url: $("sUrl").value.trim(), category: $("sCat").value.trim(),
       price: $("sPrice").value.trim(), notes: $("sNotes").value.trim(), picture: S.sheetPicture || "" };
     if (!n.name) { toast("Type what the item is"); $("sName").focus(); return; }
     const list = all.slice(); if (index === null) list.push(n); else list[index] = n;
@@ -3086,7 +3087,7 @@ function editTool(ji, ti) {
   $("cancel").onclick = closeSheet;
   const update = fn => { const list = all.slice(), jj = { ...j, tools: (j.tools || []).slice() }; fn(jj.tools); list[ji] = jj; return list; };
   $("saveTool").onclick = () => {
-    const n = { ...t, name: $("tName").value.trim(), partNumber: $("tPn").value.trim(), qty: $("tQty").value.trim(),
+    const n = { ...t, fromPo: t.fromPo && $("tName").value.trim() === t.name, name: $("tName").value.trim(), partNumber: $("tPn").value.trim(), qty: $("tQty").value.trim(),
       website: $("tSite").value, url: $("tUrl").value.trim(), notes: $("tNotes").value.trim(), picture: S.sheetPicture || "" };
     if (!n.name && !n.partNumber) { toast("Type the tool or its part number"); $("tName").focus(); return; }
     if (!n.name) n.name = n.partNumber;
