@@ -2361,15 +2361,18 @@ function editPart(index) {
   if (index !== null && !S.sheetPicture && p.partNumber) fetchDavenport(false);
   $("cancel").onclick = closeSheet;
   $("savePart").onclick = () => {
-    const np = { ...p, partNumber: $("pNum").value.trim(), description: $("pDesc").value.trim(), inStock: $("pStock").value.trim(),
-                 price: $("pPrice").value.trim(), picture: S.sheetPicture, timesOrdered: p.timesOrdered || 0, lastOrdered: p.lastOrdered || "" };
+    // Start from the part as it is now: a Davenport picture may have been saved onto it while this window was open.
+    const now = index === null ? p : (S.parts[index] || p);
+    const np = { ...now, partNumber: $("pNum").value.trim(), description: $("pDesc").value.trim(), inStock: $("pStock").value.trim(),
+                 price: $("pPrice").value.trim(), picture: S.sheetPicture || now.picture || "", timesOrdered: now.timesOrdered || 0, lastOrdered: now.lastOrdered || "" };
     if (!np.partNumber) { toast("Part # is required"); return; }
     const parts = S.parts.slice(); if (index === null) parts.push(np); else parts[index] = np;
     parts.sort((a, b) => a.partNumber.localeCompare(b.partNumber, undefined, { numeric: true }));
     send({ type: "saveParts", parts }); closeSheet();
   };
   if ($("logOrder")) $("logOrder").onclick = () => {
-    const parts = S.parts.slice(); parts[index] = { ...p, timesOrdered: (p.timesOrdered || 0) + 1, lastOrdered: today() };
+    const now = S.parts[index] || p; // keeps a picture saved while this window was open
+    const parts = S.parts.slice(); parts[index] = { ...now, timesOrdered: (now.timesOrdered || 0) + 1, lastOrdered: today() };
     send({ type: "saveParts", parts }); closeSheet(); toast(`Logged an order for ${p.partNumber}`);
   };
   if ($("delPart")) $("delPart").onclick = () => {

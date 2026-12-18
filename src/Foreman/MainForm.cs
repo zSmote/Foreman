@@ -266,11 +266,21 @@ public sealed class MainForm : Form
                 break;
 
             case "saveParts":
-                _parts = m["parts"].Deserialize<List<Part>>(Web) ?? new();
+            {
+                var incoming = m["parts"].Deserialize<List<Part>>(Web) ?? new();
+                // Never lose a saved picture to an older copy of the list from the page (a Davenport
+                // picture can be saved while a part's window is still open). Foreman has no "remove picture".
+                var hadPictures = _parts.Where(x => !string.IsNullOrWhiteSpace(x.Picture))
+                    .GroupBy(x => x.PartNumber.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First().Picture, StringComparer.OrdinalIgnoreCase);
+                foreach (var inPart in incoming)
+                    if (string.IsNullOrWhiteSpace(inPart.Picture) && hadPictures.TryGetValue(inPart.PartNumber.Trim(), out var keptPicture)) inPart.Picture = keptPicture;
+                _parts = incoming;
                 new PartsStore(_settings.EffectiveDataFolder).Save(_parts);
                 PostState();
                 Post(new { type = "toast", text = "Saved" });
                 break;
+            }
 
             case "saveSettings":
                 var newSettings = m["settings"].Deserialize<AppSettings>(Web) ?? new();
