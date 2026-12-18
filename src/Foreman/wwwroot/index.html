@@ -726,6 +726,9 @@
   tr.po-filters th { padding-top: 0; padding-bottom: 8px; }
   tr.po-filters input, tr.po-filters select { width: 100%; min-width: 60px; height: 28px; font: inherit; font-size: 12.5px; font-weight: 400; padding: 0 8px;
     border: 1px solid var(--separator); border-radius: 7px; background: rgba(255,255,255,.8); color: var(--text); }
+  tr.has-hit td { border-bottom: 0; } tr.po-hit td { padding-top: 0; font-size: 12.5px; color: var(--secondary); }
+  tr.po-hit mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
+  .seg.po-off { opacity: .45; }
   .po-more { text-align: center; padding: 14px; color: var(--secondary); font-size: 13px; }
   .po-pick .row > label { width: 150px; } .po-pick .hint { padding: 0 20px 10px; font-size: 12.5px; color: var(--secondary); overflow-wrap: anywhere; }
   .part-sheet { display: flex; gap: 18px; margin-top: 12px; align-items: flex-start; }
@@ -2505,11 +2508,15 @@ function renderPosTable() {
   });
   renderPosRows();
 }
+function poMark(text, q) { const i = text.toLowerCase().indexOf(q); return i < 0 ? esc(text) : esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length)); }
 function renderPosRows() {
   const p = S.pos, body = $("poRows"); if (!p || !body) return;
   const q = (S.poQuery || "").trim().toLowerCase(), F = S.poF || {}, cols = p.columns;
+  // A search looks through every PO: the time and Open/Closed buttons step aside while something is typed.
+  const quick = q ? [poMadeCol(), poStatusCol()] : [];
+  if (q && p.days) poLoadAll();
   const tests = Object.entries(F).map(([k, v]) => {
-    k = +k; const c = cols[k]; if (!c) return null;
+    k = +k; const c = cols[k]; if (!c || quick.includes(k)) return null;
     if (c.kind === "date") return r => poInSpan(r[k], v);
     if (k === poStatusCol() || k === poSupplierCol() || $("content").querySelector(`select[data-pof="${k}"]`)) return r => r[k] === v;
     const lv = v.toLowerCase(); return r => r[k].toLowerCase().includes(lv);
@@ -2528,7 +2535,11 @@ function renderPosRows() {
     idx.sort((a, b) => { const x = p.rows[a][k], y = p.rows[b][k]; return dir * (key ? key(x) - key(y) : x.localeCompare(y)); });
   }
   function num(c) { return c.kind === "money" || c.kind === "number"; }
-  body.innerHTML = idx.slice(0, PO_SHOWN).map(i => `<tr data-po="${i}">${cols.map((c, k) => `<td class="${k === 0 ? "strong" : ""}${num(c) ? " num" : ""}">${poCell(c, p.rows[i][k])}</td>`).join("")}</tr>`).join("");
+  // Which item matched, under the PO, when the search found it in what was ordered.
+  const hit = i => { if (!q) return ""; const items = ((p.itemText || [])[i] || "").split("\n").filter(l => l.toLowerCase().includes(q)); if (!items.length) return "";
+    return `<tr class="po-hit" data-po="${i}"><td colspan="${cols.length}">${items.slice(0, 3).map(l => `<div>${poMark(l, q)}</div>`).join("")}${items.length > 3 ? `<div class="muted">and ${items.length - 3} more</div>` : ""}</td></tr>`; };
+  body.innerHTML = idx.slice(0, PO_SHOWN).map(i => `<tr data-po="${i}" class="${hit(i) ? "has-hit" : ""}">${cols.map((c, k) => `<td class="${k === 0 ? "strong" : ""}${num(c) ? " num" : ""}">${poCell(c, p.rows[i][k])}</td>`).join("")}</tr>${hit(i)}`).join("");
+  document.querySelectorAll("[data-pomade],[data-postat]").forEach(b => b.closest(".seg").classList.toggle("po-off", !!q));
   const filtered = q || tests.length;
   $("poCount").textContent = filtered ? `${idx.length.toLocaleString()} of ${p.rows.length.toLocaleString()} POs` : "";
   $("poClear").style.display = filtered ? "" : "none";
@@ -4401,7 +4412,8 @@ const DEMO_POS = [
 function demoPos(all) {
   const cols = [["PONO", "PO #", "text"], ["PODATE", "PO date", "date"], ["VENDNAME", "Vendor name", "text"], ["VENDNO", "Vendor", "text"], ["DUEDATE", "Due", "date"], ["BUYER", "Buyer", "text"], ["STATUS", "Status", "text"], ["TOTAL", "Total", "money"]];
   return { type: "pos", folder: "\\\\SHOPSERVER\\EstiTrack\\Data", headerTable: "POHEAD", lineTable: "POLINE", poField: "PONO", columns: cols.map(([field, label, kind]) => ({ field, label, kind })),
-    rows: all ? DEMO_POS : DEMO_POS.slice(0, 8), records: DEMO_POS.map((_, i) => 4820 - i), total: 4820, days: all ? 0 : 31, readAt: "2:41 PM" };
+    rows: all ? DEMO_POS : DEMO_POS.slice(0, 8), records: DEMO_POS.map((_, i) => 4820 - i), total: 4820, days: all ? 0 : 31, readAt: "2:41 PM",
+    itemText: DEMO_POS.map((_, i) => demoPoDetail(4820 - i).lines.map(l => l[1] + "  " + l[2]).join("\n")) };
 }
 function demoPoDetail(rec) {
   const r = DEMO_POS[4820 - rec] || DEMO_POS[0];

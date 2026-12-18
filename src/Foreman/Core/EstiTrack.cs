@@ -18,7 +18,7 @@ public sealed class PoList
     public List<EstiColumn> Columns { get; init; } = new();
     public List<List<string>> Rows { get; init; } = new();
     public List<int> Records { get; init; } = new();
-    /// <summary>For each row, the words on its items (descriptions, part numbers, job numbers), so a search finds a PO by what was ordered.</summary>
+    /// <summary>For each row, its items one per line (part number, description, job), so a search finds a PO by what was ordered.</summary>
     public List<string> ItemText { get; init; } = new();
     public int Total { get; init; }
     /// <summary>How many days back the list goes (31 for the past month), or 0 when it holds every PO.</summary>
@@ -226,7 +226,7 @@ public sealed class EstiTrackReader
                 var words = lt.Fields.Where(f => f.Type is 'C' && LineRank(Core(f.Name, lp)) is >= 0 and <= 4).Select(f => f.Name).ToList();
                 if (lpo is not null)
                     foreach (var g in lines.GroupBy(r => PoKey(r.Text(lpo))))
-                        itemText[g.Key] = string.Join(" ", g.SelectMany(r => words.Select(w => r.Text(w))).Where(v => v.Length > 0).Distinct());
+                        itemText[g.Key] = string.Join("\n", g.Select(r => string.Join("  ", words.Select(w => r.Text(w)).Where(v => v.Length > 0))).Where(v => v.Length > 0).Distinct());
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException) { Log.Warn($"EstiTrack: couldn't read the PO items for searching: {ex.Message}"); }
         }
@@ -262,10 +262,9 @@ public sealed class EstiTrackReader
             var lpo = FindPoField(lt.Fields.Select(f => f.Name)) ?? po;
             var lp = Prefix(lt.Fields.Select(f => f.Name));
             var mine = lines.Where(r => SamePo(r.Text(lpo), number)).ToList();
-            // Only the columns that have something in them on this PO, without repeating the PO number.
             // Only the columns that have something in them on this PO. The ones people read (line, part, description,
             // quantities, price, due) come first; EstiTrack's bookkeeping columns are marked Extra and shown on request.
-            var cols = lt.Fields.Where(f => !f.Name.Equals(lpo, StringComparison.OrdinalIgnoreCase) && (Qty.IsMatch(f.Name) ? mine.Any(r => r.Text(f.Name).Length > 0) : mine.Any(r => r.Text(f.Name) is { Length: > 0 } v && v is not ("0" or "0.00"))))
+            var cols = lt.Fields.Where(f => !f.Name.Equals(lpo, StringComparison.OrdinalIgnoreCase) && (Qty.IsMatch(f.Name) && LineRank(Core(f.Name, lp)) >= 0 ? mine.Any(r => r.Text(f.Name).Length > 0) : mine.Any(r => r.Text(f.Name) is { Length: > 0 } v && v is not ("0" or "0.00"))))
                 .Select(f => (f, rank: LineRank(Core(f.Name, lp))))
                 .OrderBy(x => x.rank < 0 ? 1 : 0).ThenBy(x => x.rank < 0 ? 0 : x.rank)
                 .Select(x => new EstiColumn(x.f.Name, Label(x.f.Name, lp), Kind(x.f), Extra: x.rank < 0)).ToList();
@@ -339,11 +338,11 @@ public sealed class EstiTrackReader
         ["COMP_NA"] = "Ship to", ["ADDRESS"] = "Ship to address", ["ADDRES2"] = "Ship to city", ["SP_AD1"] = "Supplier address", ["SP_AD2"] = "Supplier city",
         ["SP_AD3"] = "Supplier address 3", ["CUR_COD"] = "Currency", ["CUR_RAT"] = "Exchange rate", ["TAX_EXE"] = "Tax exempt", ["DOCKTOS"] = "Dock to stock",
         ["BATCH"] = "Batch", ["QTY_ORD"] = "Qty ordered", ["QTY_REC"] = "Qty received", ["QTY_RCV"] = "Qty received", ["UNIT_PR"] = "Unit price", ["EXT_PR"] = "Extended",
-        ["PART_NO"] = "Part #", ["PART_NU"] = "Part #", ["DESC"] = "Description", ["LINE_NO"] = "Line", ["ITEM_NO"] = "Item #", ["JOB_NO"] = "Job #", ["REQ_DAT"] = "Required",
+        ["PART_NO"] = "Part #", ["PART_NU"] = "Our part #", ["SUPP_PA"] = "Part #", ["SUPP_PART"] = "Part #", ["DESC"] = "Description", ["LINE_NO"] = "Line", ["ITEM_NO"] = "Item #", ["JOB_NO"] = "Job #", ["REQ_DAT"] = "Required",
         ["LINE_NU"] = "Line", ["TRAN_TY"] = "Type", ["ORDER_N"] = "Order #", ["DIST_CO"] = "Distribution", ["QTY_SHI"] = "Qty received", ["QTY_CON"] = "Qty con.",
         ["UNIT_TY"] = "Unit", ["EXT_PRI"] = "Extended", ["REXT_PR"] = "Received ext.", ["NOTE_FL"] = "Has note", ["INVENT_"] = "Inventory", ["RAW_MAT"] = "Raw material",
         ["REL_NUM"] = "Release", ["OP_NUM"] = "Op", ["GL_NUM"] = "GL #", ["MARKUP"] = "Markup", ["EXT_DES"] = "More description", ["PRICEUO"] = "Price unit",
-        ["FRT_FAC"] = "Freight factor", ["TE"] = "T/E", ["TAX_RAT"] = "Tax rate", ["DISCOUN"] = "Discount", ["WEIGHT"] = "Weight", ["PART_NU"] = "Part #",
+        ["FRT_FAC"] = "Freight factor", ["TE"] = "T/E", ["TAX_RAT"] = "Tax rate", ["DISCOUN"] = "Discount", ["WEIGHT"] = "Weight",
         ["NET_AMT"] = "Net", ["TAXES"] = "Taxes", ["TOT_AMT"] = "Total", ["REC_DAT"] = "Received", ["CONTACT"] = "Contact", ["INV_NUM"] = "Invoice #", ["INV_DAT"] = "Invoice date",
         ["RFQ"] = "RFQ", ["PLANNER"] = "Planner", ["TYPE"] = "Type", ["BLANKET"] = "Blanket", ["APPR_ST"] = "Approval", ["APPR_DA"] = "Approved", ["APPR_ME"] = "Approved by",
         ["FOB"] = "FOB", ["CONFIRM"] = "Confirm to", ["CONTACT"] = "Contact", ["PHONE"] = "Phone", ["EXTPRICE"] = "Extended", ["EXT"] = "Extended",
@@ -362,12 +361,12 @@ public sealed class EstiTrackReader
     private static readonly Regex[] LineOrder =
     {
         new(@"^(LINE|LINE_?NU?M?|LINE_?NO|LN|SEQ)$", RegexOptions.IgnoreCase),
-        new(@"^(PART|PART_?(NU|NUM|NO)|ITEM|ITEM_?NO)$", RegexOptions.IgnoreCase),
+        new(@"^(SUPP_?PA|SUPP_?PART|VEND_?PA|PART|PART_?(NU|NUM|NO)|ITEM|ITEM_?NO)$", RegexOptions.IgnoreCase),
         new(@"^(DESC|DESCR|DESCRIP|DESCRIPTION|EXT_?DES)$", RegexOptions.IgnoreCase),
         new(@"^(ORDER_?N|ORDER_?NO|JOB|JOB_?NO|SO_?NUM)$", RegexOptions.IgnoreCase),
         new(@"^(OP_?NUM|OP_?NO)$", RegexOptions.IgnoreCase),
         new(@"^QTY_?ORD", RegexOptions.IgnoreCase),
-        new(@"^QTY_?(SHI|REC|RCV|CON)", RegexOptions.IgnoreCase),
+        new(@"^QTY_?(SHI|REC|RCV)", RegexOptions.IgnoreCase),
         new(@"^(UNIT_?TY|UM|UOM|UNIT)$", RegexOptions.IgnoreCase),
         new(@"^(UNIT_?PR|PRICE|UNITPRICE|COST)$", RegexOptions.IgnoreCase),
         new(@"^(EXT_?PRI?|EXTPRICE|EXT)$", RegexOptions.IgnoreCase),
