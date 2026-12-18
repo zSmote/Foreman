@@ -1831,8 +1831,9 @@ const EST_OPS = [["Cutoff", 0], ["Form (under 1/2\" wide)", 1], ["Form (over 1/2
 // Operations whose feed leaves the finish on the part, so a finer Ra slows their feed.
 const EST_FINISH_OPS = [0, 1, 2, 3, 5];
 // How hard to run the job, within the book's speed and feed ranges: [key, name, where in the speed range, where in the feed range]
-// (0 is the bottom of the book's range, 1 the top). Recommended is the middle of both.
-const EST_PACE = [["rec", "Recommended", .5, .5], ["fast", "Fastest", 1, 1], ["slow", "Slowest", 0, 0]];
+// (0 is the bottom of the book's range, 1 the top). Recommended runs the top book speed, as the shop's layouts do, with a
+// middle feed; Fastest also feeds at the top.
+const EST_PACE = [["rec", "Recommended", 1, .5], ["fast", "Fastest", 1, 1], ["slow", "Slowest", 0, 0]];
 // The standard Ra finishes in microinches, for the Finish list.
 const EST_RA = [[2, "2 · lapped"], [4, "4 · polished"], [8, "8 · fine ground"], [16, "16 · ground"], [32, "32 · fine"], [63, "63 · standard"], [125, "125 · rough"], [250, "250 · coarse"], [500, "500 · very coarse"], [1000, "1000 · rough cut"]];
 // Which column of the screw machine feeds a material uses: 0 brass and aluminum, 1 steel, 2 stainless.
