@@ -729,6 +729,7 @@
   tr.has-hit td { border-bottom: 0; } tr.po-hit td { padding-top: 0; font-size: 12.5px; color: var(--secondary); }
   tr.po-hit mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
   .seg.po-off { opacity: .45; }
+  .po-open { margin-left: 8px; vertical-align: middle; font-size: 12px; padding: 2px 9px; color: var(--accent); white-space: nowrap; }
   .po-more { text-align: center; padding: 14px; color: var(--secondary); font-size: 13px; }
   .po-pick .row > label { width: 150px; } .po-pick .hint { padding: 0 20px 10px; font-size: 12.5px; color: var(--secondary); overflow-wrap: anywhere; }
   .part-sheet { display: flex; gap: 18px; margin-top: 12px; align-items: flex-start; }
@@ -1014,6 +1015,7 @@ document.querySelector("nav").addEventListener("click", e => {
   if (n.dataset.view === "jobtools") { S.jtQuery = ""; if (S.web && S.web.from === "jobtools") S.web = null; }
   // Shop Supplies from the side bar opens on the whole list.
   if (n.dataset.view === "supplies") { S.supQuery = ""; S.supSite = ""; if (S.web && S.web.from === "supplies") S.web = null; }
+  if (n.dataset.view === "pos" && S.web && S.web.from === "pos") S.web = null;
   go(n.dataset.view);
 });
 function go(view) {
@@ -2244,7 +2246,7 @@ function renderWeb() {
     (site ? `<button class="btn icon" id="webHome" title="${esc(site.name)} home page">${HOME_ICON}</button>` : "") +
     `<div class="search wide">${GLOBE_ICON}<input id="webSearch" placeholder="${site ? "Web address, or search Google" : "Search the web"}" value="${esc(site ? "" : S.web.query)}" spellcheck="false"></div>` +
     `<button class="btn" id="webAdd" title="Add the product on this page to Davenport Parts, Shop Supplies or Job Tooling">${PLUS_ICON}Add to Foreman</button>` +
-    (S.web.from === "supplies" || S.web.from === "jobtools" ? `<button class="btn primary" id="webDone">${BACK_ICON}${esc(navLabel(S.web.from))}</button>` : site ? `<button class="btn primary" id="webDone">${TILES_ICON}All websites</button>` : `<button class="btn primary" id="webDone">Done</button>`));
+    (S.web.from === "supplies" || S.web.from === "jobtools" || S.web.from === "pos" ? `<button class="btn primary" id="webDone">${BACK_ICON}${esc(navLabel(S.web.from))}</button>` : site ? `<button class="btn primary" id="webDone">${TILES_ICON}All websites</button>` : `<button class="btn primary" id="webDone">Done</button>`));
   $("content").className = "content web";
   $("content").innerHTML = `<div class="webhint" id="webHint"></div><div id="webHost">${host ? "" : site ? demoSitePage(site) : demoWebPage(S.web.query)}</div>`;
   $("webBack").onclick = () => send({ type: "webBack" });
@@ -2409,6 +2411,7 @@ function supplyChip(it) {
    Read-only: Foreman reads EstiTrack's FoxPro tables and never writes to them. */
 const PO_SHOWN = 300;
 function renderPos() {
+  if (S.web && S.web.from === "pos") return renderWeb();
   const p = S.pos;
   if (!p && !S.posLoading) { S.posLoading = true; send({ type: "loadPos", all: !!S.posAll }); }
   const ok = p && !p.error && !p.notSet;
@@ -2568,13 +2571,31 @@ function onPoDetail(m) {
   // EstiTrack's bookkeeping columns (GL #, freight factor, ids…) stay hidden until asked for.
   const all = !!S.poAllCols, extra = (m.lineColumns || []).filter(c => c.extra).length;
   const shown = (m.lineColumns || []).map((c, k) => ({ c, k })).filter(x => all || !x.c.extra);
+  // MSC item numbers open on MSC's own product page inside Foreman, where Add to Foreman sends the tool to
+  // Shop Supplies or Job Tooling. Other suppliers' part numbers open as a web search.
+  const supplier = fields.filter(f => /supplier|vendor/i.test(f.label)).map(f => f.value).join(" ");
+  const isMsc = /\bMSC/i.test(supplier);
+  const partCol = shown.findIndex(x => /^part #$/i.test(x.c.label)), jobCol = (m.lineColumns || []).findIndex(c => /^job #$/i.test(c.label));
+  const descCol = (m.lineColumns || []).findIndex(c => /^description$/i.test(c.label));
+  const supName = (fields.find(f => /^supplier$/i.test(f.label)) || {}).value || "";
   body.innerHTML = `<div class="po-head">${fields.map(f => `<div class="${long(f) ? "long" : ""}" title="${esc(f.field)}"><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>` +
     (m.lineColumns && m.lineColumns.length
       ? `<h3 class="chart-h" style="margin-top:18px">Items <span class="muted" style="font-weight:400;font-size:13px">${m.lines.length}</span>${extra ? `<button class="cat-ren" id="poAllCols">${all ? "Fewer columns" : `All columns (+${extra})`}</button>` : ""}</h3>
          <div class="po-lines"><table class="parts po"><thead><tr>${shown.map(({ c }) => `<th class="${num(c) ? "num" : ""}" title="${esc(c.field)}">${esc(c.label)}</th>`).join("")}</tr></thead>
-         <tbody>${m.lines.map(r => `<tr>${shown.map(({ c, k }) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+         <tbody>${m.lines.map((r, ri) => `<tr>${shown.map(({ c, k }, si) => `<td class="${num(c) ? "num" : ""}">${poCell(c, r[k])}${si === partCol && r[k] ? `<button class="chip po-open" data-poopen="${ri}" title="${isMsc ? "Open on MSC to add it to Shop Supplies or Job Tooling" : "Look it up on the web to add it to Shop Supplies or Job Tooling"}">${isMsc ? "Open on MSC" : "Look up"}</button>` : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
       : S.pos && S.pos.lineTable ? `<div class="muted" style="margin-top:16px">No items on this PO.</div>` : `<div class="muted" style="margin-top:16px">Foreman hasn't found EstiTrack's PO lines table yet. Pick it under Tables… to see what was ordered.</div>`);
   if ($("poAllCols")) $("poAllCols").onclick = () => { S.poAllCols = !S.poAllCols; onPoDetail(m); };
+  body.querySelectorAll("[data-poopen]").forEach(b => b.onclick = () => {
+    const r = m.lines[+b.dataset.poopen], pn = r[shown[partCol].k].trim(), job = jobCol >= 0 ? r[jobCol] : "", desc = descCol >= 0 ? r[descCol] : "";
+    const num = pn.replace(/[\s-]/g, "");
+    const msc = sites().find(x => /msc/i.test(x.name) || /mscdirect/i.test(x.url));
+    const url = isMsc ? (/^\d{8}$/.test(num) ? `https://www.mscdirect.com/product/details/${num}` : `https://www.mscdirect.com/browse/tn?searchterm=${encodeURIComponent(pn)}`)
+      : `https://www.google.com/search?q=${encodeURIComponent([supName, pn].filter(Boolean).join(" "))}`;
+    $("sheet").classList.remove("po"); closeSheet();
+    S.web = { from: "pos", site: isMsc ? { name: msc ? msc.name : "MSC Direct", url: msc ? msc.url : "https://www.mscdirect.com/", color: msc ? msc.color : "", logo: msc ? msc.logo : "" } : { name: supName || "Web search", url, color: "", logo: "" },
+      job, query: "", startUrl: url, go: true, title: "", url: "", canBack: false, canForward: false, loading: true, note: desc };
+    S.view = "pos"; render();
+  });
 }
 
 function openPoTables() {
@@ -2983,7 +3004,7 @@ function onProductGrabbed(m) {
   const st = supplySite({ url: pr.url }), siteNames = sites().map(s => s.name);
   const cats = [...new Set((S.supplies || []).map(x => x.category).filter(Boolean))].sort();
   const from = S.web && S.web.from;
-  S.addTo = from === "parts" || from === "jobtools" ? from : from === "supplies" ? "supplies" : S.addTo || "supplies";
+  S.addTo = from === "parts" || from === "jobtools" ? from : from === "supplies" ? "supplies" : from === "pos" ? (S.web.job ? "jobtools" : "supplies") : S.addTo || "supplies";
   const jobGuess = (S.web && S.web.job) || (S.jtTab === "general" ? JT_GENERAL : S.jtLastJob) || "";
   const field = (id, label, value, extra = "") => `<div class="row"><label>${label}</label><div class="field"><input id="${id}" value="${esc(value || "")}" spellcheck="false" ${extra}></div></div>`;
   const pnHint = [pr.sku && pr.mpn && pr.sku !== pr.mpn ? `<button class="chip" data-usepn="${esc(pr.mpn)}" title="Use the maker's part number instead">Mfr # ${esc(pr.mpn)}</button>` : "",
