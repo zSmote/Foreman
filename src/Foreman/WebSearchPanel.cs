@@ -107,7 +107,7 @@ public sealed class WebSearchPanel
     // Runs in the page. Reads the product shown: its name, the site's item number, the maker's part number,
     // price and picture. Shopping sites describe their products for search engines (JSON-LD and meta tags),
     // so that's read first; the visible labels ("MSC #", "Mfr Part #", "Item #") fill any gaps.
-    private const string ProductScript = """
+    internal const string ProductScript = """
         (() => {
           const abs = u => { if (!u) return ""; try { return new URL(u, location.href).href; } catch { return ""; } };
           const clean = v => String(v ?? "").replace(/\s+/g, " ").trim();

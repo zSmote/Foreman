@@ -19,6 +19,9 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _autoRefresh = new();
     private readonly DavenportPictures _davenport = new();
     private BrowserFetcher? _browserFetcher;
+    private MscPictureFetcher? _mscPictures;
+    private readonly HashSet<string> _mscTried = new();
+    private bool _fillingMsc;
     private readonly FileServer _files = new();
     private WebSearchPanel? _webSearch;
 
@@ -130,6 +133,7 @@ public sealed class MainForm : Form
             var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
             await _web.EnsureCoreWebView2Async(env);
             _browserFetcher = new BrowserFetcher(this, env);
+            _mscPictures = new MscPictureFetcher(this, env);
             _webSearch = new WebSearchPanel(this, env, Post);
             _webSearch.LogoFound += (tile, bytes, ext) => BeginInvoke(() => SaveSiteLogo(tile, bytes, ext, auto: true));
             Log.Info($"Foreman {AppVersion.Current} started on {Environment.OSVersion}, WebView2 {env.BrowserVersionString} (browser ready in {_boot.Elapsed.TotalSeconds:0.0}s)");
@@ -194,6 +198,7 @@ public sealed class MainForm : Form
                 _ = ReloadVacationAsync();
                 _ = CheckLinksAsync();
                 RaiseReady();
+                _ = FillMscPicturesAsync();
                 Log.Info($"Boot: window ready in {_boot.Elapsed.TotalSeconds:0.0}s");
                 if (_settings.AutoUpdate) _ = Task.Delay(4000).ContinueWith(_ => BeginInvoke(async () => await CheckForUpdateAsync(quiet: true)));
                 break;
@@ -236,6 +241,7 @@ public sealed class MainForm : Form
                 new JobToolingStore(_settings.EffectiveDataFolder).Save(_jobTooling);
                 PostState();
                 if ((string?)m["toast"] is { Length: > 0 } jtText) Post(new { type = "toast", text = jtText });
+                _ = FillMscPicturesAsync();
                 break;
 
             case "saveSupplies":
@@ -253,6 +259,7 @@ public sealed class MainForm : Form
                 new SuppliesStore(_settings.EffectiveDataFolder).Save(_supplies);
                 PostState();
                 if ((string?)m["toast"] is { Length: > 0 } supText) Post(new { type = "toast", text = supText });
+                _ = FillMscPicturesAsync();
                 break;
 
             case "saveParts":
@@ -1527,11 +1534,59 @@ public sealed class MainForm : Form
     private async Task<string?> KeepWebPictureAsync(string imageUrl)
     {
         if (await WebSearchPanel.DownloadPictureAsync(imageUrl, _webSearch?.CurrentUrl) is not { } got) return null;
+        return await KeepImageAsync(got.Bytes, got.Ext);
+    }
+
+    /// <summary>Saves a picture in the data folder's images folder and returns its path for the lists.</summary>
+    private async Task<string> KeepImageAsync(byte[] bytes, string ext)
+    {
         var dir = Path.Combine(_settings.EffectiveDataFolder, "images");
         Directory.CreateDirectory(dir);
-        var name = Guid.NewGuid().ToString("N")[..12] + got.Ext;
-        await File.WriteAllBytesAsync(Path.Combine(dir, name), got.Bytes);
+        var name = Guid.NewGuid().ToString("N")[..12] + ext;
+        await File.WriteAllBytesAsync(Path.Combine(dir, name), bytes);
         return "images/" + name;
+    }
+
+    /// <summary>
+    /// Gives every MSC item in Shop Supplies and Job Tooling that has an MSC # but no picture the picture from its MSC
+    /// product page, one at a time in the background. Each MSC # is tried once per run of Foreman.
+    /// </summary>
+    private async Task FillMscPicturesAsync()
+    {
+        if (_mscPictures is null || _fillingMsc) return;
+        _fillingMsc = true;
+        try
+        {
+            while (NextMissingMscPicture() is { } num)
+            {
+                _mscTried.Add(num);
+                Log.Info($"MSC picture: looking up {num}");
+                if (await _mscPictures.FetchAsync(num) is not { } got) continue;
+                var pic = await KeepImageAsync(got.Bytes, got.Ext);
+                // The lists may have been saved while MSC was answering, so look the item up again in the current ones.
+                var supplies = _supplies.Where(x => string.IsNullOrEmpty(x.Picture) && MscPictureFetcher.MscNumber(x.PartNumber) == num).ToList();
+                var tools = _jobTooling.SelectMany(j => j.Tools).Where(t => string.IsNullOrEmpty(t.Picture) && MscPictureFetcher.MscNumber(t.PartNumber) == num).ToList();
+                supplies.ForEach(x => x.Picture = pic);
+                tools.ForEach(t => t.Picture = pic);
+                if (supplies.Count > 0) new SuppliesStore(_settings.EffectiveDataFolder).Save(_supplies);
+                if (tools.Count > 0) new JobToolingStore(_settings.EffectiveDataFolder).Save(_jobTooling);
+                if (supplies.Count + tools.Count > 0) { Log.Info($"MSC picture: saved {num}"); PostState(); }
+            }
+        }
+        catch (Exception ex) { Log.Error("MSC picture: lookup stopped", ex); }
+        finally { _fillingMsc = false; }
+    }
+
+    private string? NextMissingMscPicture()
+    {
+        var items = _supplies.Select(x => (x.Picture, x.PartNumber, x.Website, x.Url))
+            .Concat(_jobTooling.SelectMany(j => j.Tools).Select(t => (t.Picture, t.PartNumber, t.Website, t.Url)));
+        foreach (var (picture, partNumber, website, url) in items)
+        {
+            if (!string.IsNullOrEmpty(picture) || !MscPictureFetcher.IsMsc(website, url)) continue;
+            if (MscPictureFetcher.MscNumber(partNumber) is { } num && !_mscTried.Contains(num)) return num;
+        }
+        return null;
     }
 
     /// <summary>Keeps a website tile's logo in the data folder (images\sites) and tells the page.</summary>
