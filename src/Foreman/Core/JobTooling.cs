@@ -25,6 +25,8 @@ public sealed class JobTool
     public string Notes { get; set; } = "";
     /// <summary>Small product picture, saved in the data folder's images folder like the parts pictures.</summary>
     public string Picture { get; set; } = "";
+    /// <summary>Added from an EstiTrack PO, so the name is the PO's description. Foreman swaps it for MSC's product title when it looks the item up.</summary>
+    public bool FromPo { get; set; }
 }
 
 /// <summary>Keeps the job tooling list in jobtooling.json inside Foreman's data folder, next to the parts and supplies lists.</summary>

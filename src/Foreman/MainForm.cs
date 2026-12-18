@@ -1572,41 +1572,66 @@ public sealed class MainForm : Form
 
     /// <summary>
     /// Gives every MSC item in Shop Supplies and Job Tooling that has an MSC # but no picture the picture from its MSC
-    /// product page, one at a time in the background. Each MSC # is tried once per run of Foreman.
+    /// product page, one at a time in the background. Items added from an EstiTrack PO also get MSC's product title
+    /// in place of the PO's description. Each MSC # is tried once per run of Foreman.
     /// </summary>
     private async Task FillMscPicturesAsync()
     {
         if (_mscPictures is null || _fillingMsc) return;
         _fillingMsc = true;
+        int pics = 0, titles = 0, missed = 0;
         try
         {
-            while (NextMissingMscPicture() is { } num)
+            while (NextMscLookup() is { } num)
             {
                 _mscTried.Add(num);
-                Log.Info($"MSC picture: looking up {num}");
-                if (await _mscPictures.FetchAsync(num) is not { } got) continue;
-                var pic = await KeepImageAsync(got.Bytes, got.Ext);
+                Log.Info($"MSC lookup: {num}");
+                var got = await _mscPictures.FetchAsync(num);
+                if (got is null) { missed++; continue; }
+                var pic = got.Bytes is { } bytes ? await KeepImageAsync(bytes, got.Ext) : null;
                 // The lists may have been saved while MSC was answering, so look the item up again in the current ones.
-                var supplies = _supplies.Where(x => string.IsNullOrEmpty(x.Picture) && MscPictureFetcher.MscNumber(x.PartNumber) == num).ToList();
-                var tools = _jobTooling.SelectMany(j => j.Tools).Where(t => string.IsNullOrEmpty(t.Picture) && MscPictureFetcher.MscNumber(t.PartNumber) == num).ToList();
-                supplies.ForEach(x => x.Picture = pic);
-                tools.ForEach(t => t.Picture = pic);
-                if (supplies.Count > 0) new SuppliesStore(_settings.EffectiveDataFolder).Save(_supplies);
-                if (tools.Count > 0) new JobToolingStore(_settings.EffectiveDataFolder).Save(_jobTooling);
-                if (supplies.Count + tools.Count > 0) { Log.Info($"MSC picture: saved {num}"); PostState(); }
+                bool suppliesChanged = false, toolsChanged = false;
+                foreach (var x in _supplies.Where(x => MscPictureFetcher.MscNumber(x.PartNumber) == num))
+                {
+                    if (pic is not null && string.IsNullOrEmpty(x.Picture)) { x.Picture = pic; pics++; suppliesChanged = true; }
+                    if (NeedsMscTitle(x) && got.Name != "") { x.Name = got.Name; x.FromPo = false; titles++; suppliesChanged = true; }
+                }
+                foreach (var j in _jobTooling)
+                    foreach (var t in j.Tools.Where(t => MscPictureFetcher.MscNumber(t.PartNumber) == num))
+                    {
+                        if (pic is not null && string.IsNullOrEmpty(t.Picture)) { t.Picture = pic; pics++; toolsChanged = true; }
+                        if (NeedsMscTitle(t, j.Job) && got.Name != "") { t.Name = got.Name; t.FromPo = false; titles++; toolsChanged = true; }
+                    }
+                if (suppliesChanged) new SuppliesStore(_settings.EffectiveDataFolder).Save(_supplies);
+                if (toolsChanged) new JobToolingStore(_settings.EffectiveDataFolder).Save(_jobTooling);
+                if (suppliesChanged || toolsChanged) { Log.Info($"MSC lookup: saved {num}"); PostState(); }
             }
+            if (titles + pics > 0)
+                Post(new { type = "toast", text = $"Got {(titles > 0 ? $"{titles} title{(titles == 1 ? "" : "s")}" : "")}{(titles > 0 && pics > 0 ? " and " : "")}{(pics > 0 ? $"{pics} picture{(pics == 1 ? "" : "s")}" : "")} from MSC" });
+            else if (missed > 0)
+                Post(new { type = "toast", text = $"MSC's site didn't answer for {missed} item{(missed == 1 ? "" : "s")}. Foreman tries again next time it starts." });
         }
-        catch (Exception ex) { Log.Error("MSC picture: lookup stopped", ex); }
+        catch (Exception ex) { Log.Error("MSC lookup stopped", ex); }
         finally { _fillingMsc = false; }
     }
 
-    private string? NextMissingMscPicture()
+    /// <summary>
+    /// True when an item's name is still the description from the PO it was added from. Items added before Foreman
+    /// marked them are spotted by a job tool whose name starts with its job number ("#2676 #5 PTD drill") or a supply
+    /// whose notes are only the PO number.
+    /// </summary>
+    private static bool NeedsMscTitle(Supply x) =>
+        x.FromPo || (string.IsNullOrEmpty(x.Picture) && System.Text.RegularExpressions.Regex.IsMatch(x.Notes.Trim(), @"^PO\s+\S+$"));
+    private static bool NeedsMscTitle(JobTool t, string job) =>
+        t.FromPo || (job.Trim().Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(t.Name, $@"^\s*#?{System.Text.RegularExpressions.Regex.Escape(job.Trim())}\b"));
+
+    private string? NextMscLookup()
     {
-        var items = _supplies.Select(x => (x.Picture, x.PartNumber, x.Website, x.Url))
-            .Concat(_jobTooling.SelectMany(j => j.Tools).Select(t => (t.Picture, t.PartNumber, t.Website, t.Url)));
-        foreach (var (picture, partNumber, website, url) in items)
+        var items = _supplies.Select(x => (Want: string.IsNullOrEmpty(x.Picture) || NeedsMscTitle(x), x.PartNumber, x.Website, x.Url))
+            .Concat(_jobTooling.SelectMany(j => j.Tools.Select(t => (Want: string.IsNullOrEmpty(t.Picture) || NeedsMscTitle(t, j.Job), t.PartNumber, t.Website, t.Url))));
+        foreach (var (want, partNumber, website, url) in items)
         {
-            if (!string.IsNullOrEmpty(picture) || !MscPictureFetcher.IsMsc(website, url)) continue;
+            if (!want || !MscPictureFetcher.IsMsc(website, url)) continue;
             if (MscPictureFetcher.MscNumber(partNumber) is { } num && !_mscTried.Contains(num)) return num;
         }
         return null;
