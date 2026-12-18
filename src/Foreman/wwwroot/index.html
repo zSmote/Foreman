@@ -1852,9 +1852,22 @@ function threadParse(t) {
   m = s.match(/^(\d+)(?:tpi)?$/); if (m && +m[1] >= 4 && +m[1] <= 80) return { mm: false, tpi: +m[1], dia: NaN, text: `${m[1]} TPI` };
   return null;
 }
+// Number and letter drill sizes in inches (#1 to #80, A to Z).
+const NUMBER_DRILLS = [.228, .221, .213, .209, .2055, .204, .201, .199, .196, .1935, .191, .189, .185, .182, .18, .177, .173, .1695, .166, .161, .159, .157, .154, .152, .1495, .147, .144, .1405, .136, .1285,
+  .12, .116, .113, .111, .11, .1065, .104, .1015, .0995, .098, .096, .0935, .089, .086, .082, .081, .0785, .076, .073, .07, .067, .0635, .0595, .055, .052, .0465, .043, .042, .041, .04,
+  .039, .038, .037, .036, .035, .033, .032, .031, .0292, .028, .026, .025, .024, .0225, .021, .02, .018, .016, .0145, .0135];
+const LETTER_DRILLS = { a: .234, b: .238, c: .242, d: .246, e: .25, f: .257, g: .261, h: .266, i: .272, j: .277, k: .281, l: .29, m: .295, n: .302, o: .316, p: .323, q: .332, r: .339, s: .348, t: .358, u: .368, v: .377, w: .386, x: .397, y: .404, z: .413 };
+// A size in inches from what's typed: ".201", "13/64", "1-1/4", "8.1mm" or "8.1 mm", "#7" or "no. 7" (number drills), "F" (letter drills).
+function sizeIn(v) {
+  const t = String(v == null ? "" : v).trim().toLowerCase(); if (!t) return NaN;
+  let m = t.match(/^(\d*\.?\d+)\s*mm$/); if (m) return +m[1] / 25.4;
+  m = t.match(/^(?:#|no\.?\s*)(\d{1,2})$/); if (m) return NUMBER_DRILLS[+m[1] - 1] || NaN;
+  m = t.match(/^([a-z])(?:\s*drill)?$/); if (m) return LETTER_DRILLS[m[1]];
+  return cycNum(t);
+}
 function cycleEstimate(c, o) {
-  const e = c.est || {}, m = SFM_TABLE[e.mat] || SFM_TABLE[0], op = EST_OPS[e.op] || EST_OPS[0], rod = cycNum(e.dia), len = cycNum(e.len);
-  const drillOp = op[1] === -1 || op[1] === 4 || op[1] === 5, tool = drillOp ? cycNum(e.tool) : rod;
+  const e = c.est || {}, m = SFM_TABLE[e.mat] || SFM_TABLE[0], op = EST_OPS[e.op] || EST_OPS[0], rod = sizeIn(e.dia), len = sizeIn(e.len);
+  const drillOp = op[1] === -1 || op[1] === 4 || op[1] === 5, tool = drillOp ? sizeIn(e.tool) : rod;
   if (!(rod > 0) || !(len > 0) || !(tool > 0)) return null;
   const carbide = e.tm === "carbide", col = estFeedCol(m), range = carbide ? m[3] : m[2];
   const pace = EST_PACE.find(x => x[0] === e.pace) || EST_PACE[0], sfm = range[0] + (range[1] - range[0]) * pace[2];
@@ -1941,7 +1954,7 @@ function cycleHtml(c, print) {
       <label>Tools${sel("cyETm", [["hss", "High speed steel"], ["carbide", "Carbide"]], e.tm || "hss", 170)}</label>
       <label>Rod size (in)${v("cyEDia", e.dia, "5/8", 80)}</label>
       <label>Longest operation${sel("cyEOp", EST_OPS.map((x, i) => [i, x[0]]), e.op)}</label>
-      ${drillOp ? `<label>${eop === 5 ? "Reamer" : "Drill"} size (in)${v("cyETool", e.tool, "1/4", 80)}</label>` : ""}
+      ${drillOp ? `<label title="Inches (.201 or 13/64), millimeters (8.1mm), a number drill (#7) or a letter drill (F).">${eop === 5 ? "Reamer" : "Drill"} size${(() => { const d = sizeIn(e.tool); return d > 0 && !/^\s*\d*\.\d+\s*$/.test(e.tool) ? ` = ${f4(d)}"` : ""; })()}${v("cyETool", e.tool, "1/4, 8.1mm, #7", 120)}</label>` : ""}
       <label>${drillOp ? "Depth" : "Length of cut"} (in)${v("cyELen", e.len, ".250", 80)}</label>
       <label title="Like 1/4-20, #10-32 or M6x1. Leave it empty if the part has no thread.">Thread${v("cyEThr", e.thread || "", "if any", 100)}</label>
       ${eth ? `<label>Thread length (${eth.mm ? "mm" : "in"})${v("cyETlen", e.tlen || "", "optional", 90)}</label>` : ""}
@@ -1959,7 +1972,7 @@ function cycleHtml(c, print) {
       ${!est.fit && est.sec > DAV_MAX ? `<div class="cy-warn" style="margin:0">This cut needs ${cycFmt(est.need, 1)} seconds at ${cycFmt(est.rpm, 0)} RPM, longer than the ${DAV_MAX} second slowest feed gear. Pick a faster Cycle, or split the cut between two tools.</div>` : ""}
       ${est.tooFine ? `<div class="cy-warn" style="margin:0">${cycFmt(est.ra, 0)} Ra is finer than the book's slowest feed gives. It's figured at the slowest feed; plan on a dwell or a shave tool.</div>` : ""}`
       : `<div class="muted chart-foot">Type the rod size, the ${drillOp ? `${eop === 5 ? "reamer" : "drill"} size and depth` : "length of cut"}.</div>`}
-    ${cycNum(e.dia) > 1 ? `<div class="cy-warn" style="margin:0">Bigger than the 1 inch rod the spindles take.</div>` : ""}</div>`;
+    ${sizeIn(e.dia) > 1 ? `<div class="cy-warn" style="margin:0">Bigger than the 1 inch rod the spindles take.</div>` : ""}</div>`;
   const calc = `<div class="group sf-calc cy-calc"><div class="sf-calc-in">
       ${gears.length ? `<label>Feed gears<select id="cyGear"><option value="">Type the seconds</option>${gears.map(g => `<option value="${esc(g.label)}" ${g.label === c.gear ? "selected" : ""}>${esc(g.label)} · ${cycFmt(g.seconds, 2)} s</option>`).join("")}</select></label>` : ""}
       <label>Seconds per piece${v("cySec", c.sec, "4.5", 110)}</label>
